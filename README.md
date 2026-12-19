@@ -55,8 +55,10 @@ Vessel is intentionally smaller than an ORM and intentionally larger than
 - **No magic.** Raw SQL stays raw SQL through `QueryRaw` and the trusted-raw
   projection helpers. Vessel will not parse, rewrite, or hide your SQL.
 - **No PostgreSQL-specific features in the builder** (`ANY`, array
-  operators, `DISTINCT ON`, recursive CTEs, vendor-specific functions).
-  These remain raw SQL or view-backed.
+  operators, `DISTINCT ON`, vendor-specific functions). These remain raw SQL
+  or view-backed. Recursive CTEs are not among them: every supported dialect
+  has them. The builder has no `WITH` clause yet (#57), so until then they
+  are raw SQL too.
 - **No MSSQL upsert generation.** Vessel returns an explicit error rather
   than generating `MERGE`.
 

@@ -178,9 +178,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   version table; `WithSlog` sends progress to a `*slog.Logger` with goose's structured
   fields, executed statements at Debug. Only the supplied file system runs:
   goose's process-wide registry of Go migrations is disabled, so a migration another
-  component registers for a different database is never applied. Concurrent runs against one database are serialized on PostgreSQL
-  (advisory lock) and MySQL (lock table); SQLite and MSSQL leave that to the
-  caller. A MySQL configuration without `ParseTime` is refused with
+  component registers for a different database is never applied. Concurrent runs
+  against one database are serialized on PostgreSQL (advisory lock) and MySQL
+  (lock table); SQLite and MSSQL leave that to the caller. A MySQL configuration without `ParseTime` is refused with
   `ErrMySQLParseTime`, a plugin driver with `ErrUnsupportedDriver`. See
   `docs/MIGRATIONS.md`. (#72)
 

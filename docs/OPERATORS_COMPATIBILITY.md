@@ -172,8 +172,9 @@ _, err := db.NewFluentDB(database).
 ## Raw SQL Boundary
 
 The condition DSL does not model every vendor feature. Use raw SQL for database
-specific syntax such as PostgreSQL arrays, `ANY`, `DISTINCT ON`, recursive CTEs,
-or vendor-specific functions.
+specific syntax such as PostgreSQL arrays, `ANY`, `DISTINCT ON`, or
+vendor-specific functions. Common table expressions, recursive ones included,
+are portable but not in the builder yet (#57); until then they are raw SQL too.
 
 Raw SQL APIs are caller-owned and should only receive trusted or allowlisted
 SQL:
