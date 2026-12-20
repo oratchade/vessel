@@ -1,6 +1,6 @@
 module tounilab.com/vessel
 
-go 1.26.0
+go 1.27.5
 
 require (
 	github.com/apex/log v1.9.0
@@ -51,3 +51,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+ignore ./.claude

@@ -20,7 +20,7 @@ GOTESTSUM_VERSION ?= v1.13.0
 GOCOVER_VERSION ?=
 
 GOFUMPT_VERSION ?= v0.9.2
-GOLANGCI_VERSION ?= v2.11.4
+GOLANGCI_VERSION ?= v2.16.0
 MOCKGEN_VERSION ?= v1.6.0
 
 ifeq ($(GOTESTSUM_VERSION),)
@@ -236,8 +236,9 @@ fmt:
 
 fmt-check:
 	@echo "Checking formatting with gofumpt..."
-	@if [ -n "$(shell go list ./... 2>/dev/null | xargs -I{} sh -c 'gofumpt -l {} || true' )" ]; then \
-		echo 'Files need formatting. Run `make fmt`.'; exit 1; \
+	@files=$$(gofumpt -l .) || exit 1; \
+	if [ -n "$$files" ]; then \
+		echo "$$files"; echo 'Files need formatting. Run `make fmt`.'; exit 1; \
 	fi
 
 # Linting

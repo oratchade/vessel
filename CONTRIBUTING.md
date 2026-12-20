@@ -26,7 +26,7 @@ participating, you are expected to uphold this code.
 
 ### Prerequisites
 
-- Go 1.26.0 or later
+- Go 1.27.5 or later
 - Git
 - Docker (for running database tests)
 - Make
@@ -424,7 +424,7 @@ Include:
 ````markdown
 ## Bug Report
 
-**Go Version:** go 1.26.0
+**Go Version:** go 1.27.5
 **Database:** PostgreSQL 15.2
 **vessel Version:** v1.0.0
 

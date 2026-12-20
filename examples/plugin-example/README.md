@@ -360,7 +360,7 @@ plugin.Clear()
 
 ### Prerequisites
 
-- Go 1.26.0+
+- Go 1.27.5+
 - CockroachDB running on `localhost:26257` (or update config in main.go)
 - Go module set up for your workspace
 
