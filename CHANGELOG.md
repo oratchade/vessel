@@ -88,6 +88,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   direct `Scan`: lowercase text in a string, the right value in a `uuid.UUID`. A
   string got SQL Server's 16 raw bytes and a `uuid.UUID` a byte-swapped UUID, both
   without an error.
+- **A time stored as text scans into a `time.Time` field**, as it already did into
+  `sql.NullTime`: RFC 3339 or SQLite's stored layout. SQLite returns a computed
+  time (a cast, a date function) as text, which failed with a JSON error.
 
 ## [0.5.2] - 2026-10-22
 

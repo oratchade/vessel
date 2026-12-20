@@ -5,6 +5,7 @@ package v1
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 // namedString exercises the convertible-but-not-assignable string destination path.
@@ -198,4 +199,29 @@ func TestBuildFieldMapEmbeddedPrecedence(t *testing.T) {
 			t.Errorf("path for id = %v; want %v", got, want)
 		}
 	})
+}
+
+// SQLite has no time type: a computed time (a cast, a date function) reaches
+// the scanner as text in the layout the DSN pins, or as RFC 3339. A time.Time
+// field takes it as sql.NullTime already does.
+func TestSetFieldFromValueTimeText(t *testing.T) {
+	want := time.Date(2026, 12, 20, 10, 0, 0, 500_000_000, time.UTC)
+	for _, in := range []any{
+		"2026-12-20 10:00:00.5+00:00",
+		[]byte("2026-12-20 10:00:00.5+00:00"),
+		"2026-12-20T10:00:00.5Z",
+		"2026-12-20 11:00:00.5+01:00",
+	} {
+		var got time.Time
+		if err := setFieldFromValue(reflect.ValueOf(&got).Elem(), in); err != nil {
+			t.Fatalf("%v: %v", in, err)
+		}
+		if !got.Equal(want) {
+			t.Fatalf("%v: got %v, want %v", in, got, want)
+		}
+	}
+	var got time.Time
+	if err := setFieldFromValue(reflect.ValueOf(&got).Elem(), "yesterday"); err == nil {
+		t.Fatal("unparseable text: want an error")
+	}
 }
