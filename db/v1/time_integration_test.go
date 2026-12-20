@@ -60,3 +60,34 @@ func TestTimesKeepTheirInstant(t *testing.T) {
 		})
 	}
 }
+
+// Every session runs in UTC whatever the server or the host is set to, so the
+// database's clock read through vessel is the instant Go has.
+func TestSessionsRunInUTC(t *testing.T) {
+	clock := map[string]string{
+		"postgres":  "SELECT now() AS at, current_setting('TimeZone') AS zone",
+		"mysql":     "SELECT UTC_TIMESTAMP(6) AS at, @@session.time_zone AS zone",
+		"sqlserver": "SELECT SYSUTCDATETIME() AS at, '+00:00' AS zone",
+	}
+	for _, testDB := range fluentMatrixDatabases() {
+		query, ok := clock[testDB.driver]
+		if !ok {
+			continue // SQLite has no session zone; its DSN pins UTC
+		}
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			rows, err := db.QueryRaw(ctx, query)
+			require.NoError(t, err)
+			got, err := v1.ScanRowsTo[struct {
+				At   time.Time `db:"at"`
+				Zone string    `db:"zone"`
+			}](ctx, rows)
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			require.Contains(t, []string{"UTC", "+00:00"}, got[0].Zone)
+			require.WithinDuration(t, time.Now(), got[0].At, 5*time.Second)
+		})
+	}
+}

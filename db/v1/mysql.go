@@ -41,7 +41,6 @@ type MysqlConfig struct {
 	Database        string        `json:"database" yaml:"database" toml:"database"`                                                          // Database name
 	Charset         string        `json:"charset,omitempty" yaml:"charset,omitempty" toml:"charset,omitempty"`                               // Character set (e.g., utf8mb4)
 	ParseTime       bool          `json:"parse_time,omitempty" yaml:"parse_time,omitempty" toml:"parse_time,omitempty"`                      // Parse time values to time.Time
-	Loc             string        `json:"loc,omitempty" yaml:"loc,omitempty" toml:"loc,omitempty"`                                           // Time zone location (e.g., Local, UTC)
 	Timeout         time.Duration `json:"timeout,omitempty" yaml:"timeout,omitempty" toml:"timeout,omitempty"`                               // Connection timeout
 	ReadTimeout     time.Duration `json:"read_timeout,omitempty" yaml:"read_timeout,omitempty" toml:"read_timeout,omitempty"`                // Read timeout
 	WriteTimeout    time.Duration `json:"write_timeout,omitempty" yaml:"write_timeout,omitempty" toml:"write_timeout,omitempty"`             // Write timeout
@@ -61,22 +60,25 @@ func (cfg MysqlConfig) Driver() string {
 //
 // The DSN includes the following options:
 //
-// * user: the username for authentication
-// * password: the password for authentication
-// * host: the hostname or IP address of the MySQL server
-// * port: the port number to use for the connection
-// * dbname: the database name
-// * charset: the character set to use (e.g., utf8mb4)
-// * parseTime: whether to parse time values to time.Time
-// * loc: the time zone location (e.g., Local, UTC)
-// * timeout: the connection timeout
-// * readTimeout: the read timeout
-// * writeTimeout: the write timeout
+//   - user: the username for authentication
+//   - password: the password for authentication
+//   - host: the hostname or IP address of the MySQL server
+//   - port: the port number to use for the connection
+//   - dbname: the database name
+//   - charset: the character set to use (e.g., utf8mb4)
+//   - parseTime: whether to parse time values to time.Time
+//   - loc=UTC and time_zone='+00:00', always: times are written, read and
+//     compared in UTC, so the database's clock (NOW(), CURRENT_TIMESTAMP) and Go
+//     agree whatever the server or host is set to
+//   - timeout: the connection timeout
+//   - readTimeout: the read timeout
+//   - writeTimeout: the write timeout
 func (cfg MysqlConfig) DSN() string {
 	cfgMap := map[string]string{
 		"charset":      cfg.Charset,
 		"parseTime":    strconv.FormatBool(cfg.ParseTime),
-		"loc":          cfg.Loc,
+		"loc":          "UTC",
+		"time_zone":    "'+00:00'",
 		"timeout":      cfg.Timeout.String(),
 		"readTimeout":  cfg.ReadTimeout.String(),
 		"writeTimeout": cfg.WriteTimeout.String(),

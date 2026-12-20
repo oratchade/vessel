@@ -5,7 +5,9 @@ package v1_test
 import (
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	v1 "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/pkg/query/definition"
@@ -204,3 +206,11 @@ func TestPostgresMinimal(t *testing.T) {
 }
 
 // TestPostgresMinimal tests minimal configuration
+
+// Every session runs in UTC, whatever the server's default.
+func TestPostgresSessionsRunInUTC(t *testing.T) {
+	cfg := v1.PostgresConfig{User: "u", Password: "p", Host: "localhost", Port: 5432, Database: "db"}
+	parsed, err := pgx.ParseConfig(cfg.DSN())
+	require.NoError(t, err)
+	assert.Equal(t, "UTC", parsed.RuntimeParams["timezone"])
+}

@@ -4,8 +4,11 @@ package v1_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	v1 "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/pkg/query/definition"
@@ -64,17 +67,19 @@ func TestMysqlDSNGeneration(t *testing.T) {
 			},
 		},
 		{
-			name: "with timezone",
+			name: "always in UTC",
 			cfg: &v1.MysqlConfig{
 				User:     "user",
 				Password: "pass",
 				Host:     "localhost",
 				Port:     3306,
 				Database: "db",
-				Loc:      "UTC",
 			},
 			validate: func(t *testing.T, dsn string) {
-				assert.Contains(t, dsn, "UTC")
+				parsed, err := mysql.ParseDSN(dsn)
+				require.NoError(t, err)
+				assert.Equal(t, time.UTC, parsed.Loc)
+				assert.Equal(t, "'+00:00'", parsed.Params["time_zone"])
 			},
 		},
 	}

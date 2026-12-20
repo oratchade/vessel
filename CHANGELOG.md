@@ -66,6 +66,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and Go's monotonic reading (`… -0500 EST m=+0.01`), so stored times compared as
   text out of time order. Rows written before keep the old text: rewrite them, for
   example by reading and writing each time column back through vessel.
+- **PostgreSQL and MySQL sessions run in UTC**, whatever the server or host is set
+  to: the PostgreSQL DSN sets `timezone=UTC`, the MySQL DSN `loc=UTC` and
+  `time_zone='+00:00'`. `MysqlConfig.Loc` is removed. With `loc=Local` or a
+  `SYSTEM` session zone, Go's times and the database's clock (`NOW()`,
+  `CURRENT_TIMESTAMP`) disagreed by the zone's offset; a `DATETIME` column written
+  with `loc=Local` holds local wall-clock times, to rewrite in UTC.
 
 ### Changed
 
