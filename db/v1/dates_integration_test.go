@@ -34,7 +34,7 @@ type partsRow struct {
 // Extract and Truncate read the same parts and starts of a stored time on all
 // four databases, the ISO day of week whatever MSSQL's DATEFIRST says.
 func TestDatePartsAcrossDatabases(t *testing.T) {
-	at := time.Date(2026, 12, 20, 23, 30, 15, 500_000_000, time.UTC) // a Sunday
+	at := time.Date(2026, 12, 20, 23, 30, 15, 123_456_000, time.UTC) // a Sunday
 	stamp := map[string]string{
 		"SQLite": "TEXT", "MySQL": "DATETIME(6)", "PostgreSQL": "TIMESTAMPTZ", "MSSQL": "DATETIME2",
 	}
@@ -76,7 +76,12 @@ func TestDatePartsAcrossDatabases(t *testing.T) {
 			require.Len(t, got, 1)
 			g := got[0]
 			assert.Equal(t, []int64{2026, 12, 20, 23, 30, 15, 7}, []int64{g.Year, g.Month, g.Day, g.Hour, g.Minute, g.Second, g.ISODow})
-			assert.InDelta(t, float64(at.UnixMilli())/1000, g.Epoch, 1e-6)
+			// To the microsecond where the database keeps them; SQLite keeps milliseconds.
+			want, delta := float64(at.UnixMicro())/1e6, 1e-6
+			if testDB.name == "SQLite" {
+				want = float64(at.UnixMilli()) / 1e3
+			}
+			assert.InDelta(t, want, g.Epoch, delta)
 			for name, pair := range map[string][2]time.Time{
 				"minute": {time.Date(2026, 12, 20, 23, 30, 0, 0, time.UTC), g.ToMin},
 				"hour":   {time.Date(2026, 12, 20, 23, 0, 0, 0, time.UTC), g.ToHour},
@@ -143,5 +148,42 @@ func TestInZoneAcrossDatabases(t *testing.T) {
 			// The zone's wall clock, read back with a UTC label.
 			assert.True(t, time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC).Equal(got[0].Start), "got %s", got[0].Start)
 		})
+	}
+}
+
+// MySQL's epoch keeps its microseconds whatever div_precision_increment says:
+// at 0, a decimal division drops the fraction.
+func TestMySQLEpochKeepsMicrosecondsAtAnyDivisionPrecision(t *testing.T) {
+	at := time.Date(2026, 12, 20, 23, 30, 15, 123_456_000, time.UTC)
+	for _, testDB := range fluentMatrixDatabases() {
+		if testDB.name != "MySQL" {
+			continue
+		}
+		cfg := testDB.cfg.(v1.MysqlConfig)
+		cfg.MaxOpenConns, cfg.MaxIdleConns = 1, 1 // one connection, so the session setting holds
+		testDB.cfg = cfg
+		db := connectFluentMatrixDB(t, testDB)
+		defer db.Close()
+		ctx := context.Background()
+		_, err := db.Exec(ctx, "SET div_precision_increment = 0")
+		require.NoError(t, err)
+		table := "vessel_epoch_probe"
+		_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+		_, err = db.Exec(ctx, "CREATE TABLE "+table+" (n INTEGER)")
+		require.NoError(t, err)
+		t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+		_, err = db.Exec(ctx, "INSERT INTO "+table+" (n) VALUES (1)")
+		require.NoError(t, err)
+		query, args, err := v1.NewFluentDB(db).Select(table).
+			ColumnExpr(cdt.Extract(cdt.PartEpoch, cdt.Param(at)), "epoch").SelectQuery()
+		require.NoError(t, err)
+		rows, err := db.QueryRaw(ctx, query, args...)
+		require.NoError(t, err)
+		got, err := v1.ScanRowsTo[struct {
+			Epoch float64 `db:"epoch"`
+		}](ctx, rows)
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.InDelta(t, float64(at.UnixMicro())/1e6, got[0].Epoch, 1e-6)
 	}
 }

@@ -103,8 +103,9 @@ func epochSQL(dialect, x string) string {
 	case DialectPostgres:
 		return "CAST(EXTRACT(EPOCH FROM " + x + ") AS DOUBLE PRECISION)"
 	case DialectMySQL:
-		// UNIX_TIMESTAMP stops at 2038 before MySQL 8.0.28.
-		return "CAST(TIMESTAMPDIFF(MICROSECOND, '1970-01-01 00:00:00', " + x + ") / 1000000 AS DOUBLE)"
+		// UNIX_TIMESTAMP stops at 2038 before MySQL 8.0.28. Cast before dividing:
+		// a decimal division keeps only div_precision_increment places.
+		return "(CAST(TIMESTAMPDIFF(MICROSECOND, '1970-01-01 00:00:00', " + x + ") AS DOUBLE) / 1000000)"
 	case DialectMSSQL:
 		return "(CAST(DATEDIFF_BIG(MICROSECOND, '1970-01-01', " + x + ") AS FLOAT) / 1000000)"
 	case DialectSQLite:

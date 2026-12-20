@@ -18,7 +18,7 @@ func TestExtractRendersEachDialectsForm(t *testing.T) {
 		},
 		DialectMySQL: {
 			`EXTRACT(HOUR FROM "t")`, `EXTRACT(SECOND FROM "t")`, `(WEEKDAY("t") + 1)`,
-			`CAST(TIMESTAMPDIFF(MICROSECOND, '1970-01-01 00:00:00', "t") / 1000000 AS DOUBLE)`,
+			`(CAST(TIMESTAMPDIFF(MICROSECOND, '1970-01-01 00:00:00', "t") AS DOUBLE) / 1000000)`,
 		},
 		DialectMSSQL: {
 			`DATEPART(HOUR, "t")`, `DATEPART(SECOND, "t")`, `((DATEPART(WEEKDAY, "t") + @@DATEFIRST - 2) % 7 + 1)`,
