@@ -17,6 +17,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - AND, OR and NOT reject a missing child during SQL generation.
 
+- **A backslash can no longer end a quoted literal.** `QuoteString` doubled only
+  single quotes, but MySQL reads a backslash as an escape, as PostgreSQL does with
+  `standard_conforming_strings` off, so a value holding `\'` ended the literal and
+  the rest ran as SQL. MySQL now doubles backslashes, and PostgreSQL writes a value
+  holding one as `E'...'`; SQLite, which shared MySQL's quoting, keeps quotes-only.
+  No query vessel builds passed untrusted text through it.
 - **A PostgreSQL `uuid` scans into a field with its own `Scan` method**
   (`uuid.UUID`, `uuid.NullUUID`, `pgtype.UUID`), and a `uuid[]` into a slice of
   them. It failed with "invalid UUID length: 59".

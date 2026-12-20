@@ -68,7 +68,11 @@ func (d MySQLDialect) QuoteIdentifier(value string) string {
 }
 
 func (d MySQLDialect) QuoteString(value string) string {
-	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+	// MySQL reads a backslash in a literal as an escape unless the server runs
+	// with NO_BACKSLASH_ESCAPES, so `\'` would end the literal. Backslashes are
+	// doubled first; under NO_BACKSLASH_ESCAPES the value then reads back with
+	// its backslashes doubled, but still cannot leave the literal.
+	return "'" + strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), "'", "''") + "'"
 }
 
 func (d MySQLDialect) SupportedOptions(

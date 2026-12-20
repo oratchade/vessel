@@ -68,7 +68,14 @@ func (d PostgresDialect) QuoteIdentifier(value string) string {
 }
 
 func (d PostgresDialect) QuoteString(value string) string {
-	return fmt.Sprintf("'%s'", strings.ReplaceAll(value, "'", "''"))
+	quoted := strings.ReplaceAll(value, "'", "''")
+	if !strings.Contains(value, `\`) {
+		return "'" + quoted + "'"
+	}
+	// A server with standard_conforming_strings off reads a backslash in '...'
+	// as an escape, so `\'` would end the literal. E'...' reads it as an escape
+	// whatever that setting says, so the doubled backslash stays one.
+	return "E'" + strings.ReplaceAll(quoted, `\`, `\\`) + "'"
 }
 
 func (d PostgresDialect) SupportedOptions(
