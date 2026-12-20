@@ -145,15 +145,47 @@ func getOrderByFragment(
 		if order.Expr == nil {
 			return nil, nil, fmt.Errorf("ORDER BY entry %d has no expression", i)
 		}
-		key, keyArgs, err := order.Expr.ToSQL(dialect, next)
+		fragment, keyArgs, err := orderKey(dialect, order, direction, next)
 		if err != nil {
-			return nil, nil, fmt.Errorf("ORDER BY: %w", err)
+			return nil, nil, err
 		}
-		orderByFragments = append(orderByFragments, key+" "+direction)
+		orderByFragments = append(orderByFragments, fragment)
 		args = append(args, keyArgs...)
 		next += len(keyArgs)
 	}
 	return orderByFragments, args, nil
+}
+
+// orderKey renders one ORDER BY entry. NULLS FIRST/LAST is native on
+// PostgreSQL and SQLite; MySQL and MSSQL get a CASE key on the same
+// expression first, so the expression is rendered, and bound, twice.
+func orderKey(dialect condition.SQLDialect, order options.OrderBy, direction string, next int) (string, []any, error) {
+	key, args, err := order.Expr.ToSQL(dialect, next)
+	if err != nil {
+		return "", nil, fmt.Errorf("ORDER BY: %w", err)
+	}
+	nulls := strings.ToUpper(strings.TrimSpace(order.Nulls))
+	switch nulls {
+	case "":
+		return key + " " + direction, args, nil
+	case "FIRST", "LAST":
+	default:
+		return "", nil, fmt.Errorf("invalid ORDER BY nulls %q, must be FIRST or LAST", order.Nulls)
+	}
+	switch dialect.Name() {
+	case condition.DialectPostgres, condition.DialectSQLite:
+		return key + " " + direction + " NULLS " + nulls, args, nil
+	}
+	first, last := "0", "1"
+	if nulls == "LAST" {
+		first, last = last, first
+	}
+	again, againArgs, err := order.Expr.ToSQL(dialect, next+len(args))
+	if err != nil {
+		return "", nil, fmt.Errorf("ORDER BY: %w", err)
+	}
+	return "CASE WHEN (" + key + ") IS NULL THEN " + first + " ELSE " + last + " END, " + again + " " + direction,
+		append(args, againArgs...), nil
 }
 
 // renderExpressions renders a clause's entries in order, numbering their

@@ -146,6 +146,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `Asin` are NULL outside their domain everywhere, where PostgreSQL and MSSQL
   would fail the query. `Power` takes a whole, non-negative exponent only: the
   databases disagree on the domain errors of the others.
+- **`options.OrderBy.Nulls` and `SelectBuilder.OrderByNulls`** (#28) place NULLs
+  `FIRST` or `LAST` the same way on every database, whose own placements differ
+  (PostgreSQL sorts NULL last ascending, the others first). Native on PostgreSQL
+  and SQLite; MySQL and MSSQL get a `CASE WHEN (key) IS NULL` sort key before the
+  key, which is therefore rendered and bound twice. Empty keeps today's output.
 
 ### Changed (breaking)
 
