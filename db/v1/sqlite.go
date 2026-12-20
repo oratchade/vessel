@@ -95,6 +95,9 @@ type SQLITE struct {
 func newSQLite(cfg SQLiteConfig, logger Logger) (*SQLITE, error) {
 	dsn := cfg.DSN()
 
+	if err := registerSQLiteFunctions(); err != nil {
+		return nil, fmt.Errorf("failed to register SQLite functions: %w", err)
+	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open SQLITE connection: %w", err)

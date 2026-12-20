@@ -178,3 +178,63 @@ func (e extreme) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
 	}
 	return function{name: name, values: coalesced}.ToSQL(dialect, paramBase)
 }
+
+// Lower folds a text expression to lower case, Unicode-aware on every
+// database. SQLite's lower() folds ASCII only, so there it calls
+// vessel_lower, which vessel registers on the SQLite connections it opens; an
+// index that serves it on SQLite is built on vessel_lower(col), and only a
+// connection with the function registered can then write to that table.
+//
+//	cdt.Compare(cdt.Lower(cdt.Col("name")), "=", cdt.Lower(cdt.Param(q)))
+func Lower(expr Expression) Expression { return fold{expr: expr, name: "LOWER"} }
+
+// Upper folds a text expression to upper case, Unicode-aware on every
+// database, as Lower does.
+func Upper(expr Expression) Expression { return fold{expr: expr, name: "UPPER"} }
+
+type fold struct {
+	expr Expression
+	name string
+}
+
+func (f fold) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	name := strings.ToLower(f.name)
+	if f.expr == nil {
+		return "", nil, fmt.Errorf("%s: %w", name, errNilCondition)
+	}
+	sql, args, err := f.expr.ToSQL(dialect, paramBase)
+	if err != nil {
+		return "", nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if dialect.Name() == DialectSQLite {
+		return "vessel_" + name + "(" + sql + ")", args, nil
+	}
+	return f.name + "(" + sql + ")", args, nil
+}
+
+// Concat joins two or more text values, NULL when any of them is NULL, as
+// `||` is: MSSQL's CONCAT treats NULL as empty, so there the values are
+// joined with +. Bind text: PostgreSQL types a parameter beside text as text.
+//
+//	cdt.Lower(cdt.Concat(cdt.Col("first_name"), " ", cdt.Col("last_name")))
+func Concat(values ...any) Expression { return concat{values: values} }
+
+type concat struct{ values []any }
+
+func (c concat) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	parts, args, err := renderList(dialect, "CONCAT", c.values, paramBase)
+	if err != nil {
+		return "", nil, err
+	}
+	switch dialect.Name() {
+	case DialectMySQL:
+		return "CONCAT(" + strings.Join(parts, ", ") + ")", args, nil
+	case DialectMSSQL:
+		for i, part := range parts {
+			parts[i] = "CAST(" + part + " AS NVARCHAR(MAX))"
+		}
+		return "(" + strings.Join(parts, " + ") + ")", args, nil
+	default:
+		return "(" + strings.Join(parts, " || ") + ")", args, nil
+	}
+}

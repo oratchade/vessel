@@ -72,6 +72,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `Flag(c)` is 1 where `c` holds and 0 otherwise, a sort key MSSQL accepts where
   it refuses a condition. When every branch of a `Case` is a non-text parameter,
   PostgreSQL types them as text and the driver refuses the value: `Cast` one.
+- **`condition.Lower`, `Upper` and `Concat`** (#64). `Lower` and `Upper` fold
+  beyond ASCII everywhere: SQLite's own functions fold ASCII only, so there they
+  call `vessel_lower` and `vessel_upper`, which vessel registers once per process
+  for the SQLite connections it opens. An index serving them on SQLite is built on
+  `vessel_lower(col)`, and only a connection with the functions registered can
+  then write that table. `Concat` is NULL when any value is NULL, as `||` is,
+  including on MSSQL, whose `CONCAT` treats NULL as empty. Bind text in `Concat`.
 
 ### Changed (breaking)
 

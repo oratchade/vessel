@@ -101,3 +101,38 @@ func TestGreatestAndLeastSkipNullsOnEveryDialect(t *testing.T) {
 		require.True(t, errors.Is(err, errTooFewValues), "%s: got %v", dialect, err)
 	}
 }
+
+func TestLowerAndUpperUseVesselsFunctionsOnSQLite(t *testing.T) {
+	for dialect, want := range map[string][2]string{
+		DialectPostgres: {`LOWER("name")`, `UPPER($1)`},
+		DialectMySQL:    {`LOWER("name")`, `UPPER($1)`},
+		DialectMSSQL:    {`LOWER("name")`, `UPPER($1)`},
+		DialectSQLite:   {`vessel_lower("name")`, `vessel_upper($1)`},
+	} {
+		sql, _, err := Lower(Col("name")).ToSQL(named{name: dialect}, 1)
+		require.NoError(t, err)
+		assert.Equal(t, want[0], sql, dialect)
+		sql, args, err := Upper(Param("é")).ToSQL(named{name: dialect}, 1)
+		require.NoError(t, err)
+		assert.Equal(t, want[1], sql, dialect)
+		assert.Equal(t, []any{"é"}, args)
+	}
+	_, _, err := Lower(nil).ToSQL(numbered{}, 1)
+	require.ErrorIs(t, err, errNilCondition)
+}
+
+func TestConcatPropagatesNullOnEveryDialect(t *testing.T) {
+	for dialect, want := range map[string]string{
+		DialectPostgres: `("first" || $2 || "last")`,
+		DialectSQLite:   `("first" || $2 || "last")`,
+		DialectMySQL:    `CONCAT("first", $2, "last")`,
+		DialectMSSQL:    `(CAST("first" AS NVARCHAR(MAX)) + CAST($2 AS NVARCHAR(MAX)) + CAST("last" AS NVARCHAR(MAX)))`,
+	} {
+		sql, args, err := Concat(Col("first"), " ", Col("last")).ToSQL(named{name: dialect}, 2)
+		require.NoError(t, err)
+		assert.Equal(t, want, sql, dialect)
+		assert.Equal(t, []any{" "}, args)
+	}
+	_, _, err := Concat("a").ToSQL(numbered{}, 1)
+	require.True(t, errors.Is(err, errTooFewValues), "got %v", err)
+}

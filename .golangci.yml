@@ -82,6 +82,11 @@ linters:
       - path: db/v1/mssql\.go$
         linters: [wrapcheck]
         text: sqlQuerier\)\.(ExecContext|QueryContext)
+      # The driver refuses a second registration of a function, so it must
+      # happen once per process; init() is refused too.
+      - path: db/v1/sqlite_functions\.go$
+        linters: [gochecknoglobals]
+        text: registerSQLiteFunctions
     paths:
       - third_party$
       - builtin$
