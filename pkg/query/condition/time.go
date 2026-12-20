@@ -57,6 +57,7 @@ func (a addInterval) ToSQL(dialect SQLDialect, paramBase int) (string, []any, er
 	}
 	secs := int64(a.d / time.Second)
 	name := dialect.Name()
+	a.expr = timeOperand(name, a.expr)
 	if name == DialectMSSQL {
 		return a.dateAdd(dialect, paramBase, secs)
 	}
@@ -94,4 +95,12 @@ func (a addInterval) dateAdd(dialect SQLDialect, paramBase int, secs int64) (str
 // fraction trimmed, as Go writes them, so the text compares with stored times.
 func sqliteTime(args ...string) string {
 	return "(rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', " + strings.Join(args, ", ") + "), '0'), '.') || '+00:00')"
+}
+
+// PostgreSQL can infer interval + interval and DATEADD interprets text as DATETIME.
+func timeOperand(dialect string, expr Expression) Expression {
+	if _, bound := expr.(param); bound && (dialect == DialectPostgres || dialect == DialectMSSQL) {
+		return Cast(expr, TypeTimestamp)
+	}
+	return expr
 }

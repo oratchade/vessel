@@ -18,9 +18,9 @@ func TestAddIntervalRendersPerDialect(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		DialectPostgres: {"($2 + $3 * INTERVAL '1 second')", []any{"t", float64(90)}},
+		DialectPostgres: {"(CAST($2 AS TIMESTAMPTZ) + $3 * INTERVAL '1 second')", []any{"t", float64(90)}},
 		DialectMySQL:    {"DATE_ADD($2, INTERVAL $3 SECOND)", []any{"t", int64(90)}},
-		DialectMSSQL:    {"DATEADD(SECOND, $2, $3)", []any{int64(90), "t"}},
+		DialectMSSQL:    {"DATEADD(SECOND, $2, CAST(SWITCHOFFSET(CAST($3 AS DATETIMEOFFSET), '+00:00') AS DATETIME2))", []any{int64(90), "t"}},
 		DialectSQLite: {
 			"(rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $2, $3 || ' seconds'), '0'), '.') || '+00:00')",
 			[]any{"t", int64(90)},

@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- AddInterval types bound instants before arithmetic.
+
 - UUID rejects mismatched delimiters.
 
 - Wrapped dialects keep their mutation syntax.

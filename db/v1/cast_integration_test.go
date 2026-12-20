@@ -24,6 +24,8 @@ type castRow struct {
 	Instant time.Time `db:"instant"`
 	Offset  time.Time `db:"offset"`
 	ID      string    `db:"id"`
+	Later   time.Time `db:"later"`
+	Earlier time.Time `db:"earlier"`
 }
 
 // Every cast in the portable set runs on every database that has a target for
@@ -74,13 +76,17 @@ func TestCastAcrossDatabases(t *testing.T) {
 				require.NoError(t, err, "%s: %s", c.alias, probe)
 				sel = sel.ColumnExpr(expr, c.alias)
 			}
+			sel = sel.ColumnExpr(cdt.AddInterval(cdt.Param(instant), time.Hour), "later").
+				ColumnExpr(cdt.AddInterval(cdt.Param("2026-12-20 11:00:00.5+01:00"), -time.Hour), "earlier")
 			rows, err := sel.GetRaw(ctx)
 			require.NoError(t, err)
 			got, err := v1.ScanRowsTo[castRow](ctx, rows)
 			require.NoError(t, err)
 			require.Len(t, got, 1)
 
-			want := castRow{"abc", 42, 1 << 40, 2.5, true, instant, instant, roundTripUUID}
+			want := castRow{"abc", 42, 1 << 40, 2.5, true, instant, instant, roundTripUUID, instant.Add(time.Hour), instant.Add(-time.Hour)}
+			assert.True(t, want.Later.Equal(got[0].Later), "later: %v", got[0].Later)
+			assert.True(t, want.Earlier.Equal(got[0].Earlier), "earlier: %v", got[0].Earlier)
 			if refused["boolean"] {
 				want.Boolean = false
 			}
