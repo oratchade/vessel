@@ -43,6 +43,9 @@ func (i *InCondition) Values(vals ...any) *InCondition {
 
 // ToSQL converts this In condition to a parameterized SQL fragment.
 func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if i == nil {
+		return "", nil, errNilCondition
+	}
 	if i.column == "" || i.operator == "" || len(i.values) == 0 {
 		return "", nil, fmt.Errorf("invalid expression")
 	}

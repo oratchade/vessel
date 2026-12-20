@@ -66,6 +66,9 @@ func requireOperator(dialect SQLDialect, op string) (string, error) {
 
 // ToSQL converts this Expr condition to a parameterized SQL fragment.
 func (e *Expr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if e == nil {
+		return "", nil, errNilCondition
+	}
 	if e.left == nil || e.operator == "" {
 		return "", nil, fmt.Errorf("invalid expression")
 	}

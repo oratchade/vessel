@@ -76,3 +76,19 @@ func TestExpressionValueErrorsReachTheCaller(t *testing.T) {
 }
 
 func idIsOne() cdt.Condition { return cdt.NewExpr().Column("id").Op("=").Value(1) }
+
+// A typed nil expression as a SET value or in the select list is an error,
+// not a panic.
+func TestTypedNilExpressionValuesAreErrors(t *testing.T) {
+	var nilExpr *cdt.Expr
+	for _, d := range rawExprDialects() {
+		t.Run(d.name, func(t *testing.T) {
+			require.NotPanics(t, func() {
+				_, _, err := d.qb.Update("jobs", map[string]any{"a": nilExpr}, nil, idIsOne(), nil)
+				require.Error(t, err)
+				_, _, err = d.qb.Select("jobs", []cdt.Expression{nilExpr}, nil, nil, nil)
+				require.Error(t, err)
+			})
+		})
+	}
+}

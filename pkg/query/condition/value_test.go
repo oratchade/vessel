@@ -232,3 +232,30 @@ func TestInAndBetweenRenderExpressionValues(t *testing.T) {
 		})
 	}
 }
+
+// A typed nil condition is an error, never a panic: the manager renders
+// queries in worker goroutines without recover, so a panic would end the
+// process.
+func TestTypedNilConditionsAreErrors(t *testing.T) {
+	var (
+		expr *Expr
+		and  *And
+		not  *Not
+		in   *InCondition
+		btw  *Between
+	)
+	for name, e := range map[string]Expression{"Expr": expr, "And": and, "Not": not, "In": in, "Between": btw} {
+		t.Run(name, func(t *testing.T) {
+			require.NotPanics(t, func() {
+				_, _, err := e.ToSQL(numbered{}, 1)
+				require.Error(t, err)
+			})
+		})
+	}
+	t.Run("as a value", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			_, _, err := NewExpr().Column("a").Op("=").Value(expr).ToSQL(numbered{}, 1)
+			require.Error(t, err)
+		})
+	})
+}

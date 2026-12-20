@@ -20,6 +20,10 @@ const (
 // database, and names the expression and the dialect, never a bound value.
 var ErrUnsupportedFeature = errors.New("unsupported feature")
 
+// errNilCondition is returned by a condition rendered through a nil pointer,
+// such as an unset *Expr, rather than panicking.
+var errNilCondition = errors.New("condition is nil")
+
 // Expression is a piece of SQL that renders itself for a dialect, numbering
 // its placeholders from paramBase, and returns its bound arguments in the
 // order its placeholders appear. Conditions have the same shape, so every

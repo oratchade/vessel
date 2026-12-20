@@ -26,6 +26,9 @@ func (a *And) Conditions(conditions ...Condition) *And {
 
 // ToSQL converts this And condition to a parameterized SQL fragment.
 func (a *And) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if a == nil {
+		return "", nil, errNilCondition
+	}
 	values, parts := make([]any, 0), make([]string, 0)
 
 	for _, cdt := range a.conditions {

@@ -23,6 +23,9 @@ func (n *Not) Condition(cond Condition) *Not {
 
 // ToSQL converts this Not condition to a parameterized SQL fragment.
 func (n *Not) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if n == nil {
+		return "", nil, errNilCondition
+	}
 	str, args, err := n.condition.ToSQL(dialect, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("error converting condition to SQL: %w", err)

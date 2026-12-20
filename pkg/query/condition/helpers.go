@@ -35,6 +35,9 @@ type insensitiveLike struct {
 }
 
 func (i *insensitiveLike) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if i == nil {
+		return "", nil, errNilCondition
+	}
 	if i.column == "" || i.pattern == nil {
 		return "", nil, fmt.Errorf("invalid expression")
 	}

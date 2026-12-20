@@ -37,6 +37,9 @@ func (b *Between) To(val any) *Between {
 
 // ToSQL converts this Between condition to a parameterized SQL fragment.
 func (b *Between) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if b == nil {
+		return "", nil, errNilCondition
+	}
 	if b.column == "" || b.operator == "" || b.from == nil || b.to == nil {
 		return "", nil, fmt.Errorf("invalid expression")
 	}
@@ -50,11 +53,7 @@ func (b *Between) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 		return "", nil, err
 	}
 
-	from, fromArgs, err := renderValue(dialect, b.from, paramBase)
-	if err != nil {
-		return "", nil, err
-	}
-	to, toArgs, err := renderValue(dialect, b.to, paramBase+len(fromArgs))
+	from, to, args, err := b.bounds(dialect, paramBase)
 	if err != nil {
 		return "", nil, err
 	}
@@ -64,5 +63,18 @@ func (b *Between) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	}
 	sql := fmt.Sprintf("%s %s %s %s %s", column, op, from, andOp, to)
 
-	return sql, append(fromArgs, toArgs...), nil
+	return sql, args, nil
+}
+
+// bounds renders the lower and upper bound, numbered in that order.
+func (b *Between) bounds(dialect SQLDialect, paramBase int) (string, string, []any, error) {
+	from, fromArgs, err := renderValue(dialect, b.from, paramBase)
+	if err != nil {
+		return "", "", nil, err
+	}
+	to, toArgs, err := renderValue(dialect, b.to, paramBase+len(fromArgs))
+	if err != nil {
+		return "", "", nil, err
+	}
+	return from, to, append(fromArgs, toArgs...), nil
 }
