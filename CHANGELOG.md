@@ -151,6 +151,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (PostgreSQL sorts NULL last ascending, the others first). Native on PostgreSQL
   and SQLite; MySQL and MSSQL get a `CASE WHEN (key) IS NULL` sort key before the
   key, which is therefore rendered and bound twice. Empty keeps today's output.
+- **`condition.RowLess`, `RowGreater`, `RowLessOrEqual` and `RowGreaterOrEqual`**
+  (#115): the row-value comparison `(a, b) < (x, y)` for keyset pages. Native on
+  PostgreSQL, MySQL and SQLite, expanded on MSSQL to `a < x OR (a = x AND b < y)`.
+  Keyset columns must be NOT NULL, and share one direction.
 
 ### Changed (breaking)
 
