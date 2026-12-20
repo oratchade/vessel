@@ -42,29 +42,35 @@ func Rank() Expression { return windowFn{name: "RANK"} }
 
 // Lag is expr on the partition's previous row in the window's order, NULL on
 // the first.
-func Lag(expr Expression) Expression { return windowFn{name: "LAG", expr: expr} }
+func Lag(expr Expression) Expression { return windowFn{name: "LAG", expr: expr, takesArg: true} }
 
 // Lead is expr on the partition's next row in the window's order, NULL on
 // the last.
-func Lead(expr Expression) Expression { return windowFn{name: "LEAD", expr: expr} }
+func Lead(expr Expression) Expression { return windowFn{name: "LEAD", expr: expr, takesArg: true} }
 
 // FirstValue is expr on the partition's first row in the window's order.
 // (LAST_VALUE is not offered: its default frame ends at the current row, so
 // it returns the current row's value.)
-func FirstValue(expr Expression) Expression { return windowFn{name: "FIRST_VALUE", expr: expr} }
+func FirstValue(expr Expression) Expression {
+	return windowFn{name: "FIRST_VALUE", expr: expr, takesArg: true}
+}
 
 // Count is COUNT(expr), the number of rows where expr is not NULL;
 // Count(Col("*")) counts every row.
 func Count(expr Expression) Expression { return aggregate{name: "COUNT", expr: expr} }
 
 type windowFn struct {
-	name string
-	expr Expression
+	name     string
+	expr     Expression
+	takesArg bool // LAG, LEAD and FIRST_VALUE; ROW_NUMBER and RANK take none
 }
 
 func (f windowFn) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
-	if f.expr == nil {
+	if !f.takesArg {
 		return f.name + "()", nil, nil
+	}
+	if f.expr == nil {
+		return "", nil, fmt.Errorf("%s: %w", strings.ToLower(f.name), errNilCondition)
 	}
 	sql, args, err := f.expr.ToSQL(dialect, paramBase)
 	if err != nil {

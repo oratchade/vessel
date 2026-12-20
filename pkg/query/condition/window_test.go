@@ -56,6 +56,10 @@ func TestOverRefusals(t *testing.T) {
 	require.ErrorContains(t, err, "is not a window or aggregate function")
 	_, _, err = Over(nil, ordered).ToSQL(d, 1)
 	require.ErrorIs(t, err, errNilCondition)
+	for _, fn := range []Expression{Lag(nil), Lead(nil), FirstValue(nil)} {
+		_, _, err = Over(fn, ordered).ToSQL(d, 1)
+		require.ErrorIs(t, err, errNilCondition, "%#v", fn)
+	}
 	_, _, err = Over(RowNumber(), NewWindow().OrderBy(Col("t"), "sideways")).ToSQL(d, 1)
 	require.ErrorContains(t, err, `direction "sideways" is not ASC or DESC`)
 	_, _, err = Over(Sum(Col("a")), NewWindow().PartitionBy(nil)).ToSQL(d, 1)
