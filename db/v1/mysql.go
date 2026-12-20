@@ -348,8 +348,6 @@ func (m *MySQL) GetByIDQuery(
 }
 
 // GetByID implements the DBActions interface method to retrieve a row by primary key.
-//
-//nolint:dupl
 func (m *MySQL) GetByID(
 	ctx context.Context,
 	table string,
@@ -767,8 +765,6 @@ func (m *MySQL) Delete(
 }
 
 // Query implements the DBActions interface method to execute a raw query and return results as maps.
-//
-//nolint:dupl
 func (m *MySQL) Query(
 	ctx context.Context,
 	query string,

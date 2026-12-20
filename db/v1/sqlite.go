@@ -325,7 +325,6 @@ func (m *SQLITE) GetByIDQuery(
 	return getByIDQuery(table, id, joins, opts, o)
 }
 
-//nolint:dupl
 func (m *SQLITE) GetByID(
 	ctx context.Context,
 	table string,
@@ -735,7 +734,6 @@ func (m *SQLITE) Delete(
 	return result, nil
 }
 
-//nolint:dupl
 func (m *SQLITE) Query(
 	ctx context.Context,
 	query string,

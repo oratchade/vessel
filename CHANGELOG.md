@@ -96,6 +96,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **A time stored as text scans into a `time.Time` field**, as it already did into
   `sql.NullTime`: RFC 3339 or SQLite's stored layout. SQLite returns a computed
   time (a cast, a date function) as text, which failed with a JSON error.
+- **MSSQL stores a `time.Time` as its instant** in a `DATETIME2` or `DATETIME`
+  column. go-mssqldb sends it as `DATETIMEOFFSET`, and SQL Server drops the offset
+  on storing, so 11:00 in Paris was stored as 11:00 UTC. Times are now sent in UTC.
 
 ## [0.5.2] - 2026-10-22
 

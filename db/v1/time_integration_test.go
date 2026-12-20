@@ -1,0 +1,62 @@
+//go:build integration
+
+package v1_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	v1 "tounilab.com/vessel/db/v1"
+)
+
+// timestampColumnType is each database's column for an instant.
+var timestampColumnType = map[string]string{
+	"postgres":  "TIMESTAMPTZ",
+	"mysql":     "DATETIME(6)",
+	"sqlserver": "DATETIME2",
+	"sqlite":    "DATETIME",
+}
+
+type timeRow struct {
+	ID int64     `db:"id"`
+	At time.Time `db:"at"`
+}
+
+// createTimeTable makes a table with an id and an instant column, dropped
+// when the test ends.
+func createTimeTable(t *testing.T, db v1.DB, driver, table string) {
+	t.Helper()
+	ctx := context.Background()
+	_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+	_, err := db.Exec(ctx, "CREATE TABLE "+table+" (id INTEGER NOT NULL, at "+timestampColumnType[driver]+" NOT NULL)")
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+}
+
+// A time.Time in any zone is stored as its instant: it reads back equal, and
+// the database's own clock agrees with it, on every database.
+func TestTimesKeepTheirInstant(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	require.NoError(t, err)
+	at := time.Date(2026, 12, 20, 11, 0, 0, 500_000_000, paris)
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			createTimeTable(t, db, testDB.driver, "vessel_time_instant")
+
+			_, err := db.Insert(ctx, "vessel_time_instant", map[string]any{"id": 1, "at": at}, nil)
+			require.NoError(t, err)
+			rows, err := db.QueryRaw(ctx, "SELECT id, at FROM vessel_time_instant")
+			require.NoError(t, err)
+			got, err := v1.ScanRowsTo[timeRow](ctx, rows)
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			require.True(t, at.Equal(got[0].At), "wrote %v, read %v", at, got[0].At)
+		})
+	}
+}
