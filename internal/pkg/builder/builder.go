@@ -2,23 +2,14 @@ package builder
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
-	"tounilab.com/vessel/internal/pkg/helpers"
 	"tounilab.com/vessel/internal/pkg/sqldialect"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
 )
-
-var sqlFunctionPattern = regexp.MustCompile(`(?i)^([a-z_][a-z0-9_]*)\s*\(.*\)$`)
-
-// aliasPattern matches the " AS " separator in projection aliases. Every
-// built-in dialect maps the alias operator to "AS", so the pattern is
-// compiled once instead of per column per query.
-var aliasPattern = regexp.MustCompile(`(?i)\s+AS\s+`)
 
 type optionDialect interface {
 	cdt.SQLDialect
@@ -45,7 +36,7 @@ type QueryBuilder interface {
 	//   error: Error if query building fails.
 	Select(
 		table string,
-		columns []string,
+		columns []cdt.Expression,
 		joins []cdt.Join,
 		opts *options.QueryOptions,
 		cond cdt.Condition,
@@ -135,22 +126,37 @@ type QueryBuilder interface {
 func selectQ(
 	dialect optionDialect,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	cond cdt.Condition,
 	opts *options.QueryOptions,
 	joinFn func(table string, join *cdt.Join, paramBase int) (string, []any, error),
 ) (string, []any, error) {
+	if len(columns) == 0 {
+		return "", nil, fmt.Errorf("builder.selectQ: select list cannot be empty")
+	}
+	// The select list comes first in the statement, so its placeholders are
+	// numbered first and its arguments lead.
+	nextParam := 1
 	cols := make([]string, len(columns))
+	var colValues []any
 	for i, col := range columns {
-		cols[i] = sanitizeColumn(dialect, col)
+		if col == nil {
+			return "", nil, fmt.Errorf("builder.selectQ: select list entry %d is nil", i)
+		}
+		colSQL, colArgs, err := col.ToSQL(dialect, nextParam)
+		if err != nil {
+			return "", nil, fmt.Errorf("builder.selectQ: select list: %w", err)
+		}
+		cols[i] = colSQL
+		colValues = append(colValues, colArgs...)
+		nextParam += len(colArgs)
 	}
 
 	sql := "SELECT " + strings.Join(cols, ", ") + " FROM " + dialect.QuoteIdentifier(table)
 
 	join := make([]string, 0, len(joins))
 	var joinValues []any
-	nextParam := 1
 	for _, j := range joins {
 		joinSQL, joinArgs, err := joinFn(table, &j, nextParam)
 		if err != nil {
@@ -206,62 +212,13 @@ func selectQ(
 	b.WriteString(";")
 
 	// merge args: condition args first, then options args
-	allArgs := make([]any, 0, len(joinValues)+len(values)+len(optArgs))
+	allArgs := make([]any, 0, len(colValues)+len(joinValues)+len(values)+len(optArgs))
+	allArgs = append(allArgs, colValues...)
 	allArgs = append(allArgs, joinValues...)
 	allArgs = append(allArgs, values...)
 	allArgs = append(allArgs, optArgs...)
 
 	return b.String(), allArgs, nil
-}
-
-// sanitizeColumn quotes and processes a column identifier, handling aliases and qualified names.
-//
-//nolint:cyclop
-func sanitizeColumn(dialect cdt.SQLDialect, column string) string {
-	c, alias := column, ""
-	if raw, ok := helpers.IsRawProjection(column); ok {
-		c = raw
-		if loc := rawAliasIndex(c); loc != nil {
-			c, alias = c[:loc[0]], c[loc[1]:]
-		}
-		if alias != "" {
-			alias = " " + dialect.Operator("AS") + " " + dialect.QuoteIdentifier(strings.TrimSpace(alias))
-		}
-		return strings.TrimSpace(c) + alias
-	}
-	if column == "*" {
-		return "*"
-	}
-
-	if loc := aliasPattern.FindStringIndex(column); loc != nil {
-		c, alias = column[:loc[0]], column[loc[1]:]
-	}
-	if alias != "" {
-		alias = " " + dialect.Operator("AS") + " " + dialect.QuoteIdentifier(strings.TrimSpace(alias))
-	}
-	c = strings.TrimSpace(c)
-	if sqlFunctionPattern.MatchString(c) {
-		return fmt.Sprintf("%s%s", c, alias)
-	}
-	if strings.Contains(c, ".") {
-		parts := []string{}
-		columns := strings.Split(c, ".")
-		for _, p := range columns {
-			part := strings.TrimSpace(p)
-			if part == "*" {
-				parts = append(parts, "*")
-				continue
-			}
-			parts = append(parts, dialect.QuoteIdentifier(part))
-		}
-
-		return fmt.Sprintf("%s%s", strings.Join(parts, "."), alias)
-	}
-	return fmt.Sprintf("%s%s", dialect.QuoteIdentifier(strings.TrimSpace(c)), alias)
-}
-
-func rawAliasIndex(column string) []int {
-	return aliasPattern.FindStringIndex(column)
 }
 
 // insert builds an INSERT query for the given table and data.

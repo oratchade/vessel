@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"tounilab.com/vessel/internal/pkg/helpers"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -132,7 +131,8 @@ func NewFluentDB(db DBActions) *FluentDB {
 // Parameters:
 //
 //	table: The name of the table to query.
-//	columns: The column names to select (use "*" or omit for all columns).
+//	columns: The column names to select (use "*" or omit for all columns). Each
+//	         must be an identifier; expressions go through ColumnExpr.
 //
 // Returns:
 //
@@ -151,7 +151,7 @@ func (f *FluentDB) Select(table string, columns ...string) *SelectBuilder {
 	return &SelectBuilder{
 		db:      f.db,
 		table:   table,
-		columns: columns,
+		columns: cdt.Cols(columns...),
 	}
 }
 
@@ -224,7 +224,7 @@ func (f *FluentDB) Delete() *DeleteBuilder {
 type SelectBuilder struct {
 	db         DBActions
 	table      string
-	columns    []string
+	columns    []cdt.Expression
 	joins      []cdt.Join
 	conditions cdt.Condition
 	opts       *options.QueryOptions
@@ -326,12 +326,14 @@ func (s *SelectBuilder) InnerJoinOn(table, alias string, on cdt.Condition) *Sele
 	return s.JoinOn("INNER", table, alias, on)
 }
 
-// Column appends a safely quoted projection column.
+// Column appends a safely quoted projection column. The name must be an
+// identifier (`name`, `table.name`, `table.*`); expressions go through
+// ColumnExpr.
 func (s *SelectBuilder) Column(column string) *SelectBuilder {
 	if column == "" {
 		return s
 	}
-	s.appendColumn(column)
+	s.appendColumn(cdt.Col(column))
 	return s
 }
 
@@ -340,10 +342,24 @@ func (s *SelectBuilder) ColumnAs(column, alias string) *SelectBuilder {
 	if column == "" {
 		return s
 	}
-	if alias == "" {
-		return s.Column(column)
+	return s.ColumnExpr(cdt.Col(column), alias)
+}
+
+// ColumnExpr appends an expression to the select list, with an alias unless
+// alias is empty. The expression's arguments are bound ahead of the WHERE
+// clause's, in the order its placeholders appear.
+//
+//	Select("route_stops").
+//	    Column("route_id").
+//	    ColumnExpr(cdt.RawExpr("COUNT(*)"), "stops")
+func (s *SelectBuilder) ColumnExpr(expr cdt.Expression, alias string) *SelectBuilder {
+	if expr == nil {
+		return s
 	}
-	s.appendColumn(column + " AS " + alias)
+	if alias != "" {
+		expr = cdt.As(expr, alias)
+	}
+	s.appendColumn(expr)
 	return s
 }
 
@@ -356,7 +372,7 @@ func (s *SelectBuilder) ColumnRaw(sql string) *SelectBuilder {
 	if sql == "" {
 		return s
 	}
-	s.appendColumn(helpers.RawProjection(sql))
+	s.appendColumn(cdt.RawExpr(sql))
 	return s
 }
 
@@ -368,13 +384,14 @@ func (s *SelectBuilder) ColumnRawAs(sql, alias string) *SelectBuilder {
 	if alias == "" {
 		return s.ColumnRaw(sql)
 	}
-	s.appendColumn(helpers.RawProjection(sql + " AS " + alias))
-	return s
+	return s.ColumnExpr(cdt.RawExpr(sql), alias)
 }
 
-func (s *SelectBuilder) appendColumn(column string) {
-	if len(s.columns) == 1 && s.columns[0] == "*" {
-		s.columns = []string{column}
+// appendColumn adds to the select list, replacing the default `*` that
+// Select puts there when no columns are given.
+func (s *SelectBuilder) appendColumn(column cdt.Expression) {
+	if len(s.columns) == 1 && s.columns[0] == cdt.Col("*") {
+		s.columns = []cdt.Expression{column}
 		return
 	}
 	s.columns = append(s.columns, column)
@@ -624,7 +641,7 @@ func (s *SelectBuilder) Count(ctx context.Context) (int64, error) {
 	}
 
 	rows, err := s.db.Get(
-		ctx, s.table, []string{helpers.RawProjection("COUNT(*) AS count")}, s.joins, s.conditions, nil,
+		ctx, s.table, []cdt.Expression{cdt.As(cdt.RawExpr("COUNT(*)"), "count")}, s.joins, s.conditions, nil,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("SelectBuilder.Count: failed to count rows: %w", err)
@@ -652,7 +669,7 @@ func (s *SelectBuilder) CountRaw(ctx context.Context, alias ...string) (*RowsAda
 	if s.table == "" {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: table not specified")
 	}
-	rows, err := s.db.GetRaw(ctx, s.table, []string{countProjection(alias...)}, s.joins, s.conditions, nil)
+	rows, err := s.db.GetRaw(ctx, s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
 	if err != nil {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: failed to count rows: %w", err)
 	}
@@ -664,19 +681,19 @@ func (s *SelectBuilder) CountQuery(alias ...string) (string, []any, error) {
 	if s.table == "" {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: table not specified")
 	}
-	query, args, err := s.db.GetQuery(s.table, []string{countProjection(alias...)}, s.joins, s.conditions, nil)
+	query, args, err := s.db.GetQuery(s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
 	if err != nil {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: failed to build query: %w", err)
 	}
 	return query, args, nil
 }
 
-func countProjection(alias ...string) string {
+func countProjection(alias ...string) cdt.Expression {
 	name := "cnt"
 	if len(alias) > 0 && strings.TrimSpace(alias[0]) != "" {
 		name = strings.TrimSpace(alias[0])
 	}
-	return helpers.RawProjection("COUNT(*) AS " + name)
+	return cdt.As(cdt.RawExpr("COUNT(*)"), name)
 }
 
 // InsertBuilder is a fluent builder for INSERT queries.
@@ -1084,7 +1101,8 @@ func (i *InsertBuilder) InsertAndFetch(
 	if len(columns) == 0 {
 		columns = []string{"*"}
 	}
-	rows, err := i.db.Get(ctx, i.table, columns, nil, cdt.NewExpr().Column(keyColumn).Op("=").Value(keyValue), nil)
+	byKey := cdt.NewExpr().Column(keyColumn).Op("=").Value(keyValue)
+	rows, err := i.db.Get(ctx, i.table, cdt.Cols(columns...), nil, byKey, nil)
 	if err != nil {
 		return nil, fmt.Errorf("InsertBuilder.InsertAndFetch: failed to fetch inserted row: %w", err)
 	}

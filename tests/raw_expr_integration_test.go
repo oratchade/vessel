@@ -97,7 +97,7 @@ func TestIntegration_RawExprValues(t *testing.T) {
 			require.NoError(t, err)
 			require.EqualValues(t, 1, completed.RowsAffected)
 
-			rows, err := database.Get(ctx, "raw_expr_jobs", []string{"id"}, nil,
+			rows, err := database.Get(ctx, "raw_expr_jobs", condition.Cols("id"), nil,
 				condition.NewExpr().Column("completed_at").Op("IS NOT NULL"), nil)
 			require.NoError(t, err)
 			require.Len(t, rows, 1)
@@ -115,7 +115,7 @@ func TestIntegration_RawExprValues(t *testing.T) {
 					Exec(ctx)
 				require.NoError(t, err)
 			}
-			counters, err := database.Get(ctx, "raw_expr_counters", []string{"n"}, nil,
+			counters, err := database.Get(ctx, "raw_expr_counters", condition.Cols("n"), nil,
 				condition.NewExpr().Column("scope_key").Op("=").Value("k"), nil)
 			require.NoError(t, err)
 			require.Len(t, counters, 1)

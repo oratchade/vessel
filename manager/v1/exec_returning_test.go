@@ -170,7 +170,7 @@ func (d *delayedRowsDB) ExecReturning(ctx context.Context, _ string, _ ...any) (
 }
 
 func (d *delayedRowsDB) GetRaw(
-	ctx context.Context, _ string, _ []string, _ []condition.Join, _ condition.Condition, _ *options.QueryOptions,
+	ctx context.Context, _ string, _ []condition.Expression, _ []condition.Join, _ condition.Condition, _ *options.QueryOptions,
 ) (*db.RowsAdapter, error) {
 	return d.lateRows(ctx)
 }
@@ -195,7 +195,7 @@ func TestDBManagerRawRowsClosedAfterCallerStopsWaiting(t *testing.T) {
 			return dm.ExecReturning(ctx, `INSERT INTO "jobs" DEFAULT VALUES RETURNING "id"`)
 		}},
 		{name: "GetRaw", call: func(ctx context.Context, dm *DBManager) (*db.RowsAdapter, error) {
-			return dm.GetRaw(ctx, "jobs", []string{"id"}, nil, nil, nil)
+			return dm.GetRaw(ctx, "jobs", condition.Cols("id"), nil, nil, nil)
 		}},
 		{name: "GetByIDRaw", call: func(ctx context.Context, dm *DBManager) (*db.RowsAdapter, error) {
 			return dm.GetByIDRaw(ctx, "jobs", 1, nil, nil)

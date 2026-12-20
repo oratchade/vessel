@@ -195,7 +195,7 @@ func (mr *MockQueryBuilderMockRecorder) Inserts(table, data, opts interface{}) *
 }
 
 // Select mocks base method.
-func (m *MockQueryBuilder) Select(table string, columns []string, joins []condition.Join, opts *options.QueryOptions, cond condition.Condition) (string, []any, error) {
+func (m *MockQueryBuilder) Select(table string, columns []condition.Expression, joins []condition.Join, opts *options.QueryOptions, cond condition.Condition) (string, []any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Select", table, columns, joins, opts, cond)
 	ret0, _ := ret[0].(string)

@@ -217,7 +217,7 @@ func (m *SQLITE) Begin(ctx context.Context, opts ...TransactionOptions) (Tx, err
 // GetQuery builds the SELECT query without executing it.
 func (m *SQLITE) GetQuery(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -233,7 +233,7 @@ func (m *SQLITE) GetQuery(
 func (m *SQLITE) Get(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -270,7 +270,7 @@ func (m *SQLITE) Get(
 func (m *SQLITE) GetRaw(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,

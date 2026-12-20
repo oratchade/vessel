@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	db "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/db/v1/plugin"
 
@@ -61,7 +63,7 @@ func main() {
 	}
 
 	// Example: Query users
-	users, err := database.Get(ctx, "users", []string{"id", "name", "email"}, nil, nil, nil)
+	users, err := database.Get(ctx, "users", cdt.Cols("id", "name", "email"), nil, nil, nil)
 	if err != nil {
 		log.Printf("Query failed: %v\n", err)
 	} else {

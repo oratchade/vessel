@@ -76,7 +76,7 @@ func startIntegrationManager(t *testing.T, testDB TestDB) (*manager.DBManager, v
 
 func managerTxRowExists(t *testing.T, raw v1.DB, id int) bool {
 	t.Helper()
-	rows, err := raw.Get(context.Background(), managerTxTable, []string{"id"}, nil,
+	rows, err := raw.Get(context.Background(), managerTxTable, condition.Cols("id"), nil,
 		condition.NewExpr().Column("id").Op("=").Value(id), nil)
 	require.NoError(t, err)
 	return len(rows) > 0

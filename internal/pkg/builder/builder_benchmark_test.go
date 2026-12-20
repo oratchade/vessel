@@ -17,7 +17,7 @@ func BenchmarkPostgresSelectBuild(b *testing.B) {
 	for b.Loop() {
 		_, _, _ = qb.Select(
 			"users",
-			[]string{"id", "email", "name"},
+			cdt.Cols("id", "email", "name"),
 			nil,
 			&options.QueryOptions{
 				Limit:   &limit,

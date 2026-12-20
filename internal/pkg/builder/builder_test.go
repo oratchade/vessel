@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"tounilab.com/vessel/internal/pkg/builder"
-	"tounilab.com/vessel/internal/pkg/helpers"
 	"tounilab.com/vessel/internal/pkg/sqldialect"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
@@ -36,22 +35,16 @@ func convertQuotedExpected(base, left, right string) string {
 	return b.String()
 }
 
-func TestRawProjectionSanitizeColumn(t *testing.T) {
-	dialect := sqldialect.PostgresDialect{}
-	got := builder.ExportSanitizeColumn(dialect, helpers.RawProjection("ip_address::text AS ip_address"))
-	assert.Equal(t, `ip_address::text AS "ip_address"`, got)
-}
-
 func TestSelectRawProjectionJoinOnAndPagination(t *testing.T) {
 	b := builder.NewPostgresQueryBuilder(sqldialect.PostgresDialect{})
 	limit := 10
 	offset := 20
 	query, args, err := b.Select(
 		"employees",
-		[]string{
-			"id",
-			"name AS employee_name",
-			helpers.RawProjection("ip_address::text AS ip_address"),
+		[]cdt.Expression{
+			cdt.Col("id"),
+			cdt.As(cdt.Col("name"), "employee_name"),
+			cdt.As(cdt.RawExpr("ip_address::text"), "ip_address"),
 		},
 		[]cdt.Join{{
 			Type:       "LEFT",
@@ -77,7 +70,7 @@ func TestJoinOnRejectsValuePredicates(t *testing.T) {
 	b := builder.NewMySQLQueryBuilder(sqldialect.MySQLDialect{})
 	_, _, err := b.Select(
 		"employees",
-		[]string{"id"},
+		cdt.Cols("id"),
 		[]cdt.Join{{Type: "LEFT", Table: "team_users", Alias: "tu", On: cdt.NewExpr().Column("tu.kind").Op("=").Value("owner")}},
 		nil,
 		nil,
@@ -243,136 +236,91 @@ func TestMSSQLUpsertsUnsupported(t *testing.T) {
 	assert.Contains(t, err.Error(), "MSSQL upsert is not supported")
 }
 
-func TestSanitizeColumn(t *testing.T) {
-	dialect := sqldialect.PostgresDialect{}
-
+// The select list renders each Expression per dialect: names quoted part by
+// part, `*` left bare, aliases quoted, raw SQL as written.
+func TestSelectListAcrossDialects(t *testing.T) {
 	cases := []struct {
 		name     string
-		input    string
-		expected string
+		column   cdt.Expression
+		expected string // PostgreSQL quoting; converted per dialect
 	}{
-		{
-			name:     "simple column",
-			input:    "col",
-			expected: `"col"`,
-		},
-		{
-			name:     "qualified column table.column",
-			input:    "table.col",
-			expected: `"table"."col"`,
-		},
-		{
-			name:     "qualified wildcard",
-			input:    "table.*",
-			expected: `"table".*`,
-		},
-		{
-			name:     "qualified with multiple parts",
-			input:    "db.schema.table.col",
-			expected: `"db"."schema"."table"."col"`,
-		},
-		{
-			name:     "escaped column and alias delimiters",
-			input:    `weird"col AS alias"name`,
-			expected: `"weird""col" AS "alias""name"`,
-		},
-		{
-			name:     "column with AS alias",
-			input:    "col AS alias",
-			expected: `"col" AS "alias"`,
-		},
-		{
-			name:     "qualified column with AS alias",
-			input:    "table.col AS alias",
-			expected: `"table"."col" AS "alias"`,
-		},
-		{
-			name:     "function with alias",
-			input:    "COUNT(*) AS count",
-			expected: `COUNT(*) AS "count"`,
-		},
-		{
-			name:     "function with lowercase alias",
-			input:    "count(*) as count",
-			expected: `count(*) AS "count"`,
-		},
-		{
-			name:     "column with lowercase as alias",
-			input:    "col as alias",
-			expected: `"col" AS "alias"`,
-		},
-		{
-			name:     "column with mixed case as alias",
-			input:    "col aS alias",
-			expected: `"col" AS "alias"`,
-		},
-		{
-			name:     "whitespace tolerance",
-			input:    "  table .  col  AS   alias  ",
-			expected: `"table"."col" AS "alias"`,
-		},
+		{"simple column", cdt.Col("col"), `"col"`},
+		{"qualified column", cdt.Col("table.col"), `"table"."col"`},
+		{"qualified wildcard", cdt.Col("table.*"), `"table".*`},
+		{"multiple parts", cdt.Col("db.schema.table.col"), `"db"."schema"."table"."col"`},
+		{"all columns", cdt.Col("*"), "*"},
+		{"with alias", cdt.As(cdt.Col("col"), "alias"), `"col" AS "alias"`},
+		{"qualified with alias", cdt.As(cdt.Col("table.col"), "alias"), `"table"."col" AS "alias"`},
+		{"raw with alias", cdt.As(cdt.RawExpr("COUNT(*)"), "count"), `COUNT(*) AS "count"`},
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := builder.ExportSanitizeColumn(dialect, tc.input)
-			assert.Equal(t, tc.expected, got, "sanitizeColumn(%q)", tc.input)
-		})
+	dialects := []struct {
+		name        string
+		qb          builder.QueryBuilder
+		left, right string
+	}{
+		{"postgres", builder.NewPostgresQueryBuilder(sqldialect.PostgresDialect{}), `"`, `"`},
+		{"mysql", builder.NewMySQLQueryBuilder(sqldialect.MySQLDialect{}), "`", "`"},
+		{"sqlite", builder.NewSQLiteQueryBuilder(sqldialect.SQLiteDialect{}), "`", "`"},
+		{"mssql", builder.NewMSSQLQueryBuilder(sqldialect.MSSQLDialect{}), "[", "]"},
+	}
+	for _, d := range dialects {
+		for _, tc := range cases {
+			t.Run(d.name+"/"+tc.name, func(t *testing.T) {
+				query, args, err := d.qb.Select("t", []cdt.Expression{tc.column}, nil, nil, nil)
+				require.NoError(t, err)
+				want := "SELECT " + convertQuotedExpected(tc.expected, d.left, d.right) + " FROM " +
+					convertQuotedExpected(`"t"`, d.left, d.right) + ";"
+				assert.Equal(t, want, query)
+				assert.Empty(t, args)
+			})
+		}
 	}
 }
 
-func TestSanitizeColumn_MultipleDialects(t *testing.T) {
-	baseDialect := sqldialect.PostgresDialect{}
+// A quote inside a name or alias is doubled, not taken as its end. Per
+// dialect, since the delimiter differs: MySQL's backtick is covered by
+// TestBuilderEscapedIdentifiersInSelectClauses.
+func TestSelectListEscapesDelimiters(t *testing.T) {
+	qb := builder.NewPostgresQueryBuilder(sqldialect.PostgresDialect{})
+	query, _, err := qb.Select("t", []cdt.Expression{cdt.As(cdt.Col(`weird"col`), `alias"name`)}, nil, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, `SELECT "weird""col" AS "alias""name" FROM "t";`, query)
+}
 
-	cases := []struct {
-		name     string
-		input    string
-		expected string // expected for postgres (double quotes)
-	}{
-		{"simple column", "col", `"col"`},
-		{"qualified column", "table.col", `"table"."col"`},
-		{"qualified wildcard", "table.*", `"table".*`},
-		{"multiple parts", "db.schema.table.col", `"db"."schema"."table"."col"`},
-		{"with alias", "col AS alias", `"col" AS "alias"`},
-		{"function with alias", "COUNT(*) AS count", `COUNT(*) AS "count"`},
-		{"function with lowercase alias", "count(*) as count", `count(*) AS "count"`},
-		{"with lowercase alias", "col as alias", `"col" AS "alias"`},
-		{"with mixed case alias", "col aS alias", `"col" AS "alias"`},
-		{"qualified with alias", "table.col AS alias", `"table"."col" AS "alias"`},
-		{"whitespace tolerance", "  table .  col  AS   alias  ", `"table"."col" AS "alias"`},
-		{"all columns", "*", "*"},
-	}
-
-	dialects := []struct {
-		name       string
-		dialect    cdt.SQLDialect
-		leftQuote  string
-		rightQuote string
-	}{
-		{"postgres", sqldialect.PostgresDialect{}, `"`, `"`},
-		{"sqlite", sqldialect.MySQLDialect{}, "`", "`"},
-		{"mysql", sqldialect.MySQLDialect{}, "`", "`"},
-		{"mssql", sqldialect.MSSQLDialect{}, "[", "]"},
-	}
-
-	for _, d := range dialects {
-		t.Run(d.name, func(t *testing.T) {
-			for _, tc := range cases {
-				t.Run(tc.name, func(t *testing.T) {
-					// compute expected for this dialect by converting base (double-quoted) expectation
-					expected := convertQuotedExpected(tc.expected, d.leftQuote, d.rightQuote)
-					got := builder.ExportSanitizeColumn(d.dialect, tc.input)
-					assert.Equal(t, expected, got, "dialect=%s input=%q", d.name, tc.input)
-				})
-			}
+// Text that is not a name is refused instead of reaching the SQL unquoted.
+func TestSelectListRefusesSQLInNames(t *testing.T) {
+	qb := builder.NewPostgresQueryBuilder(sqldialect.PostgresDialect{})
+	for _, name := range []string{"COUNT(*)", "col AS alias", "a, b", "  table .  col  ", "x; DROP TABLE t"} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := qb.Select("t", []cdt.Expression{cdt.Col(name)}, nil, nil, nil)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "is not an identifier")
 		})
 	}
-
-	// sanity: ensure sanitizeColumn still works with explicit Postgres dialect variable used elsewhere
-	for _, tc := range cases {
-		got := builder.ExportSanitizeColumn(baseDialect, tc.input)
-		assert.Equal(t, tc.expected, got, "postgres sanitizeColumn(%q)", tc.input)
+	for _, columns := range [][]cdt.Expression{nil, {nil}} {
+		_, _, err := qb.Select("t", columns, nil, nil, nil)
+		require.Error(t, err)
 	}
+}
+
+// Arguments in the select list come first: its placeholders are numbered
+// before the joins', WHERE's and the options'.
+func TestSelectListArgumentsLead(t *testing.T) {
+	qb := builder.NewPostgresQueryBuilder(sqldialect.PostgresDialect{})
+	limit := 5
+	query, args, err := qb.Select(
+		"items",
+		[]cdt.Expression{
+			cdt.Col("id"),
+			cdt.As(cdt.Compare(cdt.Col("price"), "*", cdt.Param(1.2)), "gross"),
+		},
+		nil,
+		&options.QueryOptions{Limit: &limit},
+		cdt.NewExpr().Column("price").Op(">").Value(10),
+	)
+	require.NoError(t, err)
+	assert.Equal(t, `SELECT "id", "price" * $1 AS "gross" FROM "items" WHERE "price" > $2 LIMIT $3;`, query)
+	assert.Equal(t, []any{1.2, 10, 5}, args)
 }
 
 func TestBuilderEscapedIdentifiersInSelectClauses(t *testing.T) {
@@ -382,7 +330,11 @@ func TestBuilderEscapedIdentifiersInSelectClauses(t *testing.T) {
 
 	sql, args, err := qb.Select(
 		"user`table",
-		[]string{"user`table.id`col AS alias`name", "COUNT(*) AS total", "user`table.*"},
+		[]cdt.Expression{
+			cdt.As(cdt.Col("user`table.id`col"), "alias`name"),
+			cdt.As(cdt.RawExpr("COUNT(*)"), "total"),
+			cdt.Col("user`table.*"),
+		},
 		[]cdt.Join{{
 			Type:  "INNER",
 			Table: "org`table",
@@ -411,7 +363,7 @@ func TestSelectParameterizedHavingCondition(t *testing.T) {
 
 	sql, args, err := qb.Select(
 		"users",
-		[]string{"department", "COUNT(*) AS total"},
+		[]cdt.Expression{cdt.Col("department"), cdt.As(cdt.RawExpr("COUNT(*)"), "total")},
 		nil,
 		&options.QueryOptions{
 			GroupBy: []string{"department"},

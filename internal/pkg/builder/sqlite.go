@@ -24,7 +24,7 @@ func NewSQLiteQueryBuilder(dialect optionDialect) *SQLiteQueryBuilder {
 // Select implements the QueryBuilder interface for SQLite.
 func (s *SQLiteQueryBuilder) Select(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	opts *options.QueryOptions,
 	cond cdt.Condition,

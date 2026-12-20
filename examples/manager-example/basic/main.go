@@ -100,7 +100,7 @@ func getExample(ctx context.Context, dm *v1.DBManager) {
 	var cond condition.Condition
 
 	// Execute synchronous get query
-	data, err := dm.Get(ctx, "users", []string{"id", "name", "email"}, nil, cond, nil)
+	data, err := dm.Get(ctx, "users", condition.Cols("id", "name", "email"), nil, cond, nil)
 	// Check error first
 	if err != nil {
 		log.Printf("Get error: %v\n", err)

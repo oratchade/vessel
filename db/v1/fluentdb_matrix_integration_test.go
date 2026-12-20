@@ -160,7 +160,8 @@ func TestFluentDBDialectMatrix(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, joinRows, 1)
 
-			query, _, err := fluent.Select(fluentMatrixUsersTable, "status", "COUNT(*) AS total").
+			query, _, err := fluent.Select(fluentMatrixUsersTable, "status").
+				ColumnRawAs("COUNT(*)", "total").
 				Where(cdt.NewExpr().Column("age").Op(">").Value(20)).
 				GroupBy("status").
 				Having(cdt.NewExpr().ColumnRaw("COUNT(*)").Op(">").Value(0)).
@@ -169,7 +170,8 @@ func TestFluentDBDialectMatrix(t *testing.T) {
 			require.NoError(t, err)
 			assert.NotEmpty(t, query)
 
-			grouped, err := fluent.Select(fluentMatrixUsersTable, "status", "COUNT(*) AS total").
+			grouped, err := fluent.Select(fluentMatrixUsersTable, "status").
+				ColumnRawAs("COUNT(*)", "total").
 				Where(cdt.NewExpr().Column("age").Op(">").Value(20)).
 				GroupBy("status").
 				HavingRaw("COUNT(*) > 0").

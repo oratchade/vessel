@@ -18,7 +18,7 @@ func TestSQLiteMySQLQueryBuilderSelect(t *testing.T) {
 	dialect := &sqldialect.MySQLDialect{}
 	qb := builder.NewMySQLQueryBuilder(dialect)
 
-	query, args, err := qb.Select("users", []string{"id", "name", "email"}, nil, nil, nil)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name", "email"), nil, nil, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "SELECT")
@@ -39,7 +39,7 @@ func TestSQLiteMySQLPlaceholders(t *testing.T) {
 		cdt.NewExpr().Column("status").Op("=").Value("active"),
 	)
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, nil, condition)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, nil, condition)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "?")

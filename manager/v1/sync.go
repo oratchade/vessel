@@ -136,7 +136,7 @@ func waitForExecResult(ctx context.Context, responseCh <-chan *QueryResponse) (*
 func (dm *DBManager) Get(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []condition.Expression,
 	joins []condition.Join,
 	cond condition.Condition,
 	opts *options.QueryOptions,
@@ -183,7 +183,7 @@ func (dm *DBManager) Get(
 func (dm *DBManager) GetRaw(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []condition.Expression,
 	joins []condition.Join,
 	cond condition.Condition,
 	opts *options.QueryOptions,

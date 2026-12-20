@@ -364,7 +364,7 @@ func TestSimpleSQLite(t *testing.T) {
 	t.Logf("Inserted %d rows", result.RowsAffected)
 
 	// Query data
-	users, err := database.Get(ctx, "test_users", []string{"id", "name", "email"}, nil, nil, nil)
+	users, err := database.Get(ctx, "test_users", condition.Cols("id", "name", "email"), nil, nil, nil)
 	if err != nil {
 		t.Fatalf("Failed to get users: %v", err)
 	}
@@ -395,7 +395,7 @@ func TestIntegration_GetAllUsers(t *testing.T) {
 			testDB.setupFn(t, database)
 
 			ctx := context.Background()
-			users, err := database.Get(ctx, "users", []string{"id", "name", "email", "age", "status"}, nil, nil, nil)
+			users, err := database.Get(ctx, "users", condition.Cols("id", "name", "email", "age", "status"), nil, nil, nil)
 			if err != nil {
 				t.Fatalf("Get failed: %v", err)
 			}
@@ -494,7 +494,7 @@ func TestIntegration_GetWithWhere(t *testing.T) {
 
 			ctx := context.Background()
 			cond := condition.NewExpr().Column("age").Op(">").Value(25)
-			users, err := database.Get(ctx, "users", []string{"id", "name", "email", "age", "status"}, nil, cond, nil)
+			users, err := database.Get(ctx, "users", condition.Cols("id", "name", "email", "age", "status"), nil, cond, nil)
 			if err != nil {
 				t.Fatalf("Get failed: %v", err)
 			}
@@ -613,7 +613,7 @@ func TestIntegration_Upsert(t *testing.T) {
 			rows, err := database.Get(
 				ctx,
 				"users",
-				[]string{"name", "age", "status"},
+				condition.Cols("name", "age", "status"),
 				nil,
 				condition.NewExpr().Column("email").Op("=").Value("alice@example.com"),
 				nil,
@@ -684,7 +684,7 @@ func TestIntegration_BulkUpsert(t *testing.T) {
 			rows, err := database.Get(
 				ctx,
 				"users",
-				[]string{"name", "email", "status"},
+				condition.Cols("name", "email", "status"),
 				nil,
 				condition.In("email", "bob@example.com", "bulk-upsert@example.com"),
 				&options.QueryOptions{OrderBy: []options.OrderBy{{Column: "email", Direction: "ASC"}}},
@@ -759,7 +759,7 @@ func TestIntegration_MultipleConditions(t *testing.T) {
 				condition.NewExpr().Column("age").Op("<=").Value(40),
 				condition.NewExpr().Column("status").Op("=").Value(activeStatus),
 			)
-			users, err := database.Get(ctx, "users", []string{"id", "name", "email", "age"}, nil, cond, nil)
+			users, err := database.Get(ctx, "users", condition.Cols("id", "name", "email", "age"), nil, cond, nil)
 			if err != nil {
 				t.Fatalf("Get failed: %v", err)
 			}
@@ -856,7 +856,7 @@ func TestIntegration_TransactionCommit(t *testing.T) {
 			users, err := database.Get(
 				ctx,
 				"users",
-				[]string{"name", "email"},
+				condition.Cols("name", "email"),
 				nil,
 				condition.NewExpr().Column("email").Op("=").Value("iris@example.com"),
 				nil,
@@ -922,7 +922,7 @@ func TestIntegration_ConditionalQuery(t *testing.T) {
 			users, err := database.Get(
 				ctx,
 				"users",
-				[]string{"id", "name"},
+				condition.Cols("id", "name"),
 				nil,
 				condition.NewExpr().Column("age").Op(">").Value(30),
 				nil,
@@ -976,7 +976,7 @@ func TestIntegration_SingleInsert(t *testing.T) {
 			users, err := database.Get(
 				ctx,
 				"users",
-				[]string{"email"},
+				condition.Cols("email"),
 				nil,
 				condition.NewExpr().Column("email").Op("=").Value("frank@example.com"),
 				nil,
@@ -1011,7 +1011,7 @@ func TestIntegration_TransactionRollback(t *testing.T) {
 			ctx := context.Background()
 
 			// Get initial count
-			initialUsers, err := database.Get(ctx, "users", []string{"id"}, nil, nil, nil)
+			initialUsers, err := database.Get(ctx, "users", condition.Cols("id"), nil, nil, nil)
 			if err != nil {
 				t.Fatalf("Initial Get failed: %v", err)
 			}
@@ -1039,7 +1039,7 @@ func TestIntegration_TransactionRollback(t *testing.T) {
 			}
 
 			// Verify rollback happened - count should remain same
-			finalUsers, err := database.Get(ctx, "users", []string{"id"}, nil, nil, nil)
+			finalUsers, err := database.Get(ctx, "users", condition.Cols("id"), nil, nil, nil)
 			if err != nil {
 				t.Fatalf("Final Get failed: %v", err)
 			}
@@ -1093,7 +1093,7 @@ func TestIntegration_RawQuery(t *testing.T) {
 			users, err := database.Get(
 				ctx,
 				"users",
-				[]string{"id", "name", "email"},
+				condition.Cols("id", "name", "email"),
 				nil,
 				condition.NewExpr().Column("age").Op(">").Value(30),
 				nil,
@@ -1132,7 +1132,7 @@ func TestIntegration_OrConditions(t *testing.T) {
 				condition.NewExpr().Column("age").Op("<").Value(30),
 				condition.NewExpr().Column("status").Op("=").Value(inactiveStatus),
 			)
-			users, err := database.Get(ctx, "users", []string{"id", "name", "age", "status"}, nil, cond, nil)
+			users, err := database.Get(ctx, "users", condition.Cols("id", "name", "age", "status"), nil, cond, nil)
 			if err != nil {
 				t.Fatalf("Get with OR failed: %v", err)
 			}
@@ -1182,7 +1182,7 @@ func TestIntegration_ComplexNestedConditions(t *testing.T) {
 				condition.NewExpr().Column("status").Op("=").Value(inactiveStatus),
 			)
 
-			users, err := database.Get(ctx, "users", []string{"id", "name", "age", "status"}, nil, cond, nil)
+			users, err := database.Get(ctx, "users", condition.Cols("id", "name", "age", "status"), nil, cond, nil)
 			if err != nil {
 				t.Fatalf("Complex condition Get failed: %v", err)
 			}
@@ -1240,7 +1240,7 @@ func TestIntegration_UpdateMultipleRows(t *testing.T) {
 			seniors, err := database.Get(
 				ctx,
 				"users",
-				[]string{"id", "status"},
+				condition.Cols("id", "status"),
 				nil,
 				condition.NewExpr().Column("status").Op("=").Value("senior"),
 				nil,
@@ -1275,7 +1275,7 @@ func TestIntegration_DeleteMultipleRows(t *testing.T) {
 			ctx := context.Background()
 
 			// Get initial count
-			initialUsers, err := database.Get(ctx, "users", []string{"id"}, nil, nil, nil)
+			initialUsers, err := database.Get(ctx, "users", condition.Cols("id"), nil, nil, nil)
 			if err != nil {
 				t.Fatalf("Initial Get failed: %v", err)
 			}
@@ -1289,7 +1289,7 @@ func TestIntegration_DeleteMultipleRows(t *testing.T) {
 			}
 
 			// Verify deletion
-			finalUsers, err := database.Get(ctx, "users", []string{"id"}, nil, nil, nil)
+			finalUsers, err := database.Get(ctx, "users", condition.Cols("id"), nil, nil, nil)
 			if err != nil {
 				t.Fatalf("Final Get failed: %v", err)
 			}
@@ -1367,7 +1367,7 @@ func TestIntegration_NotEqualOperator(t *testing.T) {
 
 			// Get all users with status != 'inactive'
 			cond := condition.NewExpr().Column("status").Op("!=").Value(inactiveStatus)
-			users, err := database.Get(ctx, "users", []string{"id", "name", "status"}, nil, cond, nil)
+			users, err := database.Get(ctx, "users", condition.Cols("id", "name", "status"), nil, cond, nil)
 			if err != nil {
 				t.Fatalf("Get with != failed: %v", err)
 			}
@@ -1406,7 +1406,7 @@ func TestIntegration_InOperator(t *testing.T) {
 
 			// Get users with specific names using IN operator
 			cond := condition.NewIn().Column("name").Values("Alice Johnson", "Bob Smith")
-			users, err := database.Get(ctx, "users", []string{"id", "name"}, nil, cond, nil)
+			users, err := database.Get(ctx, "users", condition.Cols("id", "name"), nil, cond, nil)
 			if err != nil {
 				t.Fatalf("Get with IN failed: %v", err)
 			}
