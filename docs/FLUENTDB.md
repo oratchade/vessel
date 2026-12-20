@@ -150,6 +150,14 @@ through as SQL. Anything else is an expression:
 arguments are bound in statement order (select list, joins, WHERE, GROUP BY,
 HAVING, ORDER BY, LIMIT).
 
+Keep grouped keys free of arguments. Each use of an expression gets its own
+placeholder, so `date_trunc(?, created_at)` in the select list and in
+`GroupByExpr` renders as `$1` and `$3` on PostgreSQL, which does not know they
+hold the same value: it treats them as different expressions and refuses the
+query ("must appear in the GROUP BY clause"), where other databases may accept
+it. Write a fixed part such as the unit into the SQL (`cdt.RawExpr` from an
+allowlist) or group by a column.
+
 ```go
 rows, err := fdb.
     Select("orders").
