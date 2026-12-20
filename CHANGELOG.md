@@ -86,6 +86,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and may not hold a backslash or control character. A sum's type still follows
   each database: decimal on MySQL, and MSSQL's `SUM` over `INT` overflows past
   2^31.
+- **`condition.Extract`, `Truncate` and `InZone`** (#113). `Extract` reads the
+  year, month, day, hour, minute, whole second, ISO day of week (1 Monday to 7
+  Sunday, whatever MSSQL's `SET DATEFIRST` says) or epoch seconds as a float; parts
+  and units are written into the SQL, never bound, so they group on every
+  database. `Truncate` cuts to the start of a minute, hour, day, month or year and
+  stays a time, on SQLite in the stored text layout. `InZone(expr, "Europe/Paris")`
+  is the zone's wall clock, the same for a `timestamp` and a `timestamptz` column,
+  on PostgreSQL only: elsewhere it is `ErrUnsupportedFeature`.
 
 ### Changed (breaking)
 
