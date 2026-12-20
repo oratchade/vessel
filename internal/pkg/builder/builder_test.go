@@ -54,7 +54,7 @@ func TestSelectRawProjectionJoinOnAndPagination(t *testing.T) {
 			On:         cdt.IsNull("tu.deleted_at"),
 		}},
 		&options.QueryOptions{
-			OrderBy: []options.OrderBy{{Column: "employees.id", Direction: "ASC"}},
+			OrderBy: []options.OrderBy{{Expr: cdt.Col("employees.id"), Direction: "ASC"}},
 			Limit:   &limit,
 			Offset:  &offset,
 		},
@@ -345,9 +345,9 @@ func TestBuilderEscapedIdentifiersInSelectClauses(t *testing.T) {
 			}},
 		}},
 		&options.QueryOptions{
-			GroupBy: []string{"user`table.id`col"},
+			GroupBy: cdt.Cols("user`table.id`col"),
 			Having:  &having,
-			OrderBy: []options.OrderBy{{Column: "user`table.id`col", Direction: "DESC"}},
+			OrderBy: []options.OrderBy{{Expr: cdt.Col("user`table.id`col"), Direction: "DESC"}},
 		},
 		cdt.NewExpr().Column("user`table.id`col").Op("=").Value(10),
 	)
@@ -366,12 +366,12 @@ func TestSelectParameterizedHavingCondition(t *testing.T) {
 		[]cdt.Expression{cdt.Col("department"), cdt.As(cdt.RawExpr("COUNT(*)"), "total")},
 		nil,
 		&options.QueryOptions{
-			GroupBy: []string{"department"},
+			GroupBy: cdt.Cols("department"),
 			HavingCondition: cdt.NewExpr().
 				ColumnRaw("COUNT(*)").
 				Op(">").
 				Value(3),
-			OrderBy: []options.OrderBy{{Column: "department", Direction: "ASC"}},
+			OrderBy: []options.OrderBy{{Expr: cdt.Col("department"), Direction: "ASC"}},
 		},
 		cdt.NewExpr().Column("active").Op("=").Value(true),
 	)
@@ -387,7 +387,7 @@ func TestMySQLMutationOrderByLimitWithoutJoins(t *testing.T) {
 	limit := 5
 	opts := &options.QueryOptions{
 		Limit:   &limit,
-		OrderBy: []options.OrderBy{{Column: "created_at", Direction: "DESC"}},
+		OrderBy: []options.OrderBy{{Expr: cdt.Col("created_at"), Direction: "DESC"}},
 	}
 
 	updateSQL, updateArgs, err := qb.Update(

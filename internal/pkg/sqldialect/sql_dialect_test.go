@@ -152,7 +152,7 @@ func TestSupportedOptions_SelectLimitOffsetOrderBy(t *testing.T) {
 			opts: &options.QueryOptions{
 				Limit:   intPtr(10),
 				Offset:  intPtr(5),
-				OrderBy: []options.OrderBy{{Column: "name", Direction: "ASC"}},
+				OrderBy: []options.OrderBy{{Expr: condition.Col("name"), Direction: "ASC"}},
 			},
 			wantFrag: "ORDER BY `name` ASC LIMIT ? OFFSET ?",
 			wantArgs: []any{10, 5},
@@ -163,7 +163,7 @@ func TestSupportedOptions_SelectLimitOffsetOrderBy(t *testing.T) {
 			opts: &options.QueryOptions{
 				Limit:   intPtr(20),
 				Offset:  intPtr(7),
-				OrderBy: []options.OrderBy{{Column: "username", Direction: "ASC"}},
+				OrderBy: []options.OrderBy{{Expr: condition.Col("username"), Direction: "ASC"}},
 			},
 			wantFrag: "ORDER BY \"username\" ASC LIMIT $1 OFFSET $2",
 			wantArgs: []any{20, 7},
@@ -174,7 +174,7 @@ func TestSupportedOptions_SelectLimitOffsetOrderBy(t *testing.T) {
 			opts: &options.QueryOptions{
 				Limit:   intPtr(3),
 				Offset:  intPtr(2),
-				OrderBy: []options.OrderBy{{Column: "id", Direction: "ASC"}},
+				OrderBy: []options.OrderBy{{Expr: condition.Col("id"), Direction: "ASC"}},
 			},
 			wantFrag: "ORDER BY [id] ASC OFFSET @p1 ROWS FETCH NEXT @p2 ROWS ONLY",
 			wantArgs: []any{2, 3},
@@ -226,7 +226,7 @@ func TestReturningOutput_PrefixQuoting(t *testing.T) {
 		},
 	}
 
-	opts := &options.QueryOptions{Returning: []string{"id", "name"}}
+	opts := &options.QueryOptions{Returning: condition.Cols("id", "name")}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -253,11 +253,11 @@ func TestSupportedOptions_GroupByHavingAndMultipleOrderBy(t *testing.T) {
 			name:    "mysql-groupby-having-orderby",
 			dialect: sd.MySQLDialect{},
 			opts: &options.QueryOptions{
-				GroupBy: []string{"country", "city"},
+				GroupBy: condition.Cols("country", "city"),
 				Having:  func() *string { return &count }(),
 				OrderBy: []options.OrderBy{
-					{Column: "country", Direction: "ASC"},
-					{Column: "city", Direction: "ASC"},
+					{Expr: condition.Col("country"), Direction: "ASC"},
+					{Expr: condition.Col("city"), Direction: "ASC"},
 				},
 			},
 			wantFrag: "GROUP BY `country`, `city` HAVING COUNT(*) > 10 ORDER BY `country` ASC, `city` ASC",
@@ -266,11 +266,11 @@ func TestSupportedOptions_GroupByHavingAndMultipleOrderBy(t *testing.T) {
 			name:    "postgres-groupby-having-orderby",
 			dialect: sd.PostgresDialect{},
 			opts: &options.QueryOptions{
-				GroupBy: []string{"country", "city"},
+				GroupBy: condition.Cols("country", "city"),
 				Having:  func() *string { return &count }(),
 				OrderBy: []options.OrderBy{
-					{Column: "country", Direction: "ASC"},
-					{Column: "city", Direction: "ASC"},
+					{Expr: condition.Col("country"), Direction: "ASC"},
+					{Expr: condition.Col("city"), Direction: "ASC"},
 				},
 			},
 			wantFrag: "GROUP BY \"country\", \"city\" HAVING COUNT(*) > 10 ORDER BY \"country\" ASC, \"city\" ASC",
@@ -279,11 +279,11 @@ func TestSupportedOptions_GroupByHavingAndMultipleOrderBy(t *testing.T) {
 			name:    "mssql-groupby-having-orderby",
 			dialect: sd.MSSQLDialect{},
 			opts: &options.QueryOptions{
-				GroupBy: []string{"country", "city"},
+				GroupBy: condition.Cols("country", "city"),
 				Having:  func() *string { return &count }(),
 				OrderBy: []options.OrderBy{
-					{Column: "country", Direction: "ASC"},
-					{Column: "city", Direction: "ASC"},
+					{Expr: condition.Col("country"), Direction: "ASC"},
+					{Expr: condition.Col("city"), Direction: "ASC"},
 				},
 			},
 			wantFrag: "GROUP BY [country], [city] HAVING COUNT(*) > 10 ORDER BY [country] ASC, [city] ASC",
@@ -303,7 +303,7 @@ func TestSupportedOptions_GroupByHavingAndMultipleOrderBy(t *testing.T) {
 
 func TestSupportedOptions_ParameterizedHavingUsesParamBase(t *testing.T) {
 	opts := &options.QueryOptions{
-		GroupBy: []string{"department"},
+		GroupBy: condition.Cols("department"),
 		HavingCondition: condition.NewExpr().
 			ColumnRaw("COUNT(*)").
 			Op(">").
@@ -320,7 +320,7 @@ func TestSupportedOptions_ParameterizedHavingUsesParamBase(t *testing.T) {
 func TestSupportedOptions_RawAndParameterizedHaving(t *testing.T) {
 	raw := "COUNT(*) > 1"
 	opts := &options.QueryOptions{
-		GroupBy: []string{"department"},
+		GroupBy: condition.Cols("department"),
 		Having:  &raw,
 		HavingCondition: condition.NewExpr().
 			ColumnRaw("SUM(score)").
@@ -338,7 +338,7 @@ func TestSupportedOptions_RawAndParameterizedHaving(t *testing.T) {
 func TestReturningOutput_UpdateCase(t *testing.T) {
 	// Ensure Postgres Update uses unprefixed RETURNING columns.
 	d := sd.PostgresDialect{}
-	opts := &options.QueryOptions{Returning: []string{"id"}}
+	opts := &options.QueryOptions{Returning: condition.Cols("id")}
 	frag, args, err := d.SupportedOptions(definition.QueryTypeUpdate, opts, 1)
 	assert.NoError(t, err)
 	assert.Equal(t, "RETURNING \"id\"", frag)
@@ -358,7 +358,7 @@ func TestMSSQLOffsetRequiresOrderBy(t *testing.T) {
 			name: "OFFSET with ORDER BY - should succeed",
 			opts: &options.QueryOptions{
 				Offset:  intPtr(10),
-				OrderBy: []options.OrderBy{{Column: "id", Direction: "ASC"}},
+				OrderBy: []options.OrderBy{{Expr: condition.Col("id"), Direction: "ASC"}},
 			},
 			expectErr: false,
 		},
@@ -372,7 +372,7 @@ func TestMSSQLOffsetRequiresOrderBy(t *testing.T) {
 		{
 			name: "ORDER BY without OFFSET - should succeed",
 			opts: &options.QueryOptions{
-				OrderBy: []options.OrderBy{{Column: "id", Direction: "ASC"}},
+				OrderBy: []options.OrderBy{{Expr: condition.Col("id"), Direction: "ASC"}},
 			},
 			expectErr: false,
 		},
@@ -403,7 +403,7 @@ func TestMSSQLLimitWithoutOffsetAddsZeroOffset(t *testing.T) {
 	d := sd.MSSQLDialect{}
 	opts := &options.QueryOptions{
 		Limit:   intPtr(5),
-		OrderBy: []options.OrderBy{{Column: "id", Direction: "ASC"}},
+		OrderBy: []options.OrderBy{{Expr: condition.Col("id"), Direction: "ASC"}},
 	}
 
 	frag, args, err := d.SupportedOptions(definition.QueryTypeSelect, opts, 1)
@@ -436,7 +436,7 @@ func TestSupportedOptions_OrderByDirectionValidation(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := &options.QueryOptions{
-				OrderBy: []options.OrderBy{{Column: "id", Direction: tc.direction}},
+				OrderBy: []options.OrderBy{{Expr: condition.Col("id"), Direction: tc.direction}},
 			}
 			frag, _, err := sd.PostgresDialect{}.SupportedOptions(definition.QueryTypeSelect, opts, 1)
 			if tc.wantErr {

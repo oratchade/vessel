@@ -5,6 +5,8 @@ package builder_test
 import (
 	"testing"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,7 +17,7 @@ import (
 
 func TestPostgresUpsertRendersReturningAfterConflictClause(t *testing.T) {
 	b := builder.NewPostgresQueryBuilder(sqldialect.PostgresDialect{})
-	returningID := &options.QueryOptions{Returning: []string{"id"}}
+	returningID := &options.QueryOptions{Returning: cdt.Cols("id")}
 	row := map[string]any{"email": "a@example.com", "name": "Alice"}
 	rows := []map[string]any{row, {"email": "b@example.com", "name": "Bob"}}
 	doUpdate := &options.UpsertOptions{ConflictColumns: []string{"email"}, Action: options.UpsertDoUpdate}
@@ -49,13 +51,13 @@ func TestPostgresUpsertRendersReturningAfterConflictClause(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, query)
-			assert.Equal(t, []string{"id"}, returningID.Returning, "caller options must not be mutated")
+			assert.Equal(t, cdt.Cols("id"), returningID.Returning, "caller options must not be mutated")
 		})
 	}
 }
 
 func TestUpsertReturningIgnoredWhereNotRendered(t *testing.T) {
-	returningID := &options.QueryOptions{Returning: []string{"id"}}
+	returningID := &options.QueryOptions{Returning: cdt.Cols("id")}
 	row := map[string]any{"email": "a@example.com", "name": "Alice"}
 	doUpdate := &options.UpsertOptions{ConflictColumns: []string{"email"}, Action: options.UpsertDoUpdate}
 

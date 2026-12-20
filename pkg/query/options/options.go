@@ -49,8 +49,9 @@ type UpsertOptions struct {
 // Column is the column name, and Direction is either "ASC" or "DESC".
 // If Direction is empty, it defaults to "ASC".
 type OrderBy struct {
-	// Column specifies the column name to order by.
-	Column string
+	// Expr is the sort key: condition.Col("name") for a column, or any
+	// expression, such as condition.RawExpr("LOWER(name)").
+	Expr condition.Expression
 
 	// Direction specifies the sort direction: "ASC" or "DESC".
 	// Defaults to "ASC" if empty.
@@ -85,7 +86,7 @@ type QueryOptions struct {
 	// Note: Most engines require Limit when using Offset; refer to your database documentation.
 	Offset *int
 
-	// OrderBy specifies the columns and directions to order the results by.
+	// OrderBy specifies the expressions and directions to order the results by.
 	// Applies to: SELECT, UPDATE, DELETE.
 	// Direction must be "ASC" or "DESC" (enforced at builder level, case-insensitive).
 	OrderBy []OrderBy
@@ -99,14 +100,17 @@ type QueryOptions struct {
 	// Applies to: SELECT (with GROUP BY). Prefer this for dynamic values.
 	HavingCondition condition.Condition
 
-	// GroupBy specifies the columns to group the results by.
+	// GroupBy specifies the expressions to group the results by:
+	// condition.Cols for columns.
 	// Applies to: SELECT.
-	GroupBy []string
+	GroupBy []condition.Expression
 
 	// Returning specifies columns to return after INSERT, UPDATE, or DELETE.
 	// Supported in generated SQL by: PostgreSQL (RETURNING), MSSQL (OUTPUT).
 	// Ignored in generated SQL by: SQLite, MySQL.
 	// Mutation Exec methods reject Returning because they return ExecResult, not rows;
 	// use the builders' ExecReturning to execute it and read the returned rows.
-	Returning []string
+	// An entry cannot carry arguments, and MSSQL's OUTPUT takes columns
+	// (condition.Col) only.
+	Returning []condition.Expression
 }

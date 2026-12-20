@@ -687,7 +687,7 @@ func TestIntegration_BulkUpsert(t *testing.T) {
 				condition.Cols("name", "email", "status"),
 				nil,
 				condition.In("email", "bob@example.com", "bulk-upsert@example.com"),
-				&options.QueryOptions{OrderBy: []options.OrderBy{{Column: "email", Direction: "ASC"}}},
+				&options.QueryOptions{OrderBy: []options.OrderBy{{Expr: condition.Col("email"), Direction: "ASC"}}},
 			)
 			if err != nil {
 				t.Fatalf("Get after Upserts failed: %v", err)

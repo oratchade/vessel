@@ -37,11 +37,11 @@ func validateQueryOptions(opts *options.QueryOptions) error {
 
 	// Validate OrderBy directions
 	if opts.OrderBy != nil {
-		for _, ob := range opts.OrderBy {
+		for i, ob := range opts.OrderBy {
 			if ob.Direction != AscDirection && ob.Direction != DescDirection {
 				return fmt.Errorf(
-					"OrderBy: invalid direction %q for column %q, must be ASC or DESC",
-					ob.Direction, ob.Column,
+					"OrderBy: invalid direction %q for entry %d, must be ASC or DESC",
+					ob.Direction, i,
 				)
 			}
 		}
@@ -412,6 +412,12 @@ func (s *SelectBuilder) appendColumn(column cdt.Expression) {
 //
 // Note: Direction validation is deferred to execution time (Get, GetRaw, etc.).
 func (s *SelectBuilder) OrderBy(column, direction string) *SelectBuilder {
+	return s.OrderByExpr(cdt.Col(column), direction)
+}
+
+// OrderByExpr adds an ORDER BY entry for any expression, such as
+// cdt.RawExpr("LOWER(name)"). Its arguments are bound after HAVING's.
+func (s *SelectBuilder) OrderByExpr(expr cdt.Expression, direction string) *SelectBuilder {
 	ensureQueryOptions(&s.opts)
 	if s.opts.OrderBy == nil {
 		s.opts.OrderBy = make([]options.OrderBy, 0)
@@ -423,7 +429,7 @@ func (s *SelectBuilder) OrderBy(column, direction string) *SelectBuilder {
 		dir = strings.ToUpper(dir)
 	}
 	s.opts.OrderBy = append(s.opts.OrderBy, options.OrderBy{
-		Column:    column,
+		Expr:      expr,
 		Direction: dir,
 	})
 	return s
@@ -475,11 +481,17 @@ func (s *SelectBuilder) Offset(offset int) *SelectBuilder {
 
 // GroupBy adds one or more GROUP BY columns to the SELECT query.
 func (s *SelectBuilder) GroupBy(columns ...string) *SelectBuilder {
-	if len(columns) == 0 {
+	return s.GroupByExpr(cdt.Cols(columns...)...)
+}
+
+// GroupByExpr adds GROUP BY entries for any expressions, such as
+// cdt.RawExpr("DATE(created_at)"). Their arguments are bound after WHERE's.
+func (s *SelectBuilder) GroupByExpr(exprs ...cdt.Expression) *SelectBuilder {
+	if len(exprs) == 0 {
 		return s
 	}
 	ensureQueryOptions(&s.opts)
-	s.opts.GroupBy = append(s.opts.GroupBy, columns...)
+	s.opts.GroupBy = append(s.opts.GroupBy, exprs...)
 	return s
 }
 
@@ -821,7 +833,7 @@ func (i *InsertBuilder) Returning(columns ...string) *InsertBuilder {
 		return i
 	}
 	ensureQueryOptions(&i.opts)
-	i.opts.Returning = append(i.opts.Returning, columns...)
+	i.opts.Returning = append(i.opts.Returning, cdt.Cols(columns...)...)
 	return i
 }
 
@@ -1328,7 +1340,7 @@ func (u *UpdateBuilder) OrderBy(column, direction string) *UpdateBuilder {
 		dir = strings.ToUpper(dir)
 	}
 	u.opts.OrderBy = append(u.opts.OrderBy, options.OrderBy{
-		Column:    column,
+		Expr:      cdt.Col(column),
 		Direction: dir,
 	})
 	return u
@@ -1371,7 +1383,7 @@ func (u *UpdateBuilder) Returning(columns ...string) *UpdateBuilder {
 		return u
 	}
 	ensureQueryOptions(&u.opts)
-	u.opts.Returning = append(u.opts.Returning, columns...)
+	u.opts.Returning = append(u.opts.Returning, cdt.Cols(columns...)...)
 	return u
 }
 
@@ -1626,7 +1638,7 @@ func (d *DeleteBuilder) OrderBy(column, direction string) *DeleteBuilder {
 		dir = strings.ToUpper(dir)
 	}
 	d.opts.OrderBy = append(d.opts.OrderBy, options.OrderBy{
-		Column:    column,
+		Expr:      cdt.Col(column),
 		Direction: dir,
 	})
 	return d
@@ -1669,7 +1681,7 @@ func (d *DeleteBuilder) Returning(columns ...string) *DeleteBuilder {
 		return d
 	}
 	ensureQueryOptions(&d.opts)
-	d.opts.Returning = append(d.opts.Returning, columns...)
+	d.opts.Returning = append(d.opts.Returning, cdt.Cols(columns...)...)
 	return d
 }
 

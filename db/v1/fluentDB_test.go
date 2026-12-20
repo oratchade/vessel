@@ -46,7 +46,7 @@ func TestSelectBuilderQueryPreviewWithHavingRaw(t *testing.T) {
 		) (string, []any, error) {
 			assert.Equal(t, []string{"`department`", "COUNT(*) AS `total`"}, renderColumns(t, columns))
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"department"}, opts.GroupBy)
+			assert.Equal(t, cdt.Cols("department"), opts.GroupBy)
 			require.NotNil(t, opts.Having)
 			assert.Equal(t, "COUNT(*) > 1", *opts.Having)
 			return `SELECT "department", COUNT(*) AS "total" FROM "users" GROUP BY "department" HAVING COUNT(*) > 1;`, nil, nil
@@ -85,8 +85,8 @@ func TestSelectBuilderQueryAliasHavingConditionAndOrderHelpers(t *testing.T) {
 			require.NotNil(t, opts)
 			require.NotNil(t, opts.HavingCondition)
 			assert.Equal(t, []options.OrderBy{
-				{Column: "department", Direction: v1.AscDirection},
-				{Column: "created_at", Direction: v1.DescDirection},
+				{Expr: cdt.Col("department"), Direction: v1.AscDirection},
+				{Expr: cdt.Col("created_at"), Direction: v1.DescDirection},
 			}, opts.OrderBy)
 			return `SELECT "department", COUNT(*) AS "total" FROM "users" WHERE "active" = $1 GROUP BY "department" HAVING COUNT(*) > $2 ORDER BY "department" ASC, "created_at" DESC;`, []any{true, 3}, nil
 		})
@@ -118,7 +118,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 		DoAndReturn(func(table string, data map[string]any, opts *options.QueryOptions) (string, []any, error) {
 			assert.Equal(t, map[string]any{"name": "Ada"}, data)
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `INSERT INTO "users" ("name") VALUES ($1) RETURNING "id";`, []any{"Ada"}, nil
 		})
 
@@ -136,7 +136,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 		DoAndReturn(func(table string, data []map[string]any, opts *options.QueryOptions) (string, []any, error) {
 			assert.Equal(t, []map[string]any{{"name": "Ada"}, {"name": "Grace"}}, data)
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `INSERT INTO "users" ("name") VALUES ($1), ($2) RETURNING "id";`, []any{"Ada", "Grace"}, nil
 		})
 
@@ -160,7 +160,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 		) (string, []any, error) {
 			assert.Equal(t, map[string]any{"name": "Ada"}, data)
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `UPDATE "users" SET "name" = $1 WHERE "id" = $2 RETURNING "id";`, []any{"Ada", 1}, nil
 		})
 
@@ -182,7 +182,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 			opts *options.QueryOptions,
 		) (string, []any, error) {
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `DELETE FROM "users" WHERE "id" = $1 RETURNING "id";`, []any{1}, nil
 		})
 
@@ -399,14 +399,14 @@ func TestSelectBuilderOrderBy(t *testing.T) {
 			name:   "single order by ASC",
 			orders: []struct{ col, dir string }{{"id", "ASC"}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "ASC"},
+				{Expr: cdt.Col("id"), Direction: "ASC"},
 			},
 		},
 		{
 			name:   "single order by DESC",
 			orders: []struct{ col, dir string }{{"id", "DESC"}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "DESC"},
+				{Expr: cdt.Col("id"), Direction: "DESC"},
 			},
 		},
 		{
@@ -416,22 +416,22 @@ func TestSelectBuilderOrderBy(t *testing.T) {
 				{"name", "DESC"},
 			},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "ASC"},
-				{Column: "name", Direction: "DESC"},
+				{Expr: cdt.Col("id"), Direction: "ASC"},
+				{Expr: cdt.Col("name"), Direction: "DESC"},
 			},
 		},
 		{
 			name:   "empty direction defaults to ASC",
 			orders: []struct{ col, dir string }{{"id", ""}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "ASC"},
+				{Expr: cdt.Col("id"), Direction: "ASC"},
 			},
 		},
 		{
 			name:   "lowercase direction normalized to uppercase",
 			orders: []struct{ col, dir string }{{"id", "desc"}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "DESC"},
+				{Expr: cdt.Col("id"), Direction: "DESC"},
 			},
 		},
 	}
@@ -541,7 +541,7 @@ func TestSelectBuilderValidation(t *testing.T) {
 	// Test that ExportValidateQueryOptions properly rejects invalid directions
 	opts := &options.QueryOptions{
 		OrderBy: []options.OrderBy{
-			{Column: "id", Direction: "INVALID"},
+			{Expr: cdt.Col("id"), Direction: "INVALID"},
 		},
 	}
 	err := v1.ExportValidateQueryOptions(opts)
@@ -577,8 +577,8 @@ func TestSelectBuilderValidation(t *testing.T) {
 	// Test that valid ASC/DESC directions are allowed
 	opts = &options.QueryOptions{
 		OrderBy: []options.OrderBy{
-			{Column: "id", Direction: "ASC"},
-			{Column: "name", Direction: "DESC"},
+			{Expr: cdt.Col("id"), Direction: "ASC"},
+			{Expr: cdt.Col("name"), Direction: "DESC"},
 		},
 	}
 	err = v1.ExportValidateQueryOptions(opts)

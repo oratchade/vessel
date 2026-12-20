@@ -163,8 +163,8 @@ func TestMysqlSelectWithOrderBy(t *testing.T) {
 
 	opts := &options.QueryOptions{
 		OrderBy: []options.OrderBy{
-			{Column: "id", Direction: "DESC"},
-			{Column: "name", Direction: "ASC"},
+			{Expr: cdt.Col("id"), Direction: "DESC"},
+			{Expr: cdt.Col("name"), Direction: "ASC"},
 		},
 	}
 
