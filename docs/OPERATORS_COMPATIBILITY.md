@@ -190,6 +190,24 @@ in a SELECT list or ORDER BY, and filter grouped values with HAVING.
 | Types | `Cast`, `UUID` | |
 | NULL placement | `options.OrderBy.Nulls`, `OrderByNulls` | `FIRST` or `LAST` |
 
+Not offered yet, each to add when a caller needs it:
+
+- **`Power` with a negative or fractional exponent.** The databases disagree on
+  its domain errors (a negative base to a fractional power, zero to a negative
+  one): PostgreSQL, MySQL and MSSQL fail the query, SQLite yields NULL or
+  infinity. Making them agree means guarding both arguments.
+- **Keysets sorted in mixed directions**, such as `created_at DESC, id ASC`.
+  `RowLess` and `RowGreater` compare every column the same way; a mixed keyset
+  needs the per-column expansion on every database.
+- **NULL placement under `SELECT DISTINCT`.** MySQL (error 3065) and MSSQL
+  (error 145) refuse the `CASE` sort key `Nulls` adds, as it is not in the
+  select list. Vessel cannot build `SELECT DISTINCT` today; when it can, it
+  must refuse `Nulls` there on those two.
+- **`Increment`** (#64): `SET n = n + ?` is `cdt.Compare(cdt.Col("n"), "+", 1)`.
+- **`InZone` outside PostgreSQL** (#113): MySQL's `CONVERT_TZ` is NULL unless
+  the server's zone tables are loaded, SQLite has no zones, and MSSQL names
+  zones its own way.
+
 ## Differences Vessel Cannot Even Out
 
 Some differences come from a database's configuration, its storage or its
