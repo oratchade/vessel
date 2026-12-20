@@ -140,6 +140,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   that holds NULL equal to NULL, where `=` is never true beside one. Rendered as
   `IS NOT DISTINCT FROM` on PostgreSQL and MSSQL, `<=>` on MySQL and `IS` on
   SQLite; a nil value binds NULL.
+- **`condition.Sin`, `Cos`, `Radians`, `Asin`, `Sqrt`, `Power` and `Abs`** (#117),
+  enough for a haversine distance on every database. Arguments are cast to a
+  float, as MSSQL keeps an integer's type (`RADIANS(180)` is 3 there). `Sqrt` and
+  `Asin` are NULL outside their domain everywhere, where PostgreSQL and MSSQL
+  would fail the query. `Power` takes a whole, non-negative exponent only: the
+  databases disagree on the domain errors of the others.
 
 ### Changed (breaking)
 
