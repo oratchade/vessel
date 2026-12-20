@@ -22,6 +22,7 @@ type castRow struct {
 	Float   float64   `db:"float"`
 	Boolean bool      `db:"boolean"`
 	Instant time.Time `db:"instant"`
+	Offset  time.Time `db:"offset"`
 	ID      string    `db:"id"`
 }
 
@@ -41,6 +42,8 @@ func TestCastAcrossDatabases(t *testing.T) {
 		{"float", 2.5, cdt.TypeFloat},
 		{"boolean", true, cdt.TypeBoolean},
 		{"instant", instant, cdt.TypeTimestamp},
+		// Text carrying an offset becomes its instant, not its wall clock.
+		{"offset", "2026-12-20 11:00:00.5+01:00", cdt.TypeTimestamp},
 		{"id", roundTripUUID, cdt.TypeUUID},
 	}
 	for _, testDB := range fluentMatrixDatabases() {
@@ -77,7 +80,7 @@ func TestCastAcrossDatabases(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, got, 1)
 
-			want := castRow{"abc", 42, 1 << 40, 2.5, true, instant, roundTripUUID}
+			want := castRow{"abc", 42, 1 << 40, 2.5, true, instant, instant, roundTripUUID}
 			if refused["boolean"] {
 				want.Boolean = false
 			}
@@ -87,8 +90,20 @@ func TestCastAcrossDatabases(t *testing.T) {
 			assert.InDelta(t, want.Float, got[0].Float, 0)
 			assert.Equal(t, want.Boolean, got[0].Boolean)
 			assert.True(t, want.Instant.Equal(got[0].Instant), "instant: %v", got[0].Instant)
+			assert.True(t, instant.Equal(got[0].Offset), "offset: %v", got[0].Offset)
 			assert.Equal(t, want.ID, got[0].ID)
 			t.Logf("refused: %v", refused)
+
+			// The database compares the cast instant, not its text: 11:00+01:00
+			// is before 10:30+00:00.
+			before, err := v1.NewFluentDB(db).Select(table, "n").
+				Where(cdt.Compare(
+					cdt.Cast(cdt.Param("2026-12-20 11:00:00.5+01:00"), cdt.TypeTimestamp), "<",
+					cdt.Cast(cdt.Param("2026-12-20 10:30:00+00:00"), cdt.TypeTimestamp),
+				)).
+				Get(ctx)
+			require.NoError(t, err)
+			assert.Len(t, before, 1, "compared as wall clock or text")
 		})
 	}
 }

@@ -33,7 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   database's own name for text, integer, bigint, float, boolean, timestamp and uuid.
   A type a database has no cast target for is `ErrUnsupportedFeature`, never an
   approximation: boolean on MySQL and SQLite, which would turn `'true'` into 0.
-  Cast the parameter, not the column, so the column's index still serves.
+  Cast the parameter, not the column, so the column's index still serves. A
+  timestamp is the instant in UTC everywhere: text or a value carrying an offset is
+  moved to UTC, never read as wall clock; SQLite keeps milliseconds.
 - **`condition.Now()` and `condition.AddInterval(expr, d)`** (#63): the database's
   clock in UTC, and a time moved by a whole number of seconds, bound. A day is 24
   hours everywhere. On SQLite both render the stored text layout, to millisecond

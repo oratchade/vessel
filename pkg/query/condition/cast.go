@@ -14,7 +14,7 @@ const (
 	TypeBigInt
 	TypeFloat
 	TypeBoolean   // refused on MySQL and SQLite, which have no boolean cast target
-	TypeTimestamp // an instant: TIMESTAMPTZ on PostgreSQL, UTC DATETIME elsewhere
+	TypeTimestamp // an instant in UTC; SQLite keeps milliseconds, as Now does
 	TypeUUID
 )
 
@@ -84,6 +84,17 @@ func (c cast) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	sql, args, err := c.expr.ToSQL(dialect, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("cast: %w", err)
+	}
+	if c.typ == TypeTimestamp {
+		switch dialect.Name() {
+		case DialectMSSQL:
+			// Through DATETIMEOFFSET to UTC first: DATETIME2 alone keeps the
+			// wall clock and drops the offset, 11:00+01:00 becoming 11:00.
+			return "CAST(SWITCHOFFSET(CAST(" + sql + " AS DATETIMEOFFSET), '+00:00') AS DATETIME2)", args, nil
+		case DialectSQLite:
+			// Text in the stored UTC layout, so it compares with stored times.
+			return sqliteTime(sql), args, nil
+		}
 	}
 	return "CAST(" + sql + " AS " + name + ")", args, nil
 }

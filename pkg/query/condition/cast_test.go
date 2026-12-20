@@ -30,11 +30,11 @@ func TestCastRendersEachDialectsType(t *testing.T) {
 		},
 		DialectMSSQL: {
 			TypeText: "NVARCHAR(MAX)", TypeInteger: "INT", TypeBigInt: "BIGINT", TypeFloat: "FLOAT",
-			TypeBoolean: "BIT", TypeTimestamp: "DATETIME2", TypeUUID: "UNIQUEIDENTIFIER",
+			TypeBoolean: "BIT", TypeUUID: "UNIQUEIDENTIFIER",
 		},
 		DialectSQLite: {
 			TypeText: "TEXT", TypeInteger: "INTEGER", TypeBigInt: "INTEGER", TypeFloat: "REAL",
-			TypeTimestamp: "TEXT", TypeUUID: "TEXT",
+			TypeUUID: "TEXT",
 		},
 	}
 	for dialect, types := range want {
@@ -45,6 +45,17 @@ func TestCastRendersEachDialectsType(t *testing.T) {
 			assert.Equal(t, []any{7}, args)
 		}
 	}
+}
+
+// A timestamp is the instant in UTC: MSSQL goes through DATETIMEOFFSET, whose
+// offset DATETIME2 alone would drop, and SQLite renders its stored layout.
+func TestCastTimestampIsTheUTCInstant(t *testing.T) {
+	sql, _, err := Cast(Param("t"), TypeTimestamp).ToSQL(named{name: DialectMSSQL}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "CAST(SWITCHOFFSET(CAST($1 AS DATETIMEOFFSET), '+00:00') AS DATETIME2)", sql)
+	sql, _, err = Cast(Param("t"), TypeTimestamp).ToSQL(named{name: DialectSQLite}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "(rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $1), '0'), '.') || '+00:00')", sql)
 }
 
 // A type a database has no cast target for is refused when the query is
