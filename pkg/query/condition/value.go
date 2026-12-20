@@ -17,7 +17,8 @@ const (
 
 // ErrUnsupportedFeature reports an expression the current dialect cannot
 // render. It is returned when the query is built, before anything reaches the
-// database, and names the expression and the dialect, never a bound value.
+// database, and names the dialect and where the expression sits (such as
+// "mssql OUTPUT entry 0"), never a bound value.
 var ErrUnsupportedFeature = errors.New("unsupported feature")
 
 // errNilCondition is returned by a condition rendered through a nil pointer,

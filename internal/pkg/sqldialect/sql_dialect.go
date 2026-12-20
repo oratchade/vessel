@@ -193,7 +193,8 @@ func returningFragments(
 		}
 		if _, isColumn := expr.(condition.Column); prefix != "" && !isColumn {
 			return nil, fmt.Errorf(
-				"OUTPUT entry %d: only columns can be returned: %w", i, condition.ErrUnsupportedFeature,
+				"%s OUTPUT entry %d: only columns can be returned: %w",
+				dialect.Name(), i, condition.ErrUnsupportedFeature,
 			)
 		}
 		sql, args, err := expr.ToSQL(dialect, 1)

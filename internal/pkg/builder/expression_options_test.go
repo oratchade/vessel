@@ -108,5 +108,6 @@ func TestReturningExpressions(t *testing.T) {
 			Returning: []cdt.Expression{cdt.RawExpr("1")},
 		})
 		require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+		assert.Contains(t, err.Error(), "mssql OUTPUT entry 0")
 	})
 }
