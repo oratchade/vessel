@@ -12,6 +12,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Requires Go 1.27.5**, the latest release; `go.mod` moves from 1.26.0, so a module
   that depends on vessel needs Go 1.27.5 or later. CI builds on 1.27.x, and the linter
   pin moves to golangci-lint v2.16.0: v2.11.4 cannot read Go 1.27's export data.
+- **`make fmt-check` checks formatting.** It handed gofumpt import paths and ignored
+  the failure, so it passed on any tree; it now fails on any file gofumpt would change.
 
 ## [0.5.2] - 2026-10-22
 

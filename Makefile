@@ -236,8 +236,9 @@ fmt:
 
 fmt-check:
 	@echo "Checking formatting with gofumpt..."
-	@if [ -n "$(shell go list ./... 2>/dev/null | xargs -I{} sh -c 'gofumpt -l {} || true' )" ]; then \
-		echo 'Files need formatting. Run `make fmt`.'; exit 1; \
+	@files=$$(gofumpt -l .) || exit 1; \
+	if [ -n "$$files" ]; then \
+		echo "$$files"; echo 'Files need formatting. Run `make fmt`.'; exit 1; \
 	fi
 
 # Linting
