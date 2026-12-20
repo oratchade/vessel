@@ -136,6 +136,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   JSON null or a missing path, on every database (MySQL would read a JSON null as
   `'null'`, SQLite a boolean as 1), a key named `null` included. Read scalars with
   it. An object or array is NULL on MSSQL.
+- **`condition.NullSafeEq(left, right)` and `NullSafeNotEq`** (#65): equality
+  that holds NULL equal to NULL, where `=` is never true beside one. Rendered as
+  `IS NOT DISTINCT FROM` on PostgreSQL and MSSQL, `<=>` on MySQL and `IS` on
+  SQLite; a nil value binds NULL.
 
 ### Changed (breaking)
 
