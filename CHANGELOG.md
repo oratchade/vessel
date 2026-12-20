@@ -79,6 +79,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `vessel_lower(col)`, and only a connection with the functions registered can
   then write that table. `Concat` is NULL when any value is NULL, as `||` is,
   including on MSSQL, whose `CONCAT` treats NULL as empty. Bind text in `Concat`.
+- **`condition.Sum`, `Min`, `Max`, `Avg`, `CountDistinct` and `StringAgg`**
+  (#111). `Avg` is a float everywhere (MSSQL truncates an integer mean).
+  `StringAgg(expr, sep).OrderBy(expr, dir)` joins the values that are not NULL, in
+  order, as text, and is NULL over no rows; the separator is written into the SQL
+  and may not hold a backslash or control character. A sum's type still follows
+  each database: decimal on MySQL, and MSSQL's `SUM` over `INT` overflows past
+  2^31.
 
 ### Changed (breaking)
 
@@ -117,6 +124,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `SYSTEM` session zone, Go's times and the database's clock (`NOW()`,
   `CURRENT_TIMESTAMP`) disagreed by the zone's offset; a `DATETIME` column written
   with `loc=Local` holds local wall-clock times, to rewrite in UTC.
+- **MySQL sessions raise `group_concat_max_len` to 4294967295**: the default cuts
+  every `GROUP_CONCAT` result at 1024 bytes without an error.
 - **Bind a date as midnight UTC.** With times sent in UTC on MySQL, MSSQL and
   SQLite, a `DATE` column takes the UTC calendar day: midnight in a zone east of UTC
   (`time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)` in Paris) is 23:00 UTC the day
