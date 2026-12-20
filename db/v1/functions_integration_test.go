@@ -109,6 +109,7 @@ func TestBoundFunctionsAcrossDatabases(t *testing.T) {
 				want int
 			}{
 				{"null-safe", cdt.Flag(cdt.NullSafeEq(cdt.Param(1), nil)), 0},
+				{"row", cdt.Flag(cdt.RowLess([]cdt.Expression{cdt.Param(2), cdt.Param(9)}, []any{10, nil})), 1},
 				{"sum", cdt.Sum(cdt.Param(3)), 3},
 				{"greatest", cdt.Greatest(2, 10, nil), 10},
 				{"least", cdt.Least(2, 10, nil), 2},

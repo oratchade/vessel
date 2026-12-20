@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL compares numeric row parameters numerically.
+
 - Row comparisons refuse dialects with unknown tuple syntax.
 
 - NullSafeEq and NullSafeNotEq accept a bound number compared with NULL on PostgreSQL.

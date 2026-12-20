@@ -13,8 +13,8 @@ import (
 //
 // It is native on PostgreSQL, MySQL and SQLite, and expanded on MSSQL, which
 // has no row values: `a < x OR (a = x AND b < y)`, binding a value once per
-// use. Keyset columns must be NOT NULL: a NULL makes the comparison unknown,
-// so its row is on no page. All columns share one direction; a keyset sorted
+// use. Keyset columns must be NOT NULL: a NULL at the first undecided pair
+// makes the comparison unknown. All columns share one direction; a keyset sorted
 // in mixed directions is not covered.
 func RowLess(columns []Expression, values []any) Condition {
 	return rowCompare{op: "<", columns: columns, values: values}
@@ -63,11 +63,15 @@ func (r rowCompare) ToSQL(dialect SQLDialect, paramBase int) (string, []any, err
 }
 
 func (r rowCompare) native(dialect SQLDialect, paramBase int) (string, []any, error) {
-	items := make([]any, 0, 2*len(r.columns))
-	for _, col := range r.columns {
-		items = append(items, col)
+	n := len(r.columns)
+	items := make([]any, 2*n)
+	for i, col := range r.columns {
+		items[i], items[n+i] = col, r.values[i]
+		if _, ok := col.(param); ok {
+			items[i] = conditionalValue(dialect, col)
+			items[n+i] = conditionalValue(dialect, r.values[i])
+		}
 	}
-	items = append(items, r.values...)
 	parts := make([]string, len(items))
 	var args []any
 	for i, item := range items {
@@ -78,7 +82,6 @@ func (r rowCompare) native(dialect SQLDialect, paramBase int) (string, []any, er
 		parts[i] = sql
 		args = append(args, itemArgs...)
 	}
-	n := len(r.columns)
 	return "(" + strings.Join(parts[:n], ", ") + ") " + r.op + " (" + strings.Join(parts[n:], ", ") + ")", args, nil
 }
 
