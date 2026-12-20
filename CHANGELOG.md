@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Dialect-specific functions reject unrecognized dialects at build time.
+
 - Extract and Truncate resolve bound instants on PostgreSQL.
 
 - PostgreSQL keeps the types of numeric, boolean and time parameters in conditional expressions.

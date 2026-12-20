@@ -136,3 +136,13 @@ func TestConcatPropagatesNullOnEveryDialect(t *testing.T) {
 	_, _, err := Concat("a").ToSQL(numbered{}, 1)
 	require.True(t, errors.Is(err, errTooFewValues), "got %v", err)
 }
+
+func TestFunctionsRefuseUnknownDialects(t *testing.T) {
+	for _, expr := range []Expression{
+		Greatest(1, 2), Least(1, 2), Concat("a", "b"),
+		StringAgg(Col("name"), ","), JSON(true), Lower(Col("name")), Upper(Col("name")),
+	} {
+		_, _, err := expr.ToSQL(named{name: "other"}, 1)
+		assert.ErrorIs(t, err, ErrUnsupportedFeature, "%T", expr)
+	}
+}

@@ -30,6 +30,10 @@ func (j jsonValue) ToSQL(dialect SQLDialect, paramBase int) (string, []any, erro
 		p = "CAST(" + p + " AS JSONB)"
 	case DialectMySQL:
 		p = "CAST(" + p + " AS JSON)"
+	case DialectSQLite, DialectMSSQL:
+		// The JSON document is stored as text.
+	default:
+		return "", nil, fmt.Errorf("%s JSON: %w", dialect.Name(), ErrUnsupportedFeature)
 	}
 	return p, []any{j.text}, nil
 }

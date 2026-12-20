@@ -92,7 +92,11 @@ func (s StringAggExpr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, 
 	if err != nil {
 		return "", nil, err
 	}
-	return stringAgg(dialect, value, dialect.QuoteString(s.separator), order), append(args, orderArgs...), nil
+	sql := stringAgg(dialect, value, dialect.QuoteString(s.separator), order)
+	if sql == "" {
+		return "", nil, fmt.Errorf("%s string agg: %w", dialect.Name(), ErrUnsupportedFeature)
+	}
+	return sql, append(args, orderArgs...), nil
 }
 
 // stringAgg assembles the dialect's string aggregation from its rendered
@@ -108,8 +112,10 @@ func stringAgg(dialect SQLDialect, value, sep, order string) string {
 			order = " WITHIN GROUP (" + strings.TrimSpace(order) + ")"
 		}
 		return "STRING_AGG(" + value + ", N" + sep + ")" + order
-	default:
+	case DialectPostgres:
 		return "string_agg(" + value + ", " + sep + order + ")"
+	default:
+		return ""
 	}
 }
 

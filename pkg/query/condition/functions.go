@@ -168,6 +168,10 @@ func (e extreme) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
 		return function{name: name, values: e.values}.ToSQL(dialect, paramBase)
 	case DialectSQLite:
 		name = sqliteName
+	case DialectMySQL:
+		// Native GREATEST and LEAST propagate NULL.
+	default:
+		return "", nil, fmt.Errorf("%s %s: %w", dialect.Name(), name, ErrUnsupportedFeature)
 	}
 	if len(e.values) < 2 {
 		return "", nil, fmt.Errorf("%s: %w", strings.ToLower(name), errTooFewValues)
@@ -212,10 +216,14 @@ func (f fold) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("%s: %w", name, err)
 	}
-	if dialect.Name() == DialectSQLite {
+	switch dialect.Name() {
+	case DialectSQLite:
 		return "vessel_" + name + "(" + sql + ")", args, nil
+	case DialectMySQL, DialectPostgres, DialectMSSQL:
+		return f.name + "(" + sql + ")", args, nil
+	default:
+		return "", nil, fmt.Errorf("%s %s: %w", dialect.Name(), name, ErrUnsupportedFeature)
 	}
-	return f.name + "(" + sql + ")", args, nil
 }
 
 // Concat joins two or more text values, NULL when any of them is NULL, as
@@ -240,8 +248,10 @@ func (c concat) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) 
 			parts[i] = "CAST(" + part + " AS NVARCHAR(MAX))"
 		}
 		return "(" + strings.Join(parts, " + ") + ")", args, nil
-	default:
+	case DialectSQLite, DialectPostgres:
 		return "(" + strings.Join(parts, " || ") + ")", args, nil
+	default:
+		return "", nil, fmt.Errorf("%s concat: %w", dialect.Name(), ErrUnsupportedFeature)
 	}
 }
 
