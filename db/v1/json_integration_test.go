@@ -4,6 +4,7 @@ package v1_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,6 +15,7 @@ import (
 )
 
 type jsonRow struct {
+	Long      *string `db:"long_text"`
 	BadIndex  *string `db:"bad_index"`
 	ObjectKey *string `db:"object_key"`
 	Kind      *string `db:"kind"`
@@ -33,7 +35,7 @@ func TestJSONAcrossDatabases(t *testing.T) {
 		"SQLite": "TEXT", "MySQL": "JSON", "PostgreSQL": "JSONB", "MSSQL": "NVARCHAR(MAX)",
 	}
 	doc := map[string]any{
-		"0":    "object",
+		"long_text": strings.Repeat("x", 4001), "0": "object",
 		"kind": "Site", "admin": []any{map[string]any{"expires_at": "2026-12-31"}},
 		"count": 3, "active": true, "gone": nil,
 		"null": "a key, not SQL NULL", // PostgreSQL reads an unquoted null in an array literal as NULL
@@ -62,6 +64,7 @@ func TestJSONAcrossDatabases(t *testing.T) {
 			read := func(col string) jsonRow {
 				m := cdt.Col(col)
 				rows, err := v1.NewFluentDB(db).Select(table).
+					ColumnExpr(cdt.JSONText(m, "long_text"), "long_text").
 					ColumnExpr(cdt.JSONText(m, 0, "kind"), "bad_index").
 					ColumnExpr(cdt.JSONText(m, 0), "object_key").
 					ColumnExpr(cdt.JSONText(m, "kind"), "kind").
@@ -80,7 +83,7 @@ func TestJSONAcrossDatabases(t *testing.T) {
 				return got[0]
 			}
 			s := func(v string) *string { return &v }
-			want := jsonRow{Kind: s("Site"), Expires: s("2026-12-31"), Count: s("3"), Active: s("true"), NullKey: s("a key, not SQL NULL")}
+			want := jsonRow{Long: s(strings.Repeat("x", 4001)), Kind: s("Site"), Expires: s("2026-12-31"), Count: s("3"), Active: s("true"), NullKey: s("a key, not SQL NULL")}
 			assert.Equal(t, want, read("metadata"))
 			if testDB.name == "PostgreSQL" {
 				assert.Equal(t, want, read("plain"))

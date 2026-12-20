@@ -44,13 +44,25 @@ func (j jsonValue) ToSQL(dialect SQLDialect, paramBase int) (string, []any, erro
 // letters, digits and underscores and not starting with a digit, or an int
 // array index; the path is written into the SQL.
 //
+// MSSQL needs a scalar subquery to read strings of arbitrary length, so
+// aggregates and GROUP BY containing JSONText return ErrUnsupportedFeature.
 // Read scalars with it. An object or array reads as JSON text whose spacing
-// differs by database, and as NULL on MSSQL, as does a string longer than
-// 4000 characters there; a decimal's text can differ too, so compare numbers
+// differs by database, and as NULL on MSSQL. A decimal's text can differ too, so compare numbers
 // through Cast.
 //
 //	cdt.Compare(cdt.JSONText(cdt.Col("metadata"), "kind"), "=", "site")
 func JSONText(doc Expression, path ...any) Expression { return jsonText{doc: doc, path: path} }
+
+// WithoutSubqueries marks expressions inside aggregates and grouping keys,
+// where SQL Server forbids the subquery needed for long JSON scalars.
+func WithoutSubqueries(d SQLDialect) SQLDialect {
+	if d.Name() == DialectMSSQL {
+		return noSubqueries{d}
+	}
+	return d
+}
+
+type noSubqueries struct{ SQLDialect }
 
 type jsonText struct {
 	doc  Expression
@@ -73,7 +85,13 @@ func (j jsonText) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	case DialectPostgres:
 		return "(" + operand(j.doc, x) + pgPath + ")", args, nil
 	case DialectMSSQL:
-		return "JSON_VALUE(" + x + ", '" + sqlPath + "')", args, nil
+		if _, restricted := dialect.(noSubqueries); restricted {
+			return "", nil, fmt.Errorf("mssql JSONText in an aggregate or GROUP BY: %w", ErrUnsupportedFeature)
+		}
+		// JSON_VALUE silently loses scalars beyond 4000 characters. Wrap
+		// the document once so OPENJSON also reads a root array as one row.
+		return "(SELECT [v] FROM OPENJSON(N'[' + CAST(" + x +
+			" AS NVARCHAR(MAX)) + N']') WITH ([v] NVARCHAR(MAX) '" + sqlPath + "'))", args, nil
 	case DialectMySQL:
 		return mysqlJSONText(x, sqlPath, args)
 	case DialectSQLite:

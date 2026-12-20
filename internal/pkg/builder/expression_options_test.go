@@ -121,3 +121,18 @@ func TestWrappedDialectKeepsMutationSyntax(t *testing.T) {
 	assert.Equal(t, "UPDATE [jobs] SET [n] = @p1 OUTPUT inserted.[id] WHERE [id] = @p2;", query)
 	assert.Equal(t, []any{7, 3}, args)
 }
+
+func TestMSSQLRefusesJSONSubqueriesInGrouping(t *testing.T) {
+	qb := builder.NewMSSQLQueryBuilder(sqldialect.MSSQLDialect{})
+	for _, doc := range []cdt.Expression{cdt.Col("doc"), cdt.JSON(map[string]int{"n": 1})} {
+		key := cdt.Lower(cdt.JSONText(doc, "n"))
+		_, _, err := qb.Select("events", []cdt.Expression{key}, nil,
+			&options.QueryOptions{GroupBy: []cdt.Expression{key}}, nil)
+		require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+		for _, agg := range []cdt.Expression{cdt.Max(key), cdt.StringAgg(key, ","),
+			cdt.CountIf(cdt.Compare(key, "=", "a"))} {
+			_, _, err := qb.Select("events", []cdt.Expression{agg}, nil, nil, nil)
+			require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+		}
+	}
+}

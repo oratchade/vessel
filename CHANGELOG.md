@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- MSSQL reads long JSON strings and refuses JSONText in grouping keys and aggregates.
+
 - JSON array indexes require an array at every indexed step.
 
 - Dialect-specific functions reject unrecognized dialects at build time.
@@ -121,8 +123,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   as text: a string as itself, a number or boolean as its JSON text, NULL for a
   JSON null or a missing path, on every database (MySQL would read a JSON null as
   `'null'`, SQLite a boolean as 1), a key named `null` included. Read scalars with
-  it: an object or array is
-  NULL on MSSQL, as is a string longer than 4000 characters there.
+  it. An object or array is NULL on MSSQL.
 
 ### Changed (breaking)
 

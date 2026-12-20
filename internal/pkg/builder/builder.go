@@ -1060,7 +1060,7 @@ func groupBySelected(
 			return nil, fmt.Errorf("%w: mysql GROUP BY entry %d repeats select-list entry %d, which binds values: "+
 				"MySQL compares the two as different expressions", cdt.ErrUnsupportedFeature, i, j)
 		}
-		sql, _, err := unaliased(columns[j]).ToSQL(dialect, base)
+		sql, _, err := unaliased(columns[j]).ToSQL(cdt.WithoutSubqueries(dialect), base)
 		if err != nil {
 			return nil, fmt.Errorf("select list: %w", err)
 		}

@@ -96,7 +96,7 @@ func CountIf(cond Condition) Expression { return countIf{cond: cond} }
 type countIf struct{ cond Condition }
 
 func (c countIf) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
-	sql, args, err := Case().When(c.cond, RawExpr("1")).ToSQL(dialect, paramBase)
+	sql, args, err := Case().When(c.cond, RawExpr("1")).ToSQL(WithoutSubqueries(dialect), paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("count if: %w", err)
 	}

@@ -42,7 +42,7 @@ func (a aggregate) ToSQL(dialect SQLDialect, paramBase int) (string, []any, erro
 	if a.float {
 		expr = Cast(expr, TypeFloat)
 	}
-	sql, args, err := expr.ToSQL(dialect, paramBase)
+	sql, args, err := expr.ToSQL(WithoutSubqueries(dialect), paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -84,6 +84,7 @@ func (s StringAggExpr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, 
 	if strings.ContainsFunc(s.separator, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
 		return "", nil, fmt.Errorf("string agg: the separator holds a backslash or a control character")
 	}
+	dialect = WithoutSubqueries(dialect)
 	value, args, err := Cast(s.expr, TypeText).ToSQL(dialect, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("string agg: %w", err)
