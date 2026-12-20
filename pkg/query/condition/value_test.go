@@ -198,3 +198,37 @@ func TestCompoundOperandsAreParenthesised(t *testing.T) {
 		})
 	}
 }
+
+// In and Between take expressions as values like Expr does: an expression
+// renders in place, numbered in order with the bound values around it.
+func TestInAndBetweenRenderExpressionValues(t *testing.T) {
+	cases := map[string]struct {
+		expr Expression
+		want string
+		args []any
+	}{
+		"in raw and value": {
+			In("name", RawExpr("upper('bob')"), "x", Compare(Col("a"), "+", Param(2))),
+			`"name" IN (upper('bob'), $5, ("a" + $6))`,
+			[]any{"x", 2},
+		},
+		"not in column": {NotIn("a", Col("b")), `"a" NOT IN ("b")`, nil},
+		"between raw and column": {
+			NewBetween().Column("ts").From(RawExpr("now()")).To(Col("x")),
+			`"ts" BETWEEN now() AND "x"`, nil,
+		},
+		"between value and expression": {
+			NewBetween().Column("n").From(1).To(Compare(Col("m"), "+", Param(2))),
+			`"n" BETWEEN $5 AND ("m" + $6)`,
+			[]any{1, 2},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			sql, args, err := tc.expr.ToSQL(numbered{}, 5)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, sql)
+			assert.Equal(t, tc.args, args)
+		})
+	}
+}

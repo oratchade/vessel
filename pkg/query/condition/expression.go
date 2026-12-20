@@ -112,3 +112,18 @@ func operand(expr Expression, sql string) string {
 		return "(" + sql + ")"
 	}
 }
+
+// renderValue renders a value of In or Between as one operand: an
+// Expression in place, parenthesised when compound, and any other value as
+// one bound parameter.
+func renderValue(dialect SQLDialect, value any, paramBase int) (string, []any, error) {
+	expr, ok := value.(Expression)
+	if !ok {
+		return dialect.Placeholder(paramBase), []any{value}, nil
+	}
+	sql, args, err := expr.ToSQL(dialect, paramBase)
+	if err != nil {
+		return "", nil, fmt.Errorf("invalid expression: %w", err)
+	}
+	return operand(expr, sql), args, nil
+}

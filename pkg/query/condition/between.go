@@ -50,13 +50,19 @@ func (b *Between) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 		return "", nil, err
 	}
 
-	fromPlaceholder := dialect.Placeholder(paramBase)
-	toPlaceholder := dialect.Placeholder(paramBase + 1)
+	from, fromArgs, err := renderValue(dialect, b.from, paramBase)
+	if err != nil {
+		return "", nil, err
+	}
+	to, toArgs, err := renderValue(dialect, b.to, paramBase+len(fromArgs))
+	if err != nil {
+		return "", nil, err
+	}
 	column, err := quoteColumn(dialect, b.column)
 	if err != nil {
 		return "", nil, err
 	}
-	sql := fmt.Sprintf("%s %s %s %s %s", column, op, fromPlaceholder, andOp, toPlaceholder)
+	sql := fmt.Sprintf("%s %s %s %s %s", column, op, from, andOp, to)
 
-	return sql, []any{b.from, b.to}, nil
+	return sql, append(fromArgs, toArgs...), nil
 }

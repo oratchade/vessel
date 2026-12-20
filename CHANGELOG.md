@@ -38,6 +38,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `Returning` are `[]condition.Expression` (`condition.Cols(...)`). A RETURNING
   entry cannot carry arguments; MSSQL's `OUTPUT` takes plain columns only, and
   another expression there is `ErrUnsupportedFeature`.
+- **`In` and `Between` render an expression value in place**, as `Expr.Value` does:
+  `In("name", RawExpr("upper('bob')"))` is `"name" IN (upper('bob'))`. A `RawExpr`
+  there used to be bound as its text, matching nothing.
 - **`HavingRaw` adds to HAVING** like `Having`: each part is parenthesised and
   ANDed in call order. A second `HavingRaw` used to replace the first, and a raw
   `a OR b` bound its `OR` to the condition after it.
