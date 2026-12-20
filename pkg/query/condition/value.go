@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/google/uuid"
 )
 
 // Dialect names reported by SQLDialect.Name.
@@ -24,6 +26,10 @@ var ErrUnsupportedFeature = errors.New("unsupported feature")
 // errNilCondition is returned by a condition rendered through a nil pointer,
 // such as an unset *Expr, rather than panicking.
 var errNilCondition = errors.New("condition is nil")
+
+// ErrInvalidUUID is returned when a query holding a malformed UUID is built.
+// The error never carries the value: a caller maps it to a 400 or a 404.
+var ErrInvalidUUID = errors.New("invalid UUID")
 
 // Expression is a piece of SQL that renders itself for a dialect, numbering
 // its placeholders from paramBase, and returns its bound arguments in the
@@ -128,6 +134,26 @@ type param struct {
 func (p param) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	return dialect.Placeholder(paramBase), []any{p.value}, nil
 }
+
+// UUID binds a UUID as canonical lowercase text, the form every database
+// accepts for its UUID type and the one vessel reads back. Any case, braces
+// and the urn:uuid: prefix are accepted; anything else fails with
+// ErrInvalidUUID when the query is built, so a client's malformed id never
+// reaches the database as a type error.
+//
+//	cdt.Compare(cdt.Col("id"), "=", cdt.UUID(r.PathValue("id")))
+func UUID(s string) Expression {
+	u, err := uuid.Parse(strings.TrimSpace(s))
+	if err != nil {
+		return failed{err: fmt.Errorf("condition.UUID: %w", ErrInvalidUUID)}
+	}
+	return param{value: u.String()}
+}
+
+// failed is an expression that could not be built; it reports why on render.
+type failed struct{ err error }
+
+func (f failed) ToSQL(SQLDialect, int) (string, []any, error) { return "", nil, f.err }
 
 // As names an expression in the select list: `expr AS "alias"`.
 //

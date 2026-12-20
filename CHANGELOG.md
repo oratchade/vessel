@@ -25,6 +25,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and a condition's `ColumnRaw` puts raw SQL on its left side. Arguments are bound
   in statement order: select list, joins, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.
 - **`ErrUnsupportedFeature`**, for an expression a dialect cannot express.
+- **`condition.UUID(s)`** (#66) binds a UUID as canonical lowercase text, whatever
+  case it arrives in. A malformed one fails with `ErrInvalidUUID` when the query is
+  built, without repeating the value, so a handler can answer 400 or 404 instead of
+  the database's type error.
 
 ### Changed (breaking)
 

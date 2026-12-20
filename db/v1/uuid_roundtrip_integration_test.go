@@ -6,12 +6,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	v1 "tounilab.com/vessel/db/v1"
+	cdt "tounilab.com/vessel/pkg/query/condition"
 )
 
 // roundTripUUID has distinct bytes in every group, so a byte-order mistake
@@ -80,6 +82,13 @@ func TestUUIDRoundTripAcrossDatabases(t *testing.T) {
 			require.NoError(t, direct.Scan(&s, &g))
 			require.Equal(t, roundTripUUID, s)
 			require.Equal(t, roundTripUUID, g.String())
+
+			// An uppercase id from a client finds the row stored in lowercase.
+			found, err := v1.NewFluentDB(db).Select(table, "id").
+				Where(cdt.Compare(cdt.Col("id"), "=", cdt.UUID(strings.ToUpper(roundTripUUID)))).
+				Get(ctx)
+			require.NoError(t, err)
+			require.Len(t, found, 1)
 		})
 	}
 }
