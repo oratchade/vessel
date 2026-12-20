@@ -71,14 +71,11 @@ func (j jsonText) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	}
 	switch dialect.Name() {
 	case DialectPostgres:
-		return "(" + operand(j.doc, x) + " #>> '{" + pgPath + "}')", args, nil
+		return "(" + operand(j.doc, x) + pgPath + ")", args, nil
 	case DialectMSSQL:
 		return "JSON_VALUE(" + x + ", '" + sqlPath + "')", args, nil
 	case DialectMySQL:
-		// JSON_UNQUOTE turns a JSON null into the text 'null'.
-		extract := "JSON_EXTRACT(" + x + ", '" + sqlPath + "')"
-		return "CASE WHEN JSON_TYPE(" + extract + ") = 'NULL' THEN NULL " +
-			"ELSE JSON_UNQUOTE(" + extract + ") END", append(args, args...), nil
+		return mysqlJSONText(x, sqlPath, args)
 	case DialectSQLite:
 		// json_extract turns true and false into 1 and 0.
 		return "CASE json_type(" + x + ", '" + sqlPath + "') WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' " +
@@ -87,8 +84,25 @@ func (j jsonText) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	return "", nil, fmt.Errorf("%s cannot read a JSON path: %w", dialect.Name(), ErrUnsupportedFeature)
 }
 
-// jsonPaths renders the path for PostgreSQL's #>> (`"a",0,"b"`) and as the SQL
-// path the others take ("$.a[0].b").
+// MySQL auto-wraps an object or scalar when an index is requested.
+// Require an array at every indexed step, repeating its arguments in order.
+func mysqlJSONText(x, path string, args []any) (string, []any, error) {
+	var b strings.Builder
+	var values []any
+	b.WriteString("CASE ")
+	for i, r := range path {
+		if r == '[' {
+			b.WriteString("WHEN JSON_TYPE(JSON_EXTRACT(" + x + ", '" + path[:i] + "')) <> 'ARRAY' THEN NULL ")
+			values = append(values, args...)
+		}
+	}
+	extract := "JSON_EXTRACT(" + x + ", '" + path + "')"
+	b.WriteString("WHEN JSON_TYPE(" + extract + ") = 'NULL' THEN NULL ELSE JSON_UNQUOTE(" + extract + ") END")
+	values = append(values, args...)
+	return b.String(), append(values, args...), nil
+}
+
+// Typed PostgreSQL operators distinguish array index 0 from the key "0".
 func jsonPaths(path []any) (string, string, error) {
 	if len(path) == 0 {
 		return "", "", fmt.Errorf("json text: the path is empty")
@@ -96,23 +110,26 @@ func jsonPaths(path []any) (string, string, error) {
 	pg := make([]string, len(path))
 	sql := "$"
 	for i, segment := range path {
+		op := " -> "
+		if i == len(path)-1 {
+			op = " ->> "
+		}
 		switch s := segment.(type) {
 		case string:
 			if !jsonKey(s) {
 				return "", "", fmt.Errorf("json text: path segment %d is not a key of letters, digits, underscores", i)
 			}
-			// Quoted: the array literal reads an unquoted null element as NULL.
-			pg[i], sql = `"`+s+`"`, sql+"."+s
+			pg[i], sql = op+"'"+s+"'", sql+"."+s
 		case int:
 			if s < 0 {
 				return "", "", fmt.Errorf("json text: path segment %d is a negative index", i)
 			}
-			pg[i], sql = strconv.Itoa(s), sql+"["+strconv.Itoa(s)+"]"
+			pg[i], sql = op+strconv.Itoa(s), sql+"["+strconv.Itoa(s)+"]"
 		default:
 			return "", "", fmt.Errorf("json text: path segment %d is a %T, not a key or an int index", i, segment)
 		}
 	}
-	return strings.Join(pg, ","), sql, nil
+	return strings.Join(pg, ""), sql, nil
 }
 
 func jsonKey(s string) bool {

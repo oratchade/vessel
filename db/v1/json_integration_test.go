@@ -14,13 +14,15 @@ import (
 )
 
 type jsonRow struct {
-	Kind    *string `db:"kind"`
-	Expires *string `db:"expires"`
-	Count   *string `db:"count"`
-	Active  *string `db:"active"`
-	Gone    *string `db:"gone"`
-	Missing *string `db:"missing"`
-	NullKey *string `db:"null_key"`
+	BadIndex  *string `db:"bad_index"`
+	ObjectKey *string `db:"object_key"`
+	Kind      *string `db:"kind"`
+	Expires   *string `db:"expires"`
+	Count     *string `db:"count"`
+	Active    *string `db:"active"`
+	Gone      *string `db:"gone"`
+	Missing   *string `db:"missing"`
+	NullKey   *string `db:"null_key"`
 }
 
 // A JSON value inserted and updated through JSON, and read and filtered
@@ -31,6 +33,7 @@ func TestJSONAcrossDatabases(t *testing.T) {
 		"SQLite": "TEXT", "MySQL": "JSON", "PostgreSQL": "JSONB", "MSSQL": "NVARCHAR(MAX)",
 	}
 	doc := map[string]any{
+		"0":    "object",
 		"kind": "Site", "admin": []any{map[string]any{"expires_at": "2026-12-31"}},
 		"count": 3, "active": true, "gone": nil,
 		"null": "a key, not SQL NULL", // PostgreSQL reads an unquoted null in an array literal as NULL
@@ -59,6 +62,8 @@ func TestJSONAcrossDatabases(t *testing.T) {
 			read := func(col string) jsonRow {
 				m := cdt.Col(col)
 				rows, err := v1.NewFluentDB(db).Select(table).
+					ColumnExpr(cdt.JSONText(m, 0, "kind"), "bad_index").
+					ColumnExpr(cdt.JSONText(m, 0), "object_key").
 					ColumnExpr(cdt.JSONText(m, "kind"), "kind").
 					ColumnExpr(cdt.JSONText(m, "admin", 0, "expires_at"), "expires").
 					ColumnExpr(cdt.JSONText(m, "count"), "count").

@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- JSON array indexes require an array at every indexed step.
+
 - Dialect-specific functions reject unrecognized dialects at build time.
 
 - Extract and Truncate resolve bound instants on PostgreSQL.

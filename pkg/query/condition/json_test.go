@@ -26,9 +26,10 @@ func TestJSONBindsTheMarshalledValue(t *testing.T) {
 func TestJSONTextRendersEachDialectsPath(t *testing.T) {
 	doc := Compare(Col("doc"), "||", "{}") // binds a value, to see it repeated where the path is read twice
 	for dialect, want := range map[string]string{
-		DialectPostgres: `(("doc" || $1) #>> '{"admin",0,"expires_at"}')`,
+		DialectPostgres: `(("doc" || $1) -> 'admin' -> 0 ->> 'expires_at')`,
 		DialectMSSQL:    `JSON_VALUE("doc" || $1, '$.admin[0].expires_at')`,
-		DialectMySQL: `CASE WHEN JSON_TYPE(JSON_EXTRACT("doc" || $1, '$.admin[0].expires_at')) = 'NULL' THEN NULL ` +
+		DialectMySQL: `CASE WHEN JSON_TYPE(JSON_EXTRACT("doc" || $1, '$.admin')) <> 'ARRAY' THEN NULL ` +
+			`WHEN JSON_TYPE(JSON_EXTRACT("doc" || $1, '$.admin[0].expires_at')) = 'NULL' THEN NULL ` +
 			`ELSE JSON_UNQUOTE(JSON_EXTRACT("doc" || $1, '$.admin[0].expires_at')) END`,
 		DialectSQLite: `CASE json_type("doc" || $1, '$.admin[0].expires_at') WHEN 'true' THEN 'true' ` +
 			`WHEN 'false' THEN 'false' ELSE CAST(json_extract("doc" || $1, '$.admin[0].expires_at') AS TEXT) END`,
@@ -36,7 +37,9 @@ func TestJSONTextRendersEachDialectsPath(t *testing.T) {
 		sql, args, err := JSONText(doc, "admin", 0, "expires_at").ToSQL(named{name: dialect}, 1)
 		require.NoError(t, err)
 		assert.Equal(t, want, sql, dialect)
-		if dialect == DialectMySQL || dialect == DialectSQLite {
+		if dialect == DialectMySQL {
+			assert.Equal(t, []any{"{}", "{}", "{}"}, args, dialect)
+		} else if dialect == DialectSQLite {
 			assert.Equal(t, []any{"{}", "{}"}, args, dialect)
 		} else {
 			assert.Equal(t, []any{"{}"}, args, dialect)
