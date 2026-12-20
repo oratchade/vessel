@@ -88,3 +88,19 @@ func TestMSSQLUUIDDestinations(t *testing.T) {
 	require.False(t, ns.Valid)
 	require.ErrorContains(t, mssqlUUID{&s}.Scan(nil), "converting NULL to string is unsupported")
 }
+
+// A UUID read as [16]byte, from pgx or from an MSSQL UNIQUEIDENTIFIER, fills
+// a []byte field with its 16 bytes in network order.
+func TestScanUUIDIntoByteSliceField(t *testing.T) {
+	want := uuid.MustParse(asymmetricUUID)
+	var b []byte
+	require.NoError(t, setFieldFromValue(reflect.ValueOf(&b).Elem(), [16]byte(want)))
+	require.Equal(t, want[:], b)
+
+	// The MSSQL path: the provider fills ScanRowsTo's *any, then the field.
+	var cell any
+	require.NoError(t, mssqlUUID{&cell}.Scan(mssqlBytes))
+	b = nil
+	require.NoError(t, setFieldFromValue(reflect.ValueOf(&b).Elem(), cell))
+	require.Equal(t, want[:], b)
+}
