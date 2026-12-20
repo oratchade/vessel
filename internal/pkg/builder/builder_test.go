@@ -416,7 +416,7 @@ func TestSelectParameterizedHavingCondition(t *testing.T) {
 		&options.QueryOptions{
 			GroupBy: []string{"department"},
 			HavingCondition: cdt.NewExpr().
-				Column("COUNT(*)").
+				ColumnRaw("COUNT(*)").
 				Op(">").
 				Value(3),
 			OrderBy: []options.OrderBy{{Column: "department", Direction: "ASC"}},

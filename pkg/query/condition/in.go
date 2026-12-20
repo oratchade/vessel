@@ -59,10 +59,11 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 		return "", nil, err
 	}
 
-	sql := fmt.Sprintf(
-		"%s %s (%s)",
-		quoteColumn(dialect, i.column), op, strings.Join(placeholder, ", "),
-	)
+	column, err := quoteColumn(dialect, i.column)
+	if err != nil {
+		return "", nil, err
+	}
+	sql := fmt.Sprintf("%s %s (%s)", column, op, strings.Join(placeholder, ", "))
 
 	return sql, i.values, nil
 }

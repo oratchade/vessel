@@ -26,6 +26,8 @@ func (m mockDialect) Operator(op string) string {
 	return op
 }
 
+func (m mockDialect) Name() string { return "mock" }
+
 func (m mockDialect) QuoteString(value string) string {
 	return "'" + value + "'"
 }

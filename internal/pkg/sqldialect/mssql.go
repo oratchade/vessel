@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/operator"
+	"tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -12,6 +13,9 @@ import (
 // MSSQLDialect implements SQL dialect behavior specific to Microsoft SQL Server.
 // It provides placeholder syntax, quoting and operator mappings for MSSQL.
 type MSSQLDialect struct{}
+
+// Name reports the dialect.
+func (d MSSQLDialect) Name() string { return condition.DialectMSSQL }
 
 func (d MSSQLDialect) Placeholder(index int) string {
 	return fmt.Sprintf("@p%d", index)

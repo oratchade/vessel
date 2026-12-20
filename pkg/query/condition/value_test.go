@@ -1,0 +1,173 @@
+//go:build test
+
+package condition
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// numbered is a dialect with numbered placeholders, so a test can check which
+// argument each placeholder takes.
+type numbered struct{}
+
+func (numbered) Name() string                    { return "numbered" }
+func (numbered) Placeholder(i int) string        { return "$" + strconv.Itoa(i) }
+func (numbered) Operator(op string) string       { return strings.ToUpper(op) }
+func (numbered) QuoteIdentifier(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+func (numbered) QuoteString(s string) string     { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+func TestColRendersQuotedReferences(t *testing.T) {
+	cases := map[string]string{
+		"id":             `"id"`,
+		" users.id ":     `"users"."id"`,
+		"*":              `*`,
+		"users.*":        `"users".*`,
+		"db.users.id":    `"db"."users"."id"`,
+		`we"ird`:         `"we""ird"`,
+		"user`table.id":  "\"user`table\".\"id\"",
+		"prénom":         `"prénom"`,
+		"col$1":          `"col$1"`,
+		"route-stop.id":  `"route-stop"."id"`,
+		"t.*.x_is_valid": "", // only the last part may be *
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			sql, args, err := Col(name).ToSQL(numbered{}, 7)
+			if want == "" {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, want, sql)
+			assert.Empty(t, args)
+		})
+	}
+}
+
+func TestColRefusesSQL(t *testing.T) {
+	for _, name := range []string{"", " ", "COUNT(*)", "LOWER(email)", "a b", "a,b", "id; DROP TABLE x", "t..id", ".id", "id.", "a\tb", "a\nb", "name AS n"} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := Col(name).ToSQL(numbered{}, 1)
+			require.Error(t, err)
+		})
+	}
+	_, _, err := Col("LOWER(email)").ToSQL(numbered{}, 1)
+	assert.EqualError(t, err, `column "LOWER(email)" is not an identifier: use RawExpr for SQL`)
+}
+
+func TestStrictColumnsInEveryCondition(t *testing.T) {
+	conds := map[string]Condition{
+		"Expr":    NewExpr().Column("LOWER(email)").Op("=").Value("a"),
+		"IsNull":  IsNull("COALESCE(a, b)"),
+		"In":      NewIn().Column("LOWER(email)").Values("a"),
+		"Between": NewBetween().Column("DATE(created_at)").From(1).To(2),
+		"ILike":   ILike("LOWER(email)", "%a%"),
+		"Like":    Like("a b", "%a%"),
+	}
+	for name, cond := range conds {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := cond.ToSQL(numbered{}, 1)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "is not an identifier")
+		})
+	}
+}
+
+func TestColumnRawIsTheExplicitRawPath(t *testing.T) {
+	sql, args, err := NewExpr().ColumnRaw("LOWER(email)").Op("=").Value("a@b.c").ToSQL(numbered{}, 3)
+	require.NoError(t, err)
+	assert.Equal(t, `LOWER(email) = $3`, sql)
+	assert.Equal(t, []any{"a@b.c"}, args)
+
+	_, _, err = NewExpr().ColumnRaw("  ").Op("=").Value(1).ToSQL(numbered{}, 1)
+	assert.EqualError(t, err, "invalid expression: raw expression cannot be empty")
+}
+
+func TestCompareRendersExpressionsOnBothSides(t *testing.T) {
+	sql, args, err := Compare(Col("o.session_id"), "=", Col("r.session_id")).ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `"o"."session_id" = "r"."session_id"`, sql)
+	assert.Empty(t, args)
+
+	// A left side with its own argument numbers first; the right side continues.
+	left := Compare(Param(5), "+", Col("n"))
+	sql, args, err = Compare(left, ">", Param("x")).ToSQL(numbered{}, 4)
+	require.NoError(t, err)
+	assert.Equal(t, `$4 + "n" > $5`, sql)
+	assert.Equal(t, []any{5, "x"}, args)
+
+	sql, args, err = Compare(RawExpr("COUNT(*)"), "IS NOT NULL", nil).ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `COUNT(*) IS NOT NULL`, sql)
+	assert.Empty(t, args)
+}
+
+func TestAsNamesAnExpression(t *testing.T) {
+	sql, args, err := As(Param(1), "one").ToSQL(numbered{}, 2)
+	require.NoError(t, err)
+	assert.Equal(t, `$2 AS "one"`, sql)
+	assert.Equal(t, []any{1}, args)
+
+	for _, alias := range []string{"", "a.b", "a b", "x)"} {
+		_, _, err := As(Col("id"), alias).ToSQL(numbered{}, 1)
+		assert.Error(t, err, alias)
+	}
+	_, _, err = As(nil, "x").ToSQL(numbered{}, 1)
+	assert.Error(t, err)
+}
+
+func TestColsAndName(t *testing.T) {
+	cols := Cols("a", "t.b")
+	require.Len(t, cols, 2)
+	assert.Equal(t, "t.b", cols[1].(Column).Name())
+}
+
+var placeholder = regexp.MustCompile(`\$(\d+)`)
+
+// TestNumberingInvariant checks every expression constructor, nested ones
+// included: the placeholders it renders are contiguous from paramBase, in text
+// order, and there is exactly one argument per placeholder, in the same order.
+// Constructors added later belong in this table.
+func TestNumberingInvariant(t *testing.T) {
+	nested := Compare(Compare(Param("a"), "+", Param("b")), "=", Compare(Col("c"), "-", Param("d")))
+	exprs := map[string]Expression{
+		"Col":              Col("t.c"),
+		"Param":            Param(1),
+		"RawExpr":          RawExpr("NOW()"),
+		"As":               As(Param(1), "x"),
+		"Compare":          Compare(Col("a"), "=", Param(2)),
+		"Compare nested":   nested,
+		"Expr value":       NewExpr().Column("a").Op("=").Value(1),
+		"Expr expr value":  NewExpr().Column("a").Op("=").Value(Compare(Param(1), "+", Param(2))),
+		"Expr ColumnRaw":   NewExpr().ColumnRaw("COUNT(*)").Op(">").Value(3),
+		"In":               NewIn().Column("a").Values(1, 2, 3),
+		"Between":          NewBetween().Column("a").From(1).To(2),
+		"ILike":            ILike("a", "%x%"),
+		"And":              NewAnd().Conditions(NewExpr().Column("a").Op("=").Value(1), Compare(Param(2), "<", Param(3))),
+		"Or":               NewOr().Conditions(NewExpr().Column("a").Op("=").Value(1), NewExpr().Column("b").Op("=").Value(2)),
+		"Not":              NewNot().Condition(Compare(Param(1), "=", Param(2))),
+		"IsNull":           IsNull("a"),
+		"As over nested":   As(nested, "n"),
+		"Compare raw left": Compare(RawExpr("SUM(x)"), ">", Param(9)),
+	}
+	for name, expr := range exprs {
+		for _, base := range []int{1, 5} {
+			t.Run(fmt.Sprintf("%s from %d", name, base), func(t *testing.T) {
+				sql, args, err := expr.ToSQL(numbered{}, base)
+				require.NoError(t, err)
+				found := placeholder.FindAllStringSubmatch(sql, -1)
+				require.Len(t, args, len(found), sql)
+				for i, m := range found {
+					assert.Equal(t, strconv.Itoa(base+i), m[1], sql)
+				}
+			})
+		}
+	}
+}

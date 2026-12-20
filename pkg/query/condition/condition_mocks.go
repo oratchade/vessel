@@ -11,45 +11,6 @@ import (
 	gomock "github.com/golang/mock/gomock"
 )
 
-// MockCondition is a mock of Condition interface.
-type MockCondition struct {
-	ctrl     *gomock.Controller
-	recorder *MockConditionMockRecorder
-}
-
-// MockConditionMockRecorder is the mock recorder for MockCondition.
-type MockConditionMockRecorder struct {
-	mock *MockCondition
-}
-
-// NewMockCondition creates a new mock instance.
-func NewMockCondition(ctrl *gomock.Controller) *MockCondition {
-	mock := &MockCondition{ctrl: ctrl}
-	mock.recorder = &MockConditionMockRecorder{mock}
-	return mock
-}
-
-// EXPECT returns an object that allows the caller to indicate expected use.
-func (m *MockCondition) EXPECT() *MockConditionMockRecorder {
-	return m.recorder
-}
-
-// ToSQL mocks base method.
-func (m *MockCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ToSQL", dialect, paramBase)
-	ret0, _ := ret[0].(string)
-	ret1, _ := ret[1].([]any)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
-}
-
-// ToSQL indicates an expected call of ToSQL.
-func (mr *MockConditionMockRecorder) ToSQL(dialect, paramBase interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ToSQL", reflect.TypeOf((*MockCondition)(nil).ToSQL), dialect, paramBase)
-}
-
 // MockSQLDialect is a mock of SQLDialect interface.
 type MockSQLDialect struct {
 	ctrl     *gomock.Controller
@@ -71,6 +32,20 @@ func NewMockSQLDialect(ctrl *gomock.Controller) *MockSQLDialect {
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockSQLDialect) EXPECT() *MockSQLDialectMockRecorder {
 	return m.recorder
+}
+
+// Name mocks base method.
+func (m *MockSQLDialect) Name() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Name")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// Name indicates an expected call of Name.
+func (mr *MockSQLDialectMockRecorder) Name() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Name", reflect.TypeOf((*MockSQLDialect)(nil).Name))
 }
 
 // Operator mocks base method.

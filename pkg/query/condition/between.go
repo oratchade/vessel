@@ -52,10 +52,11 @@ func (b *Between) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 
 	fromPlaceholder := dialect.Placeholder(paramBase)
 	toPlaceholder := dialect.Placeholder(paramBase + 1)
-	sql := fmt.Sprintf(
-		"%s %s %s %s %s",
-		quoteColumn(dialect, b.column), op, fromPlaceholder, andOp, toPlaceholder,
-	)
+	column, err := quoteColumn(dialect, b.column)
+	if err != nil {
+		return "", nil, err
+	}
+	sql := fmt.Sprintf("%s %s %s %s %s", column, op, fromPlaceholder, andOp, toPlaceholder)
 
 	return sql, []any{b.from, b.to}, nil
 }

@@ -163,7 +163,7 @@ func TestFluentDBDialectMatrix(t *testing.T) {
 			query, _, err := fluent.Select(fluentMatrixUsersTable, "status", "COUNT(*) AS total").
 				Where(cdt.NewExpr().Column("age").Op(">").Value(20)).
 				GroupBy("status").
-				Having(cdt.NewExpr().Column("COUNT(*)").Op(">").Value(0)).
+				Having(cdt.NewExpr().ColumnRaw("COUNT(*)").Op(">").Value(0)).
 				OrderByAsc("status").
 				Query()
 			require.NoError(t, err)

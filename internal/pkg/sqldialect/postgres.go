@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/operator"
+	"tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -12,6 +13,9 @@ import (
 // PostgresDialect implements SQL dialect behavior specific to PostgreSQL.
 // It provides placeholder syntax, quoting and operator mappings for Postgres.
 type PostgresDialect struct{}
+
+// Name reports the dialect.
+func (d PostgresDialect) Name() string { return condition.DialectPostgres }
 
 func (d PostgresDialect) Placeholder(index int) string {
 	return fmt.Sprintf("$%d", index)

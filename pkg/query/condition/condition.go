@@ -4,13 +4,16 @@ package condition
 
 // Condition represents a composable SQL condition expression that can be
 // converted to a parameterized SQL fragment for a specific dialect.
-type Condition interface {
-	ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
-}
+//
+// A condition is a boolean Expression: the name documents where a predicate
+// is expected, and any Condition is accepted wherever an Expression is.
+type Condition = Expression
 
 // SQLDialect defines the dialect-specific behaviors required by the query
 // builder: placeholder formatting, operator mapping and quoting rules.
 type SQLDialect interface {
+	// Name reports the dialect: DialectPostgres, DialectMySQL, DialectSQLite or DialectMSSQL.
+	Name() string
 	Placeholder(index int) string
 	Operator(op string) string
 	QuoteIdentifier(value string) string

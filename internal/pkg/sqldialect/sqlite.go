@@ -1,5 +1,7 @@
 package sqldialect
 
+import "tounilab.com/vessel/pkg/query/condition"
+
 // SQLiteDialect implements SQLite SQL dialect behavior.
 // SQLite uses question-mark placeholders and backtick-compatible identifier quoting,
 // so it reuses the MySQL implementation while keeping a distinct type for
@@ -15,3 +17,6 @@ func (d SQLiteDialect) Capabilities() Capabilities {
 		Upsert:           true,
 	}
 }
+
+// Name reports the dialect; SQLite shares MySQL's quoting but not its name.
+func (d SQLiteDialect) Name() string { return condition.DialectSQLite }

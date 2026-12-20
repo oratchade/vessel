@@ -2,16 +2,13 @@ package condition
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
-var sqlFunctionPattern = regexp.MustCompile(`(?i)^([a-z_][a-z0-9_]*)\s*\(.*\)$`)
-
-// Expr represents a simple column operator value expression, e.g. `age > 30`.
+// Expr represents a simple `left operator value` expression, e.g. `age > 30`.
 // It implements the Condition interface and can be converted to SQL with placeholders.
 type Expr struct {
-	column   string
+	left     Expression
 	operator string
 	value    any
 }
@@ -21,9 +18,17 @@ func NewExpr() *Expr {
 	return &Expr{}
 }
 
-// Column sets the column name for this Expr condition.
+// Column sets the left side to a column reference. The name must be an
+// identifier (`name`, `table.name`); SQL goes through ColumnRaw or Compare.
 func (e *Expr) Column(col string) *Expr {
-	e.column = col
+	e.left = Col(col)
+	return e
+}
+
+// ColumnRaw sets the left side to a trusted SQL fragment, rendered as written.
+// Only pass trusted, allowlisted SQL; never route user input into it.
+func (e *Expr) ColumnRaw(sql string) *Expr {
+	e.left = RawExpr(sql)
 	return e
 }
 
@@ -45,24 +50,10 @@ func isUnaryOperator(op string) bool {
 	return upper == "IS NULL" || upper == "IS NOT NULL"
 }
 
-func quoteColumn(dialect SQLDialect, column string) string {
-	column = strings.TrimSpace(column)
-	if column == "*" || sqlFunctionPattern.MatchString(column) || strings.ContainsAny(column, " ()") {
-		return column
-	}
-	if strings.Contains(column, ".") {
-		parts := strings.Split(column, ".")
-		for i, part := range parts {
-			part = strings.TrimSpace(part)
-			if part == "*" {
-				parts[i] = "*"
-			} else {
-				parts[i] = dialect.QuoteIdentifier(part)
-			}
-		}
-		return strings.Join(parts, ".")
-	}
-	return dialect.QuoteIdentifier(column)
+// quoteColumn quotes a column reference, refusing anything but an identifier.
+func quoteColumn(dialect SQLDialect, column string) (string, error) {
+	sql, _, err := Col(column).ToSQL(dialect, 0)
+	return sql, err
 }
 
 func requireOperator(dialect SQLDialect, op string) (string, error) {
@@ -75,7 +66,7 @@ func requireOperator(dialect SQLDialect, op string) (string, error) {
 
 // ToSQL converts this Expr condition to a parameterized SQL fragment.
 func (e *Expr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
-	if e.column == "" || e.operator == "" {
+	if e.left == nil || e.operator == "" {
 		return "", nil, fmt.Errorf("invalid expression")
 	}
 
@@ -83,27 +74,26 @@ func (e *Expr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	column := quoteColumn(dialect, e.column)
-
-	if isUnaryOperator(e.operator) {
-		sql := fmt.Sprintf("%s %s", column, op)
-		return sql, nil, nil
+	left, args, err := e.left.ToSQL(dialect, paramBase)
+	if err != nil {
+		return "", nil, fmt.Errorf("invalid expression: %w", err)
 	}
 
-	if raw, ok := e.value.(RawExpr); ok {
-		sql := strings.TrimSpace(string(raw))
-		if sql == "" {
-			return "", nil, fmt.Errorf("invalid expression: raw expression cannot be empty")
-		}
-		return fmt.Sprintf("%s %s %s", column, op, sql), nil, nil
+	if isUnaryOperator(e.operator) {
+		return fmt.Sprintf("%s %s", left, op), args, nil
 	}
 
 	if e.value == nil {
 		return "", nil, fmt.Errorf("invalid expression")
 	}
-
-	placeholder := dialect.Placeholder(paramBase)
-	sql := fmt.Sprintf("%s %s %s", column, op, placeholder)
-
-	return sql, []any{e.value}, nil
+	// An Expression renders in place; any other value is one bound parameter.
+	right, ok := e.value.(Expression)
+	if !ok {
+		right = Param(e.value)
+	}
+	rightSQL, rightArgs, err := right.ToSQL(dialect, paramBase+len(args))
+	if err != nil {
+		return "", nil, fmt.Errorf("invalid expression: %w", err)
+	}
+	return fmt.Sprintf("%s %s %s", left, op, rightSQL), append(args, rightArgs...), nil
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/operator"
+	"tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -11,6 +12,9 @@ import (
 // MySQLDialect implements SQL dialect behavior used by MySQL and SQLite.
 // It provides placeholder syntax, quoting and operator mappings for those engines.
 type MySQLDialect struct{}
+
+// Name reports the dialect.
+func (d MySQLDialect) Name() string { return condition.DialectMySQL }
 
 func (d MySQLDialect) Placeholder(_ int) string {
 	return "?"

@@ -1272,6 +1272,7 @@ func (testDialect) Operator(op string) string {
 }
 func (testDialect) QuoteIdentifier(value string) string { return "`" + value + "`" }
 func (testDialect) QuoteString(value string) string     { return "'" + value + "'" }
+func (testDialect) Name() string                        { return "test" }
 
 // TestUpdateBuilderInitialization tests that Update properly initializes UpdateBuilder
 func TestUpdateBuilderInitialization(t *testing.T) {

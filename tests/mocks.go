@@ -8,6 +8,10 @@ import (
 
 type MockDialect struct{}
 
+func (m MockDialect) Name() string {
+	return "mock"
+}
+
 func (m MockDialect) Placeholder(_ int) string {
 	return "?"
 }

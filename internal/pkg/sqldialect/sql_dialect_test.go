@@ -305,7 +305,7 @@ func TestSupportedOptions_ParameterizedHavingUsesParamBase(t *testing.T) {
 	opts := &options.QueryOptions{
 		GroupBy: []string{"department"},
 		HavingCondition: condition.NewExpr().
-			Column("COUNT(*)").
+			ColumnRaw("COUNT(*)").
 			Op(">").
 			Value(2),
 	}
@@ -323,7 +323,7 @@ func TestSupportedOptions_RawAndParameterizedHaving(t *testing.T) {
 		GroupBy: []string{"department"},
 		Having:  &raw,
 		HavingCondition: condition.NewExpr().
-			Column("SUM(score)").
+			ColumnRaw("SUM(score)").
 			Op("<").
 			Value(100),
 	}
