@@ -27,7 +27,10 @@ func (n nullSafe) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	if n.left == nil {
 		return "", nil, fmt.Errorf("null-safe comparison: %w", errNilCondition)
 	}
-	left, args, err := renderValue(dialect, n.left, paramBase)
+	if _, ok := n.left.(param); ok {
+		n.right = conditionalValue(dialect, n.right)
+	}
+	left, args, err := renderValue(dialect, conditionalValue(dialect, n.left), paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("null-safe comparison: %w", err)
 	}
