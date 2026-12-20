@@ -71,7 +71,9 @@ func (d MySQLDialect) QuoteString(value string) string {
 	// MySQL reads a backslash in a literal as an escape unless the server runs
 	// with NO_BACKSLASH_ESCAPES, so `\'` would end the literal. Backslashes are
 	// doubled first; under NO_BACKSLASH_ESCAPES the value then reads back with
-	// its backslashes doubled, but still cannot leave the literal.
+	// its backslashes doubled, but still cannot leave the literal. This holds
+	// for a UTF-8 connection only: in gbk, big5 or sjis a backslash byte can
+	// end a multibyte character, and doubling it byte by byte leaves one free.
 	return "'" + strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), "'", "''") + "'"
 }
 
