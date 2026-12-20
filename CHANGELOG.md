@@ -45,6 +45,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **FluentDB:** `ColumnExpr`, `GroupByExpr` and `OrderByExpr` take any expression,
   and a condition's `ColumnRaw` puts raw SQL on its left side. Arguments are bound
   in statement order: select list, joins, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.
+  A GROUP BY entry that repeats a selected expression binding values reuses the
+  select list's placeholders on PostgreSQL and MSSQL, which otherwise refuse the
+  query as not grouped. MySQL compares two `?` as different expressions, so there
+  it is `ErrUnsupportedFeature`; SQLite accepts separate placeholders.
 - **`ErrUnsupportedFeature`**, for an expression a dialect cannot express.
 - **`condition.UUID(s)`** (#66) binds a UUID as canonical lowercase text, whatever
   case it arrives in. A malformed one fails with `ErrInvalidUUID` when the query is
