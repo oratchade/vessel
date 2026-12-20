@@ -155,6 +155,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (#115): the row-value comparison `(a, b) < (x, y)` for keyset pages. Native on
   PostgreSQL, MySQL and SQLite, expanded on MSSQL to `a < x OR (a = x AND b < y)`.
   Keyset columns must be NOT NULL, and share one direction.
+- **`condition.Over(fn, window)`** (#60) with `RowNumber`, `Rank`, `Lag`, `Lead`,
+  `FirstValue`, the aggregates and the new `Count`, over a `NewWindow()` with
+  `PartitionBy` and `OrderBy`. The ranking and offset functions need the window
+  ordered, as MSSQL requires; `CountDistinct` and `StringAgg` are refused.
+  Keeping each partition's first row needs a subquery, which comes with #54.
 
 ### Changed (breaking)
 
