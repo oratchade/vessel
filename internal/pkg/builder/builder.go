@@ -186,11 +186,11 @@ func selectQ(
 	// compute param base for options: placeholders used so far + starting index (1-based)
 	nextParam += len(values)
 
+	opts = nullsOnAlias(dialect, columns, opts)
 	opts, err := groupBySelected(dialect, columns, opts)
 	if err != nil {
 		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
 	}
-	opts = nullsOnAlias(dialect, columns, opts)
 
 	// Ask dialect to render supported options with placeholders starting at nextParam
 	optFragment, optArgs, err := dialect.SupportedOptions(definition.QueryTypeSelect, opts, nextParam)

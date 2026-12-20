@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- MSSQL reuses the grouped expression when placing NULLs on a select-list alias.
+
 - PostgreSQL resolves parameters in window functions, partitions and sort keys.
 
 - Window keys place NULLs first ascending and last descending.
