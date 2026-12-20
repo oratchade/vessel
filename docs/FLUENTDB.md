@@ -150,13 +150,15 @@ through as SQL. Anything else is an expression:
 arguments are bound in statement order (select list, joins, WHERE, GROUP BY,
 HAVING, ORDER BY, LIMIT).
 
-Keep grouped keys free of arguments. Each use of an expression gets its own
-placeholder, so `date_trunc(?, created_at)` in the select list and in
-`GroupByExpr` renders as `$1` and `$3` on PostgreSQL, which does not know they
-hold the same value: it treats them as different expressions and refuses the
-query ("must appear in the GROUP BY clause"), where other databases may accept
-it. Write a fixed part such as the unit into the SQL (`cdt.RawExpr` from an
-allowlist) or group by a column.
+A GROUP BY entry may repeat a select-list expression that binds values, such
+as `cdt.Compare(cdt.Col("km"), "+", cdt.Param(100))`. The database must see
+the same expression in both places, and two placeholders are two expressions
+to it. On PostgreSQL and MSSQL the entry reuses the select list's numbered
+placeholders (`$1`, `@p1`). A matching ORDER BY key reuses them too.
+SQLite accepts separate placeholders. MySQL compares two
+`?` as different expressions under `only_full_group_by`, so vessel refuses the
+query with `ErrUnsupportedFeature` rather than letting MySQL fail it. On MySQL,
+group by the expression's columns, or write its fixed part into the SQL.
 
 ```go
 rows, err := fdb.
