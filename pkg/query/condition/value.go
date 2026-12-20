@@ -143,7 +143,12 @@ func (p param) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 //
 //	cdt.Compare(cdt.Col("id"), "=", cdt.UUID(r.PathValue("id")))
 func UUID(s string) Expression {
-	u, err := uuid.Parse(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
+	// Parse alone ignores the two outer characters of a 38-byte input.
+	if err := uuid.Validate(s); err != nil {
+		return failed{err: fmt.Errorf("condition.UUID: %w", ErrInvalidUUID)}
+	}
+	u, err := uuid.Parse(s)
 	if err != nil {
 		return failed{err: fmt.Errorf("condition.UUID: %w", ErrInvalidUUID)}
 	}

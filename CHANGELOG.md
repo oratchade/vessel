@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- UUID rejects mismatched delimiters.
+
 - Wrapped dialects keep their mutation syntax.
 
 - AND, OR and NOT reject a missing child during SQL generation.

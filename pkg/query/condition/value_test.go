@@ -313,7 +313,7 @@ func TestUUIDBindsCanonicalLowercase(t *testing.T) {
 // A malformed UUID fails when the query is built, before any database sees
 // it, and the error never repeats the value: it may be a client's input.
 func TestUUIDRefusesMalformedWithoutEchoingIt(t *testing.T) {
-	for _, in := range []string{"", "abc", "6f9619ff-8b86-d011-b42d-00c04fc964fg", "secret-token-value"} {
+	for _, in := range []string{"", "abc", "6f9619ff-8b86-d011-b42d-00c04fc964fg", "secret-token-value", "[6f9619ff-8b86-d011-b42d-00c04fc964ff]"} {
 		_, _, err := Compare(Col("id"), "=", UUID(in)).ToSQL(numbered{}, 1)
 		require.ErrorIs(t, err, ErrInvalidUUID, in)
 		if in != "" {
