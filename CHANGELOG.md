@@ -34,6 +34,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   A type a database has no cast target for is `ErrUnsupportedFeature`, never an
   approximation: boolean on MySQL and SQLite, which would turn `'true'` into 0.
   Cast the parameter, not the column, so the column's index still serves.
+- **`condition.Now()` and `condition.AddInterval(expr, d)`** (#63): the database's
+  clock in UTC, and a time moved by a whole number of seconds, bound. A day is 24
+  hours everywhere. On SQLite both render the stored text layout, to millisecond
+  precision, so `Compare(Col("expires_at"), ">", Now())` works on all four
+  databases. On PostgreSQL `now()` is the transaction's start time.
 
 ### Changed (breaking)
 

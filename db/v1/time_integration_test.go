@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	v1 "tounilab.com/vessel/db/v1"
+	cdt "tounilab.com/vessel/pkg/query/condition"
 )
 
 // timestampColumnType is each database's column for an instant.
@@ -88,6 +89,60 @@ func TestSessionsRunInUTC(t *testing.T) {
 			require.Len(t, got, 1)
 			require.Contains(t, []string{"UTC", "+00:00"}, got[0].Zone)
 			require.WithinDuration(t, time.Now(), got[0].At, 5*time.Second)
+		})
+	}
+}
+
+// The lease pattern: an expiry written from the database's clock, another
+// from Go's, both compared with the database's clock, on every database.
+func TestLeaseWithNowAndAddInterval(t *testing.T) {
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			table := "vessel_time_lease"
+			createTimeTable(t, db, testDB.driver, table)
+
+			for id, at := range map[int]any{
+				1: cdt.AddInterval(cdt.Now(), time.Minute),
+				2: time.Now().Add(-time.Minute),
+				3: time.Now().Add(30 * time.Second),
+			} {
+				_, err := db.Insert(ctx, table, map[string]any{"id": id, "at": at}, nil)
+				require.NoError(t, err)
+			}
+
+			ids := func(op string, than cdt.Expression) []int64 {
+				t.Helper()
+				rows, err := v1.NewFluentDB(db).Select(table, "id", "at").
+					Where(cdt.Compare(cdt.Col("at"), op, than)).
+					OrderByAsc("id").
+					GetRaw(ctx)
+				require.NoError(t, err)
+				got, err := v1.ScanRowsTo[timeRow](ctx, rows)
+				require.NoError(t, err)
+				out := []int64{}
+				for _, r := range got {
+					out = append(out, r.ID)
+					if r.ID == 1 {
+						require.WithinDuration(t, time.Now().Add(time.Minute), r.At, 5*time.Second)
+					}
+				}
+				return out
+			}
+			require.Equal(t, []int64{1, 3}, ids(">", cdt.Now()))
+			require.Equal(t, []int64{2}, ids("<", cdt.Now()))
+			require.Equal(t, []int64{1}, ids(">", cdt.AddInterval(cdt.Now(), 45*time.Second)))
+			require.Equal(t, []int64{2, 3}, ids("<", cdt.AddInterval(cdt.Now(), 45*time.Second)))
+			require.Equal(t, []int64{}, ids("<", cdt.AddInterval(cdt.Now(), -24*time.Hour)))
+
+			rows, err := v1.NewFluentDB(db).Select(table).ColumnExpr(cdt.Now(), "at").OrderByAsc("id").Limit(1).GetRaw(ctx)
+			require.NoError(t, err)
+			now, err := v1.ScanRowsTo[timeRow](ctx, rows)
+			require.NoError(t, err)
+			require.Len(t, now, 1)
+			require.WithinDuration(t, time.Now(), now[0].At, 5*time.Second)
 		})
 	}
 }
