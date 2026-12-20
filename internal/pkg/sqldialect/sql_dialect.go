@@ -175,6 +175,10 @@ func orderKey(dialect condition.SQLDialect, order options.OrderBy, direction str
 	switch dialect.Name() {
 	case condition.DialectPostgres, condition.DialectSQLite:
 		return key + " " + direction + " NULLS " + nulls, args, nil
+	case condition.DialectMySQL, condition.DialectMSSQL:
+		// Emulate NULL placement with a leading CASE key.
+	default:
+		return "", nil, fmt.Errorf("%s NULL placement: %w", dialect.Name(), condition.ErrUnsupportedFeature)
 	}
 	first, last := "0", "1"
 	if nulls == "LAST" {
