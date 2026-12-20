@@ -95,7 +95,7 @@ If you need any of the above, vessel is the wrong tool.
 go get tounilab.com/vessel
 ```
 
-Requires Go 1.26 or later.
+Requires Go 1.27.5 or later.
 
 ### Connect
 

@@ -5,6 +5,14 @@ All notable changes to Vessel are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Requires Go 1.27.5**, the latest release; `go.mod` moves from 1.26.0, so a module
+  that depends on vessel needs Go 1.27.5 or later. CI builds on 1.27.x, and the linter
+  pin moves to golangci-lint v2.16.0: v2.11.4 cannot read Go 1.27's export data.
+
 ## [0.5.2] - 2026-10-22
 
 ### Security

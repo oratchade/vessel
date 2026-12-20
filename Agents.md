@@ -1,7 +1,7 @@
 # Agents.md — Vessel Database Library
 
 **Project:** Vessel — multi-database SQL toolkit for Go services  
-**Language:** Go 1.26+  
+**Language:** Go 1.27.5+  
 **Current version:** v0.5.2  
 **Last updated:** 2026-10-22
 
