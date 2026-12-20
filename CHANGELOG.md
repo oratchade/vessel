@@ -51,6 +51,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **`HavingRaw` adds to HAVING** like `Having`: each part is parenthesised and
   ANDed in call order. A second `HavingRaw` used to replace the first, and a raw
   `a OR b` bound its `OR` to the condition after it.
+- **SQLite stores a `time.Time` as UTC text**, `2026-12-20 10:00:00.5+00:00`: the
+  DSN always sets `_time_format=sqlite` and `_timezone=UTC`, and times read back
+  are in UTC. The driver's default, `time.Time.String()`, carried the value's zone
+  and Go's monotonic reading (`… -0500 EST m=+0.01`), so stored times compared as
+  text out of time order. Rows written before keep the old text: rewrite them, for
+  example by reading and writing each time column back through vessel.
 
 ### Changed
 

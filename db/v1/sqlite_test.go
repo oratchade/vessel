@@ -3,9 +3,13 @@
 package v1_test
 
 import (
+	"context"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	v1 "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/pkg/query/definition"
@@ -185,4 +189,48 @@ func TestSQLiteJournal(t *testing.T) {
 	}
 	dsn := cfg.DSN()
 	assert.NotEmpty(t, dsn)
+}
+
+// TestSQLiteStoresTimesAsUTCText pins how a time.Time is written: one UTC
+// layout, whatever the value's zone, and never Go's monotonic clock reading,
+// so stored times compare as text in time order and match SQLite's own
+// date functions.
+func TestSQLiteStoresTimesAsUTCText(t *testing.T) {
+	db, err := v1.NewDB(v1.SQLiteConfig{FilePath: filepath.Join(t.TempDir(), "times.db"), MaxOpenConns: 1}, nil)
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := context.Background()
+
+	_, err = db.Exec(ctx, `CREATE TABLE t (id INTEGER, ts DATETIME)`)
+	require.NoError(t, err)
+	paris, err := time.LoadLocation("Europe/Paris")
+	require.NoError(t, err)
+	values := map[int]time.Time{
+		1: time.Date(2026, 12, 20, 11, 0, 0, 500_000_000, paris), // 10:00:00.5 UTC
+		2: time.Date(2026, 12, 20, 10, 30, 0, 0, time.UTC),
+		3: time.Now().Add(365 * 24 * time.Hour), // Add keeps the monotonic reading
+	}
+	for id, ts := range values {
+		_, err = db.Exec(ctx, `INSERT INTO t VALUES (?, ?)`, id, ts)
+		require.NoError(t, err)
+	}
+
+	rows, err := db.QueryRaw(ctx, `SELECT id, CAST(ts AS TEXT) FROM t ORDER BY ts`)
+	require.NoError(t, err)
+	defer rows.Close()
+	var order []int
+	text := map[int]string{}
+	for rows.Next() {
+		var id int
+		var s string
+		require.NoError(t, rows.Scan(&id, &s))
+		order = append(order, id)
+		text[id] = s
+	}
+	require.NoError(t, rows.Err())
+
+	assert.Equal(t, []int{1, 2, 3}, order)
+	assert.Equal(t, "2026-12-20 10:00:00.5+00:00", text[1])
+	assert.Equal(t, "2026-12-20 10:30:00+00:00", text[2])
+	assert.NotContains(t, text[3], "m=")
 }
