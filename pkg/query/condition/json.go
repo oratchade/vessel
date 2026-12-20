@@ -83,7 +83,7 @@ func (j jsonText) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	return "", nil, fmt.Errorf("%s cannot read a JSON path: %w", dialect.Name(), ErrUnsupportedFeature)
 }
 
-// jsonPaths renders the path for PostgreSQL's #>> ("a,0,b") and as the SQL
+// jsonPaths renders the path for PostgreSQL's #>> (`"a",0,"b"`) and as the SQL
 // path the others take ("$.a[0].b").
 func jsonPaths(path []any) (string, string, error) {
 	if len(path) == 0 {
@@ -97,7 +97,8 @@ func jsonPaths(path []any) (string, string, error) {
 			if !jsonKey(s) {
 				return "", "", fmt.Errorf("json text: path segment %d is not a key of letters, digits, underscores", i)
 			}
-			pg[i], sql = s, sql+"."+s
+			// Quoted: the array literal reads an unquoted null element as NULL.
+			pg[i], sql = `"`+s+`"`, sql+"."+s
 		case int:
 			if s < 0 {
 				return "", "", fmt.Errorf("json text: path segment %d is a negative index", i)

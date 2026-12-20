@@ -26,7 +26,7 @@ func TestJSONBindsTheMarshalledValue(t *testing.T) {
 func TestJSONTextRendersEachDialectsPath(t *testing.T) {
 	doc := Compare(Col("doc"), "||", "{}") // binds a value, to see it repeated where the path is read twice
 	for dialect, want := range map[string]string{
-		DialectPostgres: `(("doc" || $1) #>> '{admin,0,expires_at}')`,
+		DialectPostgres: `(("doc" || $1) #>> '{"admin",0,"expires_at"}')`,
 		DialectMSSQL:    `JSON_VALUE("doc" || $1, '$.admin[0].expires_at')`,
 		DialectMySQL: `CASE WHEN JSON_TYPE(JSON_EXTRACT("doc" || $1, '$.admin[0].expires_at')) = 'NULL' THEN NULL ` +
 			`ELSE JSON_UNQUOTE(JSON_EXTRACT("doc" || $1, '$.admin[0].expires_at')) END`,

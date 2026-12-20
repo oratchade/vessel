@@ -20,6 +20,7 @@ type jsonRow struct {
 	Active  *string `db:"active"`
 	Gone    *string `db:"gone"`
 	Missing *string `db:"missing"`
+	NullKey *string `db:"null_key"`
 }
 
 // A JSON value inserted and updated through JSON, and read and filtered
@@ -32,6 +33,7 @@ func TestJSONAcrossDatabases(t *testing.T) {
 	doc := map[string]any{
 		"kind": "Site", "admin": []any{map[string]any{"expires_at": "2026-12-31"}},
 		"count": 3, "active": true, "gone": nil,
+		"null": "a key, not SQL NULL", // PostgreSQL reads an unquoted null in an array literal as NULL
 	}
 	for _, testDB := range fluentMatrixDatabases() {
 		t.Run(testDB.name, func(t *testing.T) {
@@ -63,6 +65,7 @@ func TestJSONAcrossDatabases(t *testing.T) {
 					ColumnExpr(cdt.JSONText(m, "active"), "active").
 					ColumnExpr(cdt.JSONText(m, "gone"), "gone").
 					ColumnExpr(cdt.JSONText(m, "nowhere"), "missing").
+					ColumnExpr(cdt.JSONText(m, "null"), "null_key").
 					Where(cdt.Compare(cdt.JSONText(m, "kind"), "=", "Site")).
 					GetRaw(ctx)
 				require.NoError(t, err)
@@ -72,7 +75,7 @@ func TestJSONAcrossDatabases(t *testing.T) {
 				return got[0]
 			}
 			s := func(v string) *string { return &v }
-			want := jsonRow{Kind: s("Site"), Expires: s("2026-12-31"), Count: s("3"), Active: s("true")}
+			want := jsonRow{Kind: s("Site"), Expires: s("2026-12-31"), Count: s("3"), Active: s("true"), NullKey: s("a key, not SQL NULL")}
 			assert.Equal(t, want, read("metadata"))
 			if testDB.name == "PostgreSQL" {
 				assert.Equal(t, want, read("plain"))
