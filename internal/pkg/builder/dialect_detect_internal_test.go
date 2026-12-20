@@ -12,13 +12,12 @@ import (
 )
 
 // customMySQLDialect is a third-party dialect whose type name contains
-// "MySQL". Detection must key on type identity, not the printed name, so
-// none of the built-in predicates may claim it.
+// "MySQL". It inherits PostgreSQL's SQL and dialect identity.
 type customMySQLDialect struct {
 	sqldialect.PostgresDialect
 }
 
-func TestDialectDetectionByTypeIdentity(t *testing.T) {
+func TestDialectDetectionByName(t *testing.T) {
 	tests := []struct {
 		name     string
 		dialect  cdt.SQLDialect
@@ -35,7 +34,7 @@ func TestDialectDetectionByTypeIdentity(t *testing.T) {
 		{name: "sqlite pointer", dialect: &sqldialect.SQLiteDialect{}, sqlite: true},
 		{name: "mssql value", dialect: sqldialect.MSSQLDialect{}, mssql: true},
 		{name: "mssql pointer", dialect: &sqldialect.MSSQLDialect{}, mssql: true},
-		{name: "lookalike type name is not detected", dialect: customMySQLDialect{}},
+		{name: "lookalike uses its embedded dialect", dialect: customMySQLDialect{}, postgres: true},
 	}
 
 	for _, tt := range tests {

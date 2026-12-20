@@ -972,39 +972,19 @@ func dialectTypeName(dialect cdt.SQLDialect) string {
 }
 
 func isMySQLDialect(dialect cdt.SQLDialect) bool {
-	switch dialect.(type) {
-	case sqldialect.MySQLDialect, *sqldialect.MySQLDialect:
-		return true
-	default:
-		return false
-	}
+	return dialect.Name() == cdt.DialectMySQL
 }
 
 func isPostgresDialect(dialect cdt.SQLDialect) bool {
-	switch dialect.(type) {
-	case sqldialect.PostgresDialect, *sqldialect.PostgresDialect:
-		return true
-	default:
-		return false
-	}
+	return dialect.Name() == cdt.DialectPostgres
 }
 
 func isSQLiteDialect(dialect cdt.SQLDialect) bool {
-	switch dialect.(type) {
-	case sqldialect.SQLiteDialect, *sqldialect.SQLiteDialect:
-		return true
-	default:
-		return false
-	}
+	return dialect.Name() == cdt.DialectSQLite
 }
 
 func isMSSQLDialect(dialect cdt.SQLDialect) bool {
-	switch dialect.(type) {
-	case sqldialect.MSSQLDialect, *sqldialect.MSSQLDialect:
-		return true
-	default:
-		return false
-	}
+	return dialect.Name() == cdt.DialectMSSQL
 }
 
 func joinTableRefs(dialect cdt.SQLDialect, joins []cdt.Join) []string {

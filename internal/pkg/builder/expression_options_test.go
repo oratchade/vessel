@@ -111,3 +111,13 @@ func TestReturningExpressions(t *testing.T) {
 		assert.Contains(t, err.Error(), "mssql OUTPUT entry 0")
 	})
 }
+
+func TestWrappedDialectKeepsMutationSyntax(t *testing.T) {
+	type wrapped struct{ sqldialect.MSSQLDialect }
+	qb := builder.NewMSSQLQueryBuilder(wrapped{})
+	query, args, err := qb.Update("jobs", map[string]any{"n": cdt.Param(7)}, nil,
+		cdt.Compare(cdt.Col("id"), "=", 3), &options.QueryOptions{Returning: cdt.Cols("id")})
+	require.NoError(t, err)
+	assert.Equal(t, "UPDATE [jobs] SET [n] = @p1 OUTPUT inserted.[id] WHERE [id] = @p2;", query)
+	assert.Equal(t, []any{7, 3}, args)
+}
