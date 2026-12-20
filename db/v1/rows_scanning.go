@@ -544,6 +544,15 @@ func tryScanner(f reflect.Value, cv any) (bool, error) {
 	if !ok {
 		return false, nil
 	}
+	// A pgx UUID reaches a Scanner as its canonical text, the form every UUID
+	// Scanner accepts (pgtype.UUID takes no []byte); JSON-encoding it would
+	// hand over a numeric array.
+	if arr, ok := cv.([16]byte); ok {
+		if err := scanner.Scan(uuidString(arr)); err != nil {
+			return true, fmt.Errorf("setFieldFromValue: sql.Scanner.Scan: %w", err)
+		}
+		return true, nil
+	}
 	scanVal, err := toScannerBytes(cv)
 	if err != nil {
 		return true, fmt.Errorf("setFieldFromValue: normalizing value for sql.Scanner: %w", err)
@@ -559,11 +568,16 @@ func tryScanner(f reflect.Value, cv any) (bool, error) {
 // only reformat to UUID string when the destination is a string field.
 func setStringField(f reflect.Value, cv any, s string) error {
 	if arr, ok := cv.([16]byte); ok {
-		f.SetString(fmt.Sprintf("%x-%x-%x-%x-%x", arr[0:4], arr[4:6], arr[6:8], arr[8:10], arr[10:16]))
+		f.SetString(uuidString(arr))
 		return nil
 	}
 	f.SetString(s)
 	return nil
+}
+
+// uuidString formats 16 bytes in network order as a canonical lowercase UUID.
+func uuidString(b [16]byte) string {
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 func setIntField(f reflect.Value, s string) error {

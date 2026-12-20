@@ -69,6 +69,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `Expression`, for which mockgen generates nothing. A test needing a fake condition
   implements `ToSQL` on its own type, or uses `condition.RawExpr`.
 
+### Fixed
+
+- **A PostgreSQL `uuid` scans into a field with its own `Scan` method**
+  (`uuid.UUID`, `uuid.NullUUID`, `pgtype.UUID`), and a `uuid[]` into a slice of
+  them. It failed with "invalid UUID length: 59".
+
 ## [0.5.2] - 2026-10-22
 
 ### Security
