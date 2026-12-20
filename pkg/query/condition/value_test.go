@@ -115,7 +115,20 @@ func TestAsNamesAnExpression(t *testing.T) {
 	assert.Equal(t, `$2 AS "one"`, sql)
 	assert.Equal(t, []any{1}, args)
 
-	for _, alias := range []string{"", "a.b", "a b", "x)"} {
+	// An alias is always one quoted name, so any text renders safely, as it
+	// did before strict names; only an empty alias and control characters
+	// are refused.
+	for alias, want := range map[string]string{
+		"my total":    `"id" AS "my total"`,
+		"a.b":         `"id" AS "a.b"`,
+		"Total (EUR)": `"id" AS "Total (EUR)"`,
+		`say "hi"`:    `"id" AS "say ""hi"""`,
+	} {
+		sql, _, err := As(Col("id"), alias).ToSQL(numbered{}, 1)
+		require.NoError(t, err, alias)
+		assert.Equal(t, want, sql)
+	}
+	for _, alias := range []string{"", "  ", "a\x00b", "a\nb"} {
 		_, _, err := As(Col("id"), alias).ToSQL(numbered{}, 1)
 		assert.Error(t, err, alias)
 	}

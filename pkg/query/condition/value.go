@@ -144,8 +144,10 @@ func (a aliased) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
 	if a.expr == nil {
 		return "", nil, fmt.Errorf("aliased expression cannot be nil")
 	}
-	if a.alias == "" || strings.Contains(a.alias, ".") || validIdentifier(a.alias) != nil {
-		return "", nil, fmt.Errorf("alias %q is not an identifier", a.alias)
+	// The alias is always one quoted name, so any text is safe in it; only
+	// control characters, which no dialect quotes, are refused.
+	if a.alias == "" || strings.ContainsFunc(a.alias, unicode.IsControl) {
+		return "", nil, fmt.Errorf("alias %q is empty or holds a control character", a.alias)
 	}
 	sql, args, err := a.expr.ToSQL(dialect, paramBase)
 	if err != nil {
