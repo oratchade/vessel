@@ -179,6 +179,9 @@ func (e extreme) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
 	return function{name: name, values: coalesced}.ToSQL(dialect, paramBase)
 }
 
+// Lower and Upper use the database's case mapping for columns and bound
+// strings alike, so equal inputs still match under the database locale.
+//
 // Lower folds a text expression to lower case, Unicode-aware on every
 // database. SQLite's lower() folds ASCII only, so there it calls
 // vessel_lower, which vessel registers on the SQLite connections it opens; an

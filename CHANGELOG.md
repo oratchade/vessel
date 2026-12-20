@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Lower and Upper use the same database rules for columns and bound strings.
+
 - A bound GROUP BY key reuses its select-list placeholders in ORDER BY.
 
 - AddInterval types bound instants before arithmetic.

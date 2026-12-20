@@ -40,6 +40,7 @@ func TestTextFunctionsAcrossDatabases(t *testing.T) {
 			_, err = v1.NewFluentDB(db).Insert().Into(table).ValuesBulk([]map[string]any{
 				{"id": 1, "first_name": "Élodie", "last_name": "Ñúñez"},
 				{"id": 2, "first_name": "élodie", "last_name": nil},
+				{"id": 4, "first_name": "Straße", "last_name": nil},
 				{"id": 3, "first_name": "Ada", "last_name": "Lovelace"},
 			}).Exec(ctx)
 			require.NoError(t, err)
@@ -67,6 +68,14 @@ func TestTextFunctionsAcrossDatabases(t *testing.T) {
 			}](ctx, rows)
 			require.NoError(t, err)
 			assert.Len(t, ids, 1)
+
+			// A column and an identical parameter must use the same case mapping.
+			for _, fold := range []func(cdt.Expression) cdt.Expression{cdt.Upper, cdt.Lower} {
+				names, err := v1.NewFluentDB(db).Select(table, "id").
+					Where(cdt.Compare(fold(cdt.Col("first_name")), "=", fold(cdt.Param("Straße")))).Get(ctx)
+				require.NoError(t, err)
+				assert.Len(t, names, 1)
+			}
 		})
 	}
 }
