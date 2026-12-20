@@ -129,8 +129,10 @@ func TestMSSQLRefusesJSONSubqueriesInGrouping(t *testing.T) {
 		_, _, err := qb.Select("events", []cdt.Expression{key}, nil,
 			&options.QueryOptions{GroupBy: []cdt.Expression{key}}, nil)
 		require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
-		for _, agg := range []cdt.Expression{cdt.Max(key), cdt.StringAgg(key, ","),
-			cdt.CountIf(cdt.Compare(key, "=", "a"))} {
+		for _, agg := range []cdt.Expression{
+			cdt.Max(key), cdt.StringAgg(key, ","),
+			cdt.CountIf(cdt.Compare(key, "=", "a")),
+		} {
 			_, _, err := qb.Select("events", []cdt.Expression{agg}, nil, nil, nil)
 			require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
 		}
