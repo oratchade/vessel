@@ -38,7 +38,7 @@ func TestAggregates(t *testing.T) {
 func TestStringAggRendersEachDialectsForm(t *testing.T) {
 	agg := StringAgg(Compare(Col("role"), "||", "!"), ", ").OrderBy(Compare(Col("rank"), "-", 1), "desc")
 	for dialect, want := range map[string]string{
-		DialectPostgres: `string_agg(CAST("role" || $3 AS TEXT), ', ' ORDER BY "rank" - $4 DESC)`,
+		DialectPostgres: `string_agg(CAST("role" || $3 AS TEXT), ', ' ORDER BY "rank" - $4 DESC NULLS LAST)`,
 		DialectMySQL:    `GROUP_CONCAT(CAST("role" || $3 AS CHAR) ORDER BY "rank" - $4 DESC SEPARATOR ', ')`,
 		DialectSQLite:   `group_concat(CAST("role" || $3 AS TEXT), ', ' ORDER BY "rank" - $4 DESC)`,
 		DialectMSSQL: `STRING_AGG(CAST("role" || $3 AS NVARCHAR(MAX)), N', ') ` +

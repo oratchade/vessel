@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- StringAgg orders NULL keys first ascending and last descending.
+
 - Aggregates resolve the type of standalone parameters on PostgreSQL.
 
 - MSSQL reads long JSON strings and refuses JSONText in grouping keys and aggregates.

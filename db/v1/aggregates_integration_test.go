@@ -83,6 +83,18 @@ func TestAggregatesAcrossDatabases(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, none, 1)
 			assert.Nil(t, none[0].Joined)
+
+			_, err = db.Exec(ctx, "INSERT INTO "+table+" (tenant, role, km) VALUES ('t2', 'first', NULL)")
+			require.NoError(t, err)
+			rows, err = v1.NewFluentDB(db).Select(table).
+				ColumnExpr(cdt.StringAgg(cdt.Col("role"), ",").OrderBy(cdt.Col("km"), "ASC"), "joined").
+				Where(cdt.Compare(cdt.Col("tenant"), "=", "t2")).GetRaw(ctx)
+			require.NoError(t, err)
+			defer rows.Close()
+			require.True(t, rows.Next())
+			var joined string
+			require.NoError(t, rows.Scan(&joined))
+			assert.Equal(t, "first,owner", joined)
 		})
 	}
 }
