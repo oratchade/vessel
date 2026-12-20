@@ -430,3 +430,23 @@ func TestSupportedOptions_OrderByDirectionValidation(t *testing.T) {
 		})
 	}
 }
+
+// nameRecorder renders as the dialect name it was rendered with.
+type nameRecorder struct{}
+
+func (nameRecorder) ToSQL(d condition.SQLDialect, _ int) (string, []any, error) {
+	return d.Name(), nil, nil
+}
+
+// SQLite shares MySQL's clause rendering, but an expression in GROUP BY,
+// HAVING or ORDER BY must still see SQLite, as it does in the select list.
+func TestSupportedOptions_SQLiteRendersExpressionsAsSQLite(t *testing.T) {
+	opts := &options.QueryOptions{
+		GroupBy:         []condition.Expression{nameRecorder{}},
+		HavingCondition: nameRecorder{},
+		OrderBy:         []options.OrderBy{{Expr: nameRecorder{}}},
+	}
+	frag, _, err := sd.SQLiteDialect{}.SupportedOptions(definition.QueryTypeSelect, opts, 1)
+	assert.NoError(t, err)
+	assert.Equal(t, "GROUP BY sqlite HAVING sqlite ORDER BY sqlite ASC", frag)
+}
