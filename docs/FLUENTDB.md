@@ -142,7 +142,7 @@ through as SQL. Anything else is an expression:
 | --- | --- |
 | A column | `cdt.Col("orders.total")` (what the string methods build) |
 | A bound value | `cdt.Param(v)` |
-| An operator over expressions | `cdt.Compare(left, op, right)`: a right side that is not an expression is bound |
+| An operator over expressions | `cdt.Compare(left, op, right)`: a right side that is not an expression is bound, and a compound side is parenthesised |
 | An alias | `cdt.As(expr, "alias")` |
 | Trusted raw SQL | `cdt.RawExpr("COUNT(*)")` |
 

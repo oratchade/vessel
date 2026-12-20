@@ -100,7 +100,7 @@ func TestCompareRendersExpressionsOnBothSides(t *testing.T) {
 	left := Compare(Param(5), "+", Col("n"))
 	sql, args, err = Compare(left, ">", Param("x")).ToSQL(numbered{}, 4)
 	require.NoError(t, err)
-	assert.Equal(t, `$4 + "n" > $5`, sql)
+	assert.Equal(t, `($4 + "n") > $5`, sql)
 	assert.Equal(t, []any{5, "x"}, args)
 
 	sql, args, err = Compare(RawExpr("COUNT(*)"), "IS NOT NULL", nil).ToSQL(numbered{}, 1)
@@ -169,5 +169,32 @@ func TestNumberingInvariant(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A compound operand keeps its meaning inside another expression: it is
+// parenthesised, as And does with its parts. Columns, parameters and raw
+// fragments stay bare, so plain comparisons render as before.
+func TestCompoundOperandsAreParenthesised(t *testing.T) {
+	or := NewOr().Conditions(NewExpr().Column("a").Op("=").Value(1), NewExpr().Column("b").Op("=").Value(1))
+	cases := map[string]struct {
+		expr Expression
+		want string
+	}{
+		"right arithmetic": {Compare(Col("v"), "-", Compare(Col("w"), "-", Param(1))), `"v" - ("w" - $1)`},
+		"left arithmetic":  {Compare(Compare(Col("v"), "+", Param(1)), "*", Param(2)), `("v" + $1) * $2`},
+		"or as operand":    {Compare(Col("ok"), "=", or), `"ok" = (("a" = $1) OR ("b" = $2))`},
+		"not as operand":   {Compare(Col("ok"), "=", NewNot().Condition(IsNull("x"))), `"ok" = (NOT ("x" IS NULL))`},
+		"in as operand":    {Compare(Col("ok"), "=", In("x", 1, 2)), `"ok" = ("x" IN ($1, $2))`},
+		"bare column":      {Compare(Col("a"), "=", Col("b")), `"a" = "b"`},
+		"bare param":       {Compare(Col("a"), ">", Param(1)), `"a" > $1`},
+		"bare raw":         {NewExpr().ColumnRaw("COUNT(*)").Op(">").Value(RawExpr("0")), `COUNT(*) > 0`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			sql, _, err := tc.expr.ToSQL(numbered{}, 1)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, sql)
+		})
 	}
 }

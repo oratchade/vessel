@@ -78,6 +78,7 @@ func (e *Expr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("invalid expression: %w", err)
 	}
+	left = operand(e.left, left)
 
 	if isUnaryOperator(e.operator) {
 		return fmt.Sprintf("%s %s", left, op), args, nil
@@ -95,5 +96,19 @@ func (e *Expr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("invalid expression: %w", err)
 	}
+	rightSQL = operand(right, rightSQL)
 	return fmt.Sprintf("%s %s %s", left, op, rightSQL), append(args, rightArgs...), nil
+}
+
+// operand returns the rendered side of an Expr, parenthesised when expr is
+// compound so it keeps its meaning beside the operator: `v - (w - 1)`, not
+// `v - w - 1`. Columns, parameters and raw fragments stay bare; a raw
+// fragment is the caller's SQL as written.
+func operand(expr Expression, sql string) string {
+	switch expr.(type) {
+	case Column, param, RawExpr:
+		return sql
+	default:
+		return "(" + sql + ")"
+	}
 }
