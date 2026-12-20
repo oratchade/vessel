@@ -100,6 +100,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   stays a time, on SQLite in the stored text layout. `InZone(expr, "Europe/Paris")`
   is the zone's wall clock, the same for a `timestamp` and a `timestamptz` column,
   on PostgreSQL only: elsewhere it is `ErrUnsupportedFeature`.
+- **`condition.JSON(v)` and `JSONText(doc, path...)`** (#62). `JSON` binds a value
+  marshaled with `encoding/json`, typed as `jsonb` on PostgreSQL and `JSON` on
+  MySQL, so it compares as JSON. `JSONText` reads a path of keys and `int` indexes
+  as text: a string as itself, a number or boolean as its JSON text, NULL for a
+  JSON null or a missing path, on every database (MySQL would read a JSON null as
+  `'null'`, SQLite a boolean as 1). Read scalars with it: an object or array is
+  NULL on MSSQL, as is a string longer than 4000 characters there.
 
 ### Changed (breaking)
 
