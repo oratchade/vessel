@@ -66,7 +66,17 @@ func TestInZone(t *testing.T) {
 	_, _, err = InZone(Col("t"), "Etc/GMT+3").ToSQL(named{name: DialectPostgres}, 1)
 	require.NoError(t, err)
 
-	for _, zone := range []string{"", "Local", "/etc/localtime", "../x", "Europe/Paris'--", "Europe/Paris ", "Éurope/Paris"} {
+	// IANA names that hold digits or signs stay accepted.
+	for _, zone := range []string{"Etc/GMT-14", "Etc/GMT0", "EST5EDT", "PST8PDT", "America/Port-au-Prince", "UTC"} {
+		_, _, err := InZone(Col("t"), zone).ToSQL(named{name: DialectPostgres}, 1)
+		require.NoError(t, err, zone)
+	}
+	// PostgreSQL reads a POSIX zone such as UTC+3 with the sign reversed, as
+	// UTC-3, without an error: anything that is not an IANA name is refused.
+	for _, zone := range []string{
+		"", "Local", "/etc/localtime", "../x", "Europe/Paris'--", "Europe/Paris ", "Éurope/Paris",
+		"UTC+3", "GMT+2", "FOO+3", "-5", "+3", "EST5", "Etc/GMT+3a", "Etc/GMT+123", "Europe/Paris1",
+	} {
 		_, _, err := InZone(Col("t"), zone).ToSQL(named{name: DialectPostgres}, 1)
 		require.ErrorContains(t, err, "is not an IANA zone name", "%q", zone)
 	}

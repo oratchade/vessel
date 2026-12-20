@@ -99,7 +99,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   database. `Truncate` cuts to the start of a minute, hour, day, month or year and
   stays a time, on SQLite in the stored text layout. `InZone(expr, "Europe/Paris")`
   is the zone's wall clock, the same for a `timestamp` and a `timestamptz` column,
-  on PostgreSQL only: elsewhere it is `ErrUnsupportedFeature`.
+  on PostgreSQL only: elsewhere it is `ErrUnsupportedFeature`. A POSIX string such
+  as `UTC+3` is refused, since PostgreSQL would read it as UTC-3.
 - **`condition.JSON(v)` and `JSONText(doc, path...)`** (#62). `JSON` binds a value
   marshaled with `encoding/json`, typed as `jsonb` on PostgreSQL and `JSON` on
   MySQL, so it compares as JSON. `JSONText` reads a path of keys and `int` indexes

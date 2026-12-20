@@ -200,9 +200,11 @@ func (t truncate) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 // InZone is a time's wall clock in an IANA zone, such as "Europe/Paris", so
 // Truncate and Extract see the zone's day and hour. The result is a wall
 // clock, not an instant: it reads back as that clock labeled UTC, for
-// grouping and comparing by. The zone is written into the SQL and may hold
-// only the characters of IANA names; the database refuses one it does not
-// know.
+// grouping and comparing by. The zone is written into the SQL and must have
+// the form of an IANA name: a POSIX string such as "UTC+3" is refused, since
+// PostgreSQL would read it as UTC-3. An IANA-shaped name the database does
+// not know is refused by the database. Note that IANA's own Etc/GMT+3 is
+// UTC-3 too, by IANA's definition.
 //
 // PostgreSQL only: MySQL's CONVERT_TZ yields NULL unless the server's zone
 // tables are loaded, SQLite has no zones, and MSSQL names zones its own way.
@@ -235,14 +237,32 @@ func (z inZone) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) 
 }
 
 // ianaName accepts the characters of IANA zone names, such as
-// "America/Argentina/Buenos_Aires" or "Etc/GMT+3", refusing "Local", which
-// names the host's zone, and anything that could leave the quoted literal.
+// "America/Argentina/Buenos_Aires", refusing "Local", which names the host's
+// zone, and anything that could leave the quoted literal. Digits appear only
+// in Etc/GMT±N and the four US rule names: PostgreSQL reads any other string
+// with an offset, such as "UTC+3", as a POSIX zone, sign reversed, without an
+// error.
 func ianaName(zone string) bool {
-	if zone == "" || zone == "Local" || strings.HasPrefix(zone, "/") || strings.Contains(zone, "..") {
+	if zone == "" || zone == "Local" || strings.HasPrefix(zone, "/") || strings.Contains(zone, "..") ||
+		strings.ContainsFunc(zone, notIANARune) {
 		return false
 	}
-	return !strings.ContainsFunc(zone, notIANARune)
+	return !strings.ContainsAny(zone, "0123456789") || ianaNameWithDigits(zone)
 }
+
+// ianaNameWithDigits accepts the IANA names that hold digits: Etc/GMT±N and
+// the four US rule names.
+func ianaNameWithDigits(zone string) bool {
+	switch zone {
+	case "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT":
+		return true
+	}
+	offset, ok := strings.CutPrefix(zone, "Etc/GMT")
+	offset = strings.TrimLeft(offset, "+-")
+	return ok && len(offset) >= 1 && len(offset) <= 2 && !strings.ContainsFunc(offset, notDigit)
+}
+
+func notDigit(r rune) bool { return r < '0' || r > '9' }
 
 func notIANARune(r rune) bool {
 	return r > unicode.MaxASCII || !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("/_+-", r)
