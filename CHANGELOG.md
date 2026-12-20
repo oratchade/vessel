@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL keeps the types of numeric, boolean and time parameters in conditional expressions.
+
 - Lower and Upper use the same database rules for columns and bound strings.
 
 - A bound GROUP BY key reuses its select-list placeholders in ORDER BY.
@@ -83,8 +85,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   (#64), the same result on every database. `Greatest` and `Least` skip NULLs
   everywhere (MySQL and SQLite would yield NULL). `CountIf(c)` is 0 over no rows.
   `Flag(c)` is 1 where `c` holds and 0 otherwise, a sort key MSSQL accepts where
-  it refuses a condition. When every branch of a `Case` is a non-text parameter,
-  PostgreSQL types them as text and the driver refuses the value: `Cast` one.
+  it refuses a condition.
 - **`condition.Lower`, `Upper` and `Concat`** (#64). `Lower` and `Upper` fold
   beyond ASCII everywhere: SQLite's own functions fold ASCII only, so there they
   call `vessel_lower` and `vessel_upper`, which vessel registers once per process

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 var errTooFewValues = errors.New("needs at least two values")
@@ -13,8 +14,7 @@ var errTooFewValues = errors.New("needs at least two values")
 // Values are bound unless they are Expressions. Without Else, a row no When
 // matches yields NULL.
 //
-// When every branch is a parameter of a type other than text, PostgreSQL
-// types them all as text and the driver refuses the value: Cast one branch.
+// PostgreSQL receives explicit types for numeric, boolean and time parameters.
 //
 //	cdt.Case().When(cdt.Compare(cdt.Col("done"), "=", cdt.Col("total")), "complete").Else("partial")
 func Case() CaseExpr { return CaseExpr{} }
@@ -60,7 +60,7 @@ func (c CaseExpr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 			return "", nil, fmt.Errorf("case: When %d: %w", i, err)
 		}
 		args = append(args, condArgs...)
-		then, thenArgs, err := renderValue(dialect, w.then, paramBase+len(args))
+		then, thenArgs, err := renderValue(dialect, conditionalValue(dialect, w.then), paramBase+len(args))
 		if err != nil {
 			return "", nil, fmt.Errorf("case: When %d: %w", i, err)
 		}
@@ -68,7 +68,7 @@ func (c CaseExpr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 		b.WriteString(" WHEN " + cond + " THEN " + then)
 	}
 	if c.hasElse {
-		els, elsArgs, err := renderValue(dialect, c.els, paramBase+len(args))
+		els, elsArgs, err := renderValue(dialect, conditionalValue(dialect, c.els), paramBase+len(args))
 		if err != nil {
 			return "", nil, fmt.Errorf("case: Else: %w", err)
 		}
@@ -132,6 +132,9 @@ func renderList(dialect SQLDialect, name string, values []any, paramBase int) ([
 	parts := make([]string, len(values))
 	var args []any
 	for i, value := range values {
+		if name != "CONCAT" {
+			value = conditionalValue(dialect, value)
+		}
 		sql, valueArgs, err := renderValue(dialect, value, paramBase+len(args))
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s value %d: %w", strings.ToLower(name), i, err)
@@ -239,5 +242,35 @@ func (c concat) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) 
 		return "(" + strings.Join(parts, " + ") + ")", args, nil
 	default:
 		return "(" + strings.Join(parts, " || ") + ")", args, nil
+	}
+}
+
+// PostgreSQL resolves a list of unknown parameters as text, even for numbers.
+func conditionalValue(dialect SQLDialect, value any) any {
+	if dialect.Name() != DialectPostgres {
+		return value
+	}
+	bound := value
+	if p, ok := value.(param); ok {
+		bound = p.value
+	}
+	if typ := parameterType(bound); typ != TypeText {
+		return Cast(Param(bound), typ)
+	}
+	return value
+}
+
+func parameterType(value any) SQLType {
+	switch value.(type) {
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return TypeBigInt
+	case float32, float64:
+		return TypeFloat
+	case bool:
+		return TypeBoolean
+	case time.Time:
+		return TypeTimestamp
+	default:
+		return TypeText
 	}
 }

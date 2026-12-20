@@ -86,3 +86,41 @@ func TestConditionalFunctionsAcrossDatabases(t *testing.T) {
 		})
 	}
 }
+
+// Parameters alone must not turn a numeric comparison into a text comparison.
+func TestBoundFunctionsAcrossDatabases(t *testing.T) {
+	for _, td := range fluentMatrixDatabases() {
+		t.Run(td.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, td)
+			defer db.Close()
+			ctx := context.Background()
+			const table = "vessel_bound_functions"
+			_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+			_, err := db.Exec(ctx, "CREATE TABLE "+table+" (n INTEGER)")
+			require.NoError(t, err)
+			t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+			_, err = db.Exec(ctx, "INSERT INTO "+table+" (n) VALUES (1)")
+			require.NoError(t, err)
+			for _, tc := range []struct {
+				name string
+				expr cdt.Expression
+				want int
+			}{
+				{"greatest", cdt.Greatest(2, 10, nil), 10},
+				{"least", cdt.Least(2, 10, nil), 2},
+				{"coalesce", cdt.Coalesce(nil, 12), 12},
+				{"case", cdt.Case().When(cdt.Compare(cdt.Col("n"), "=", 1), 20).Else(0), 20},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					rows, err := v1.NewFluentDB(db).Select(table).ColumnExpr(tc.expr, "v").GetRaw(ctx)
+					require.NoError(t, err)
+					defer rows.Close()
+					require.True(t, rows.Next())
+					var got int
+					require.NoError(t, rows.Scan(&got))
+					assert.Equal(t, tc.want, got)
+				})
+			}
+		})
+	}
+}

@@ -74,7 +74,7 @@ func TestCoalesce(t *testing.T) {
 func TestGreatestAndLeastSkipNullsOnEveryDialect(t *testing.T) {
 	values := []any{Col("a"), Col("b"), 5}
 	want := map[string]struct{ greatest, least string }{
-		DialectPostgres: {`GREATEST("a", "b", $1)`, `LEAST("a", "b", $1)`},
+		DialectPostgres: {`GREATEST("a", "b", CAST($1 AS BIGINT))`, `LEAST("a", "b", CAST($1 AS BIGINT))`},
 		DialectMSSQL:    {`GREATEST("a", "b", $1)`, `LEAST("a", "b", $1)`},
 		DialectMySQL: {
 			`GREATEST(COALESCE("a", "b", $1), COALESCE("b", $2, "a"), COALESCE($3, "a", "b"))`,
