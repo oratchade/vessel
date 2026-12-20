@@ -37,7 +37,8 @@ caller-owned inputs and should be trusted or allowlisted.
 
 - Prefer condition helpers such as `Equal`, `In`, `IsNull`, `IsNotNull`, and
   `ILike` for dynamic values.
-- Prefer `Column` and `ColumnAs` for identifiers.
+- Prefer `Column` and `ColumnAs` for identifiers, and `ColumnExpr` with
+  `condition.Compare`/`Param` over raw SQL for computed values.
 - Use `ColumnRaw`, `ColumnRawAs`, `HavingRaw`, `RawExpr`, `QueryRaw`, and
   `Exec` only for trusted SQL fragments.
 - Use app-generated IDs plus `InsertAndFetch` for portable create-and-fetch

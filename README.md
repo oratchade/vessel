@@ -130,7 +130,7 @@ type User struct {
 }
 
 rows, err := database.GetRaw(ctx, "users",
-    []string{"id", "name", "email"},
+    cdt.Cols("id", "name", "email"),
     nil,
     cdt.NewExpr().Column("active").Op("=").Value(true),
     nil)

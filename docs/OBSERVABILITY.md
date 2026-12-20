@@ -56,6 +56,7 @@ import (
     semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 
     db "tounilab.com/vessel/db/v1"
+    "tounilab.com/vessel/pkg/query/condition"
 )
 
 func initTracing(ctx context.Context) (func(context.Context) error, error) {
@@ -100,7 +101,7 @@ func main() {
     defer database.Close()
 
     // Any query through vessel now produces spans automatically.
-    _, _ = database.GetRaw(ctx, "users", []string{"id"}, nil, nil, nil)
+    _, _ = database.GetRaw(ctx, "users", condition.Cols("id"), nil, nil, nil)
 }
 ```
 

@@ -343,7 +343,7 @@ pg_ctl start -D /path/to/primary
 Add logging to track which database each query hits:
 
 ```go
-respCh := dm.Get(ctx, "", "users", []string{"id"}, nil, nil, nil)
+respCh := dm.Get(ctx, "", "users", condition.Cols("id"), nil, nil, nil)
 resp := <-respCh
 log.Printf("Query RequestID=%s, Rows=%d", resp.RequestID, len(resp.Data))
 ```

@@ -7,6 +7,41 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- **Typed expressions** (#119). `condition.Expression` is the one contract for
+  anything that yields or compares a value: `ToSQL(dialect, paramBase)`, rendering
+  per dialect with its own arguments. Constructors: `Col`, `Cols`, `Param`, `As`
+  and `Compare`; `RawExpr` and every condition are expressions too. A value that
+  is an expression renders in place in `Set`, `Values` and an upsert's
+  `UpdateValues`, so `attempts + ?` binds its own argument.
+- **FluentDB:** `ColumnExpr`, `GroupByExpr` and `OrderByExpr` take any expression,
+  and a condition's `ColumnRaw` puts raw SQL on its left side. Arguments are bound
+  in statement order: select list, joins, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.
+- **`SQLDialect.Name()`** and `ErrUnsupportedFeature`, so an expression can pick
+  its rendering per dialect or refuse one it cannot express.
+
+### Changed (breaking)
+
+- **Column names are strict** (#70). A name given to `Select`, `Column`,
+  `ColumnAs`, `GroupBy`, `OrderBy`, `Returning` or a condition's `Column` (`Expr`,
+  `In`, `Between`, `Like`, `ILike`, `IsNull`) is an identifier: text holding
+  whitespace, parentheses, commas or semicolons is refused with an error. It used
+  to pass through unquoted when shaped like a function call, and `"name AS alias"`
+  was split. Migrate `Column("COUNT(*)")` to `ColumnRaw("COUNT(*)")`,
+  `"COUNT(*) AS total"` to `ColumnRawAs("COUNT(*)", "total")` and
+  `"name AS alias"` to `ColumnAs("name", "alias")`.
+- **The select list is `[]condition.Expression`** in `DB.Get`, `GetRaw`,
+  `GetQuery`, `DBManager.Get`, `GetRaw`, their async forms and `QueryData.Columns`:
+  pass `condition.Cols("id", "name")` where a `[]string` went.
+- **`QueryOptions`:** `OrderBy.Column` becomes `OrderBy.Expr`, and `GroupBy` and
+  `Returning` are `[]condition.Expression` (`condition.Cols(...)`). A RETURNING
+  entry cannot carry arguments; MSSQL's `OUTPUT` takes plain columns only, and
+  another expression there is `ErrUnsupportedFeature`.
+- **`HavingRaw` adds to HAVING** like `Having`: each part is parenthesised and
+  ANDed in call order. A second `HavingRaw` used to replace the first, and a raw
+  `a OR b` bound its `OR` to the condition after it.
+
 ### Changed
 
 - **Requires Go 1.27.5**, the latest release; `go.mod` moves from 1.26.0, so a module
@@ -15,6 +50,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   export data.
 - **`make fmt-check` checks formatting.** It handed gofumpt import paths and ignored
   the failure, so it passed on any tree; it now fails on any file gofumpt would change.
+
+### Removed
+
+- **`QueryOptions.Having`**, the raw HAVING string: set `HavingCondition`, with
+  `condition.RawExpr` for trusted raw SQL.
 
 ## [0.5.2] - 2026-10-22
 

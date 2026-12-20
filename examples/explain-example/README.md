@@ -47,7 +47,7 @@ The `Explain()` method works in three steps:
 ```go
 query, args, err := database.GetQuery(
     "users",
-    []string{"id", "name", "email"},
+    condition.Cols("id", "name", "email"),
     nil,
     condition.NewExpr().Column("age").Op(">").Value(25),
     nil,
@@ -76,7 +76,7 @@ cond := condition.NewOr().Conditions(
 
 query, args, _ := database.GetQuery(
     "users",
-    []string{"id", "name", "age", "city", "salary"},
+    condition.Cols("id", "name", "age", "city", "salary"),
     nil,
     cond,
     nil,
