@@ -161,7 +161,7 @@ func mixedOperationsExample(ctx context.Context, dm *v1.DBManager) {
 /*
 func trackQueryRouting(ctx context.Context, dm *manager.DBManager) {
 	for i := 0; i < 5; i++ {
-		respCh := dm.Get(ctx, "users", []string{"id"}, nil, nil, nil)
+		respCh := dm.Get(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 
 		resp := <-respCh
 		if resp.Error != nil {

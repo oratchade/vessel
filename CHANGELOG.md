@@ -18,11 +18,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **FluentDB:** `ColumnExpr`, `GroupByExpr` and `OrderByExpr` take any expression,
   and a condition's `ColumnRaw` puts raw SQL on its left side. Arguments are bound
   in statement order: select list, joins, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.
-- **`SQLDialect.Name()`** and `ErrUnsupportedFeature`, so an expression can pick
-  its rendering per dialect or refuse one it cannot express.
+- **`ErrUnsupportedFeature`**, for an expression a dialect cannot express.
 
 ### Changed (breaking)
 
+- **`SQLDialect` gains `Name()`**, so an expression can pick its rendering per
+  dialect: an implementation outside vessel must add it.
 - **Column names are strict** (#70). A name given to `Select`, `Column`,
   `ColumnAs`, `GroupBy`, `OrderBy`, `Returning` or a condition's `Column` (`Expr`,
   `In`, `Between`, `Like`, `ILike`, `IsNull`) is an identifier: text holding
@@ -58,6 +59,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - **`QueryOptions.Having`**, the raw HAVING string: set `HavingCondition`, with
   `condition.RawExpr` for trusted raw SQL.
+- **`condition.MockCondition`** (build tag `mocks`): `Condition` is now an alias of
+  `Expression`, for which mockgen generates nothing. A test needing a fake condition
+  implements `ToSQL` on its own type, or uses `condition.RawExpr`.
 
 ## [0.5.2] - 2026-10-22
 

@@ -91,7 +91,7 @@ func Example_scanRowsToRecommended() {
 	}
 
 	// In real code:
-	// rows, err := db.GetRaw(ctx, "users", []string{"id", "name", "email"}, nil, nil, nil)
+	// rows, err := db.GetRaw(ctx, "users", condition.Cols("id", "name", "email"), nil, nil, nil)
 	// if err != nil {
 	//     log.Fatal(err)
 	// }
