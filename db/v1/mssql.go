@@ -1095,20 +1095,14 @@ func (m *MSSQL) ReleaseSavepoint(ctx context.Context, name string) error {
 // MSSQL hands its querier to; see utcTimes.
 type utcQuerier struct{ q sqlQuerier }
 
+// The driver's errors pass through as they are: they already name it, and
+// the callers wrap them with their own context.
 func (u utcQuerier) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	res, err := u.q.ExecContext(ctx, query, utcTimes(args)...)
-	if err != nil {
-		return nil, fmt.Errorf("mssql: %w", err)
-	}
-	return res, nil
+	return u.q.ExecContext(ctx, query, utcTimes(args)...)
 }
 
 func (u utcQuerier) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	rows, err := u.q.QueryContext(ctx, query, utcTimes(args)...)
-	if err != nil {
-		return nil, fmt.Errorf("mssql: %w", err)
-	}
-	return rows, nil
+	return u.q.QueryContext(ctx, query, utcTimes(args)...)
 }
 
 func (u utcQuerier) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {

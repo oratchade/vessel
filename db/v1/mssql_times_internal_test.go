@@ -3,7 +3,9 @@
 package v1
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -44,4 +46,27 @@ func TestUTCTimesUnwrapsWrappers(t *testing.T) {
 	assert.True(t, got[1].(sql.NullTime).Valid)
 	assert.Equal(t, time.UTC, got[2].(sql.Null[time.Time]).V.Location())
 	assert.Equal(t, time.FixedZone("CET", 3600), nt.Time.Location(), "caller's value changed")
+}
+
+// failingQuerier fails every call with the driver's own error.
+type failingQuerier struct{ err error }
+
+func (f failingQuerier) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, f.err
+}
+
+func (f failingQuerier) QueryContext(context.Context, string, ...any) (*sql.Rows, error) {
+	return nil, f.err
+}
+func (f failingQuerier) QueryRowContext(context.Context, string, ...any) *sql.Row { return nil }
+
+// utcQuerier only moves times to UTC: a driver error comes back as it was
+// returned, its "mssql:" prefix not repeated.
+func TestUTCQuerierReturnsTheDriversError(t *testing.T) {
+	driverErr := errors.New("mssql: Invalid column name 'nope'.")
+	u := utcQuerier{q: failingQuerier{err: driverErr}}
+	_, err := u.ExecContext(context.Background(), "SELECT 1")
+	assert.Equal(t, driverErr, err)
+	_, err = u.QueryContext(context.Background(), "SELECT 1")
+	assert.Equal(t, driverErr, err)
 }
