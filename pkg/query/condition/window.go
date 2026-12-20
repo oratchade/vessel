@@ -73,7 +73,7 @@ func (f windowFn) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	if f.expr == nil {
 		return "", nil, fmt.Errorf("%s: %w", strings.ToLower(f.name), errNilCondition)
 	}
-	sql, args, err := f.expr.ToSQL(dialect, paramBase)
+	sql, args, err := standaloneParam(dialect, f.expr).ToSQL(dialect, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("%s: %w", strings.ToLower(f.name), err)
 	}
@@ -135,7 +135,7 @@ func (w Window) toSQL(dialect SQLDialect, paramBase int) (string, []any, error) 
 			if expr == nil {
 				return "", nil, fmt.Errorf("over: PARTITION BY entry %d: %w", i, errNilCondition)
 			}
-			sql, exprArgs, err := expr.ToSQL(dialect, paramBase+len(args))
+			sql, exprArgs, err := standaloneParam(dialect, expr).ToSQL(dialect, paramBase+len(args))
 			if err != nil {
 				return "", nil, fmt.Errorf("over: PARTITION BY: %w", err)
 			}
@@ -171,7 +171,7 @@ func orderEntry(dialect SQLDialect, expr Expression, direction string, paramBase
 	if dir != "ASC" && dir != "DESC" {
 		return "", nil, fmt.Errorf("direction %q is not ASC or DESC", direction)
 	}
-	sql, args, err := expr.ToSQL(dialect, paramBase)
+	sql, args, err := standaloneParam(dialect, expr).ToSQL(dialect, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("order key: %w", err)
 	}

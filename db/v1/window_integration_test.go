@@ -70,7 +70,12 @@ func TestWindowFunctionsAcrossDatabases(t *testing.T) {
 			_, err = db.Exec(ctx, "INSERT INTO "+table+" (session, t, lat, km) VALUES (1, NULL, 99, 0)")
 			require.NoError(t, err)
 			for name, expr := range map[string]cdt.Expression{
-				"null first": cdt.Over(cdt.FirstValue(lat), byTime),
+				"null first":  cdt.Over(cdt.FirstValue(lat), byTime),
+				"bound lag":   cdt.Over(cdt.Lag(cdt.Param(99)), byTime),
+				"bound lead":  cdt.Over(cdt.Lead(cdt.Param(99)), byTime),
+				"bound value": cdt.Over(cdt.FirstValue(cdt.Param(99)), byTime),
+				"bound order": cdt.Over(cdt.FirstValue(lat), cdt.NewWindow().OrderBy(cdt.Param(1), "ASC").OrderBy(lat, "DESC")),
+				"bound key":   cdt.Over(cdt.FirstValue(lat), cdt.NewWindow().PartitionBy(cdt.Param(1)).OrderBy(cdt.Col("lat"), "DESC")),
 			} {
 				t.Run(name, func(t *testing.T) {
 					rows, err := v1.NewFluentDB(db).Select(table).ColumnExpr(expr, "v").

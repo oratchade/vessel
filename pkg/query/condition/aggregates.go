@@ -125,7 +125,7 @@ func (s StringAggExpr) orderBy(dialect SQLDialect, paramBase int) (string, []any
 	if s.order == nil {
 		return "", nil, nil
 	}
-	sql, args, err := orderEntry(dialect, standaloneParam(dialect, s.order), s.direction, paramBase)
+	sql, args, err := orderEntry(dialect, s.order, s.direction, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("string agg: order: %w", err)
 	}
