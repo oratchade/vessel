@@ -38,6 +38,8 @@ func TestRowComparisonExpandsOnMSSQL(t *testing.T) {
 
 func TestRowComparisonRefusals(t *testing.T) {
 	d := named{name: DialectPostgres}
+	_, _, err := RowLess(Cols("t"), []any{1}).ToSQL(named{name: "other"}, 1)
+	require.ErrorIs(t, err, ErrUnsupportedFeature)
 	for name, cond := range map[string]Condition{
 		"no columns":   RowLess(nil, nil),
 		"fewer values": RowLess(Cols("a", "b"), []any{1}),

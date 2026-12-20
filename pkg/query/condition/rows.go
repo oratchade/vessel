@@ -51,10 +51,18 @@ func (r rowCompare) ToSQL(dialect SQLDialect, paramBase int) (string, []any, err
 			return "", nil, fmt.Errorf("row comparison column %d: %w", i, errNilCondition)
 		}
 	}
-	if dialect.Name() == DialectMSSQL {
+	switch dialect.Name() {
+	case DialectMSSQL:
 		sql, args, err := r.expand(dialect, 0, paramBase)
 		return "(" + sql + ")", args, err
+	case DialectMySQL, DialectPostgres, DialectSQLite:
+		return r.native(dialect, paramBase)
+	default:
+		return "", nil, fmt.Errorf("%s row comparison: %w", dialect.Name(), ErrUnsupportedFeature)
 	}
+}
+
+func (r rowCompare) native(dialect SQLDialect, paramBase int) (string, []any, error) {
 	items := make([]any, 0, 2*len(r.columns))
 	for _, col := range r.columns {
 		items = append(items, col)
