@@ -1050,6 +1050,7 @@ func groupBySelected(
 		return opts, nil
 	}
 	groups := slices.Clone(opts.GroupBy)
+	orders := slices.Clone(opts.OrderBy)
 	for i, group := range groups {
 		j, base := selectedAt(dialect, columns, group)
 		if j < 0 {
@@ -1064,9 +1065,16 @@ func groupBySelected(
 			return nil, fmt.Errorf("select list: %w", err)
 		}
 		groups[i] = cdt.RawExpr(sql)
+		// A fresh placeholder in ORDER BY makes this an ungrouped expression.
+		for n, order := range orders {
+			if selected, _ := selectedAt(dialect, columns, order.Expr); selected == j {
+				orders[n].Expr = groups[i]
+			}
+		}
 	}
 	reused := *opts
 	reused.GroupBy = groups
+	reused.OrderBy = orders
 	return &reused, nil
 }
 

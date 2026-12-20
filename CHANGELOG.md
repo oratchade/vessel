@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A bound GROUP BY key reuses its select-list placeholders in ORDER BY.
+
 - AddInterval types bound instants before arithmetic.
 
 - UUID rejects mismatched delimiters.
