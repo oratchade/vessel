@@ -47,8 +47,10 @@ func TestSelectBuilderQueryPreviewWithHavingRaw(t *testing.T) {
 			assert.Equal(t, []string{"`department`", "COUNT(*) AS `total`"}, renderColumns(t, columns))
 			require.NotNil(t, opts)
 			assert.Equal(t, cdt.Cols("department"), opts.GroupBy)
-			require.NotNil(t, opts.Having)
-			assert.Equal(t, "COUNT(*) > 1", *opts.Having)
+			require.NotNil(t, opts.HavingCondition)
+			having, _, err := opts.HavingCondition.ToSQL(testDialect{}, 1)
+			require.NoError(t, err)
+			assert.Equal(t, "COUNT(*) > 1", having)
 			return `SELECT "department", COUNT(*) AS "total" FROM "users" GROUP BY "department" HAVING COUNT(*) > 1;`, nil, nil
 		})
 
@@ -62,6 +64,32 @@ func TestSelectBuilderQueryPreviewWithHavingRaw(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `SELECT "department", COUNT(*) AS "total" FROM "users" GROUP BY "department" HAVING COUNT(*) > 1;`, query)
 	assert.Empty(t, args)
+}
+
+// HavingRaw and Having both add to HAVING, each part parenthesised, so an
+// OR in raw SQL cannot bind to the condition after it.
+func TestSelectBuilderHavingRawAndHavingCombine(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := v1.NewMockDBActions(ctrl)
+	db.EXPECT().
+		GetQuery("users", gomock.Any(), nil, nil, gomock.Any()).
+		DoAndReturn(func(_ string, _ []cdt.Expression, _ []cdt.Join, _ cdt.Condition, opts *options.QueryOptions) (string, []any, error) {
+			having, args, err := opts.HavingCondition.ToSQL(testDialect{}, 1)
+			require.NoError(t, err)
+			assert.Equal(t, "(COUNT(*) > 1 OR SUM(score) = 0) AND (MAX(score) < ?)", having)
+			assert.Equal(t, []any{100}, args)
+			return "", nil, nil
+		})
+
+	_, _, err := v1.NewFluentDB(db).
+		Select("users", "department").
+		GroupBy("department").
+		HavingRaw("COUNT(*) > 1 OR SUM(score) = 0").
+		Having(cdt.NewExpr().ColumnRaw("MAX(score)").Op("<").Value(100)).
+		SelectQuery()
+	require.NoError(t, err)
 }
 
 func TestSelectBuilderQueryAliasHavingConditionAndOrderHelpers(t *testing.T) {

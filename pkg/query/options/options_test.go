@@ -163,29 +163,14 @@ func TestQueryOptionsWithGroupBy(t *testing.T) {
 	})
 }
 
-// TestQueryOptionsWithHaving tests QueryOptions with HAVING clause
+// TestQueryOptionsWithHaving tests QueryOptions with a HAVING condition
 func TestQueryOptionsWithHaving(t *testing.T) {
-	t.Run("having with group by", func(t *testing.T) {
-		havingClause := "COUNT(*) > 5"
-		opts := &options.QueryOptions{
-			GroupBy: cdt.Cols("department"),
-			Having:  &havingClause,
-		}
-
-		require.NotNil(t, opts)
-		require.NotNil(t, opts.Having)
-		assert.Equal(t, "COUNT(*) > 5", *opts.Having)
-		assert.Len(t, opts.GroupBy, 1)
-	})
-
-	t.Run("nil having", func(t *testing.T) {
-		opts := &options.QueryOptions{
-			Having: nil,
-		}
-
-		require.NotNil(t, opts)
-		assert.Nil(t, opts.Having)
-	})
+	opts := &options.QueryOptions{
+		GroupBy:         cdt.Cols("department"),
+		HavingCondition: cdt.RawExpr("COUNT(*) > 5"),
+	}
+	assert.Equal(t, cdt.RawExpr("COUNT(*) > 5"), opts.HavingCondition)
+	assert.Len(t, opts.GroupBy, 1)
 }
 
 // TestQueryOptionsWithReturning tests QueryOptions with RETURNING clause
@@ -232,11 +217,11 @@ func TestComplexQueryOptions(t *testing.T) {
 			{Expr: cdt.Col("department"), Direction: "ASC"},
 			{Expr: cdt.Col("salary"), Direction: "DESC"},
 		},
-		Limit:     &limit,
-		Offset:    &offset,
-		GroupBy:   cdt.Cols("department"),
-		Having:    &havingClause,
-		Returning: cdt.Cols("id", "department", "salary"),
+		Limit:           &limit,
+		Offset:          &offset,
+		GroupBy:         cdt.Cols("department"),
+		HavingCondition: cdt.RawExpr(havingClause),
+		Returning:       cdt.Cols("id", "department", "salary"),
 	}
 
 	require.NotNil(t, opts)
@@ -244,6 +229,6 @@ func TestComplexQueryOptions(t *testing.T) {
 	assert.Equal(t, 25, *opts.Limit)
 	assert.Equal(t, 10, *opts.Offset)
 	assert.Len(t, opts.GroupBy, 1)
-	assert.NotNil(t, opts.Having)
+	assert.NotNil(t, opts.HavingCondition)
 	assert.Len(t, opts.Returning, 3)
 }

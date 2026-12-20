@@ -253,8 +253,8 @@ func TestSupportedOptions_GroupByHavingAndMultipleOrderBy(t *testing.T) {
 			name:    "mysql-groupby-having-orderby",
 			dialect: sd.MySQLDialect{},
 			opts: &options.QueryOptions{
-				GroupBy: condition.Cols("country", "city"),
-				Having:  func() *string { return &count }(),
+				GroupBy:         condition.Cols("country", "city"),
+				HavingCondition: condition.RawExpr(count),
 				OrderBy: []options.OrderBy{
 					{Expr: condition.Col("country"), Direction: "ASC"},
 					{Expr: condition.Col("city"), Direction: "ASC"},
@@ -266,8 +266,8 @@ func TestSupportedOptions_GroupByHavingAndMultipleOrderBy(t *testing.T) {
 			name:    "postgres-groupby-having-orderby",
 			dialect: sd.PostgresDialect{},
 			opts: &options.QueryOptions{
-				GroupBy: condition.Cols("country", "city"),
-				Having:  func() *string { return &count }(),
+				GroupBy:         condition.Cols("country", "city"),
+				HavingCondition: condition.RawExpr(count),
 				OrderBy: []options.OrderBy{
 					{Expr: condition.Col("country"), Direction: "ASC"},
 					{Expr: condition.Col("city"), Direction: "ASC"},
@@ -279,8 +279,8 @@ func TestSupportedOptions_GroupByHavingAndMultipleOrderBy(t *testing.T) {
 			name:    "mssql-groupby-having-orderby",
 			dialect: sd.MSSQLDialect{},
 			opts: &options.QueryOptions{
-				GroupBy: condition.Cols("country", "city"),
-				Having:  func() *string { return &count }(),
+				GroupBy:         condition.Cols("country", "city"),
+				HavingCondition: condition.RawExpr(count),
 				OrderBy: []options.OrderBy{
 					{Expr: condition.Col("country"), Direction: "ASC"},
 					{Expr: condition.Col("city"), Direction: "ASC"},
@@ -315,24 +315,6 @@ func TestSupportedOptions_ParameterizedHavingUsesParamBase(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, `GROUP BY "department" HAVING COUNT(*) > $3`, frag)
 	assert.Equal(t, []any{2}, args)
-}
-
-func TestSupportedOptions_RawAndParameterizedHaving(t *testing.T) {
-	raw := "COUNT(*) > 1"
-	opts := &options.QueryOptions{
-		GroupBy: condition.Cols("department"),
-		Having:  &raw,
-		HavingCondition: condition.NewExpr().
-			ColumnRaw("SUM(score)").
-			Op("<").
-			Value(100),
-	}
-
-	frag, args, err := sd.MySQLDialect{}.SupportedOptions(definition.QueryTypeSelect, opts, 1)
-
-	assert.NoError(t, err)
-	assert.Equal(t, "GROUP BY `department` HAVING COUNT(*) > 1 AND SUM(score) < ?", frag)
-	assert.Equal(t, []any{100}, args)
 }
 
 func TestReturningOutput_UpdateCase(t *testing.T) {

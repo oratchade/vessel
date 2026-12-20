@@ -41,23 +41,12 @@ func supportedOptions(
 			next += len(groupArgs)
 		}
 
-		if opts.Having != nil {
-			parts = append(parts, fmt.Sprintf(
-				"%s %s",
-				dialect.Operator(operator.Having),
-				*opts.Having,
-			))
-		}
 		if opts.HavingCondition != nil {
 			having, havingArgs, err := opts.HavingCondition.ToSQL(dialect, next)
 			if err != nil {
 				return "", nil, fmt.Errorf("HAVING condition: %w", err)
 			}
-			if opts.Having != nil {
-				parts[len(parts)-1] += " AND " + having
-			} else {
-				parts = append(parts, fmt.Sprintf("%s %s", dialect.Operator(operator.Having), having))
-			}
+			parts = append(parts, fmt.Sprintf("%s %s", dialect.Operator(operator.Having), having))
 			args = append(args, havingArgs...)
 			next += len(havingArgs)
 		}

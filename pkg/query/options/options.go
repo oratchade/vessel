@@ -62,8 +62,8 @@ type OrderBy struct {
 // Each field is documented with its intended usage and applicable query types.
 //
 // Mutual Exclusivity & Interactions:
-//   - GroupBy and Having should be used together: Having without GroupBy is
-//     semantically invalid. (Some databases may tolerate this; others will error.
+//   - GroupBy and HavingCondition should be used together: HAVING without
+//     GROUP BY is semantically invalid. (Some databases may tolerate this; others will error.
 //     Always pair them.)
 //   - Limit and Offset can be used independently, but Offset without Limit may
 //     behave unexpectedly on some engines (e.g., MySQL requires Limit to honor
@@ -91,13 +91,9 @@ type QueryOptions struct {
 	// Direction must be "ASC" or "DESC" (enforced at builder level, case-insensitive).
 	OrderBy []OrderBy
 
-	// Having specifies a HAVING clause for grouped queries.
+	// HavingCondition specifies the HAVING condition for grouped queries;
+	// condition.RawExpr for trusted raw SQL.
 	// Applies to: SELECT (with GROUP BY).
-	// IMPORTANT: Should only be used in conjunction with GroupBy; using Having alone is invalid.
-	Having *string
-
-	// HavingCondition specifies a parameterized HAVING condition for grouped queries.
-	// Applies to: SELECT (with GROUP BY). Prefer this for dynamic values.
 	HavingCondition condition.Condition
 
 	// GroupBy specifies the expressions to group the results by:

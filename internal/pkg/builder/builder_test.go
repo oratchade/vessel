@@ -345,9 +345,9 @@ func TestBuilderEscapedIdentifiersInSelectClauses(t *testing.T) {
 			}},
 		}},
 		&options.QueryOptions{
-			GroupBy: cdt.Cols("user`table.id`col"),
-			Having:  &having,
-			OrderBy: []options.OrderBy{{Expr: cdt.Col("user`table.id`col"), Direction: "DESC"}},
+			GroupBy:         cdt.Cols("user`table.id`col"),
+			HavingCondition: cdt.RawExpr(having),
+			OrderBy:         []options.OrderBy{{Expr: cdt.Col("user`table.id`col"), Direction: "DESC"}},
 		},
 		cdt.NewExpr().Column("user`table.id`col").Op("=").Value(10),
 	)

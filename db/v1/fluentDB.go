@@ -495,15 +495,14 @@ func (s *SelectBuilder) GroupByExpr(exprs ...cdt.Expression) *SelectBuilder {
 	return s
 }
 
-// HavingRaw sets a raw HAVING clause for the SELECT query.
+// HavingRaw adds a raw HAVING condition to the SELECT query, ANDed with any
+// other, as Having does.
 //
 // The SQL fragment is caller-owned and is not quoted or parameterized. Only pass
 // trusted, allowlisted SQL syntax here; values should still be supplied through
 // parameterized conditions where possible.
 func (s *SelectBuilder) HavingRaw(sql string) *SelectBuilder {
-	ensureQueryOptions(&s.opts)
-	s.opts.Having = &sql
-	return s
+	return s.Having(cdt.RawExpr(sql))
 }
 
 // Having adds a parameterized HAVING condition for the SELECT query.
