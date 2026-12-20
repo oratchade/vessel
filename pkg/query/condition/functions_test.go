@@ -146,3 +146,14 @@ func TestFunctionsRefuseUnknownDialects(t *testing.T) {
 		assert.ErrorIs(t, err, ErrUnsupportedFeature, "%T", expr)
 	}
 }
+
+func TestExplicitParamStaysBound(t *testing.T) {
+	value := RawExpr("label")
+	for _, expr := range []Expression{Coalesce(Param(value), "other"), Min(Param(value))} {
+		sql, args, err := expr.ToSQL(named{name: DialectPostgres}, 1)
+		require.NoError(t, err)
+		assert.NotContains(t, sql, "label")
+		require.NotEmpty(t, args)
+		assert.Equal(t, value, args[0])
+	}
+}

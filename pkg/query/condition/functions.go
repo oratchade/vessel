@@ -269,6 +269,7 @@ func conditionalValue(dialect SQLDialect, value any) any {
 	if dialect.Name() != DialectPostgres {
 		return value
 	}
+	// Inspect the payload for typing, but preserve the explicit Param wrapper.
 	bound := value
 	if p, ok := value.(param); ok {
 		bound = p.value

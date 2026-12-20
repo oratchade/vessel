@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Explicit Param values stay bound even when their Go type implements Expression.
+
 - StringAgg orders NULL keys first ascending and last descending.
 
 - Aggregates resolve the type of standalone parameters on PostgreSQL.
