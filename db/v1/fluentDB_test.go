@@ -1253,6 +1253,13 @@ func TestInsertBuilderInsertAndFetchValidation(t *testing.T) {
 			},
 			key: "id",
 		},
+		{
+			name: "expression key",
+			build: func() *v1.InsertBuilder {
+				return fluentDB.Insert().Into("users").Set("id", cdt.Compare(cdt.Param(1), "+", cdt.Param(1)))
+			},
+			key: "id",
+		},
 	}
 
 	for _, tt := range tests {

@@ -1117,9 +1117,11 @@ func (i *InsertBuilder) validateInsertAndFetch(keyColumn string) (any, error) {
 	if !ok {
 		return nil, fmt.Errorf("InsertBuilder.InsertAndFetch: key column %q missing from insert data", keyColumn)
 	}
-	if _, raw := keyValue.(cdt.RawExpr); raw {
+	// The key is read back as a value: an expression computed by the database
+	// (a RawExpr included) has no value to fetch by.
+	if _, expr := keyValue.(cdt.Expression); expr {
 		return nil, fmt.Errorf(
-			"InsertBuilder.InsertAndFetch: key column %q must be a bound value, not a RawExpr", keyColumn,
+			"InsertBuilder.InsertAndFetch: key column %q must be a bound value, not an expression", keyColumn,
 		)
 	}
 	return keyValue, nil
