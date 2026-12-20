@@ -74,6 +74,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **A PostgreSQL `uuid` scans into a field with its own `Scan` method**
   (`uuid.UUID`, `uuid.NullUUID`, `pgtype.UUID`), and a `uuid[]` into a slice of
   them. It failed with "invalid UUID length: 59".
+- **An MSSQL `UNIQUEIDENTIFIER` reads as the UUID it holds**, in `ScanRowsTo` and a
+  direct `Scan`: lowercase text in a string, the right value in a `uuid.UUID`. A
+  string got SQL Server's 16 raw bytes and a `uuid.UUID` a byte-swapped UUID, both
+  without an error.
 
 ## [0.5.2] - 2026-10-22
 
