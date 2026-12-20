@@ -79,6 +79,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `SYSTEM` session zone, Go's times and the database's clock (`NOW()`,
   `CURRENT_TIMESTAMP`) disagreed by the zone's offset; a `DATETIME` column written
   with `loc=Local` holds local wall-clock times, to rewrite in UTC.
+- **Bind a date as midnight UTC.** With times sent in UTC on MySQL, MSSQL and
+  SQLite, a `DATE` column takes the UTC calendar day: midnight in a zone east of UTC
+  (`time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)` in Paris) is 23:00 UTC the day
+  before, and lands there. Pass `time.Date(y, m, d, 0, 0, 0, 0, time.UTC)`.
+  PostgreSQL takes the value's own calendar day either way.
 
 ### Changed
 

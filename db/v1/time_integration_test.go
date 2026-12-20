@@ -146,3 +146,32 @@ func TestLeaseWithNowAndAddInterval(t *testing.T) {
 		})
 	}
 }
+
+// A civil date bound as a time.Time is midnight UTC, the instant sessions
+// now run in: it lands on the same DATE everywhere. Midnight in a zone east
+// of UTC is the day before in UTC, and would land there.
+func TestDatesBoundAsUTCMidnight(t *testing.T) {
+	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			table := "vessel_time_date"
+			_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+			_, err := db.Exec(ctx, "CREATE TABLE "+table+" (id INTEGER NOT NULL, at DATE NOT NULL)")
+			require.NoError(t, err)
+			t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+
+			_, err = db.Insert(ctx, table, map[string]any{"id": 1, "at": day}, nil)
+			require.NoError(t, err)
+			rows, err := db.QueryRaw(ctx, "SELECT id, at FROM "+table)
+			require.NoError(t, err)
+			got, err := v1.ScanRowsTo[timeRow](ctx, rows)
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			y, m, d := got[0].At.UTC().Date()
+			require.Equal(t, "2026-12-20", time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Format(time.DateOnly))
+		})
+	}
+}
