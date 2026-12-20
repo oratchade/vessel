@@ -296,3 +296,16 @@ func TestCallerExpressionsStayBare(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `"ok" = ("name" LIKE $1)`, sql)
 }
+
+func TestMissingNestedCondition(t *testing.T) {
+	for name, expr := range map[string]Expression{
+		"not": NewNot(),
+		"and": NewAnd().Conditions(nil),
+		"or":  NewOr().Conditions(nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := As(expr, "valid").ToSQL(numbered{}, 1)
+			require.ErrorIs(t, err, errNilCondition)
+		})
+	}
+}

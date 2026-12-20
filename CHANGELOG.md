@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- AND, OR and NOT reject a missing child during SQL generation.
+
 ### Added
 
 - **Typed expressions** (#119). `condition.Expression` is the one contract for
