@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Aggregates resolve the type of standalone parameters on PostgreSQL.
+
 - MSSQL reads long JSON strings and refuses JSONText in grouping keys and aggregates.
 
 - JSON array indexes require an array at every indexed step.

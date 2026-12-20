@@ -108,6 +108,7 @@ func TestBoundFunctionsAcrossDatabases(t *testing.T) {
 				expr cdt.Expression
 				want int
 			}{
+				{"sum", cdt.Sum(cdt.Param(3)), 3},
 				{"greatest", cdt.Greatest(2, 10, nil), 10},
 				{"least", cdt.Least(2, 10, nil), 2},
 				{"coalesce", cdt.Coalesce(nil, 12), 12},

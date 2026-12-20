@@ -255,6 +255,15 @@ func (c concat) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) 
 	}
 }
 
+// PostgreSQL cannot infer a lone parameter's type in an overloaded function.
+func standaloneParam(dialect SQLDialect, expr Expression) Expression {
+	p, ok := expr.(param)
+	if !ok || dialect.Name() != DialectPostgres {
+		return expr
+	}
+	return Cast(expr, parameterType(p.value))
+}
+
 // PostgreSQL resolves a list of unknown parameters as text, even for numbers.
 func conditionalValue(dialect SQLDialect, value any) any {
 	if dialect.Name() != DialectPostgres {

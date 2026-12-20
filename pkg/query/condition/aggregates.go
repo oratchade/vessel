@@ -38,7 +38,7 @@ func (a aggregate) ToSQL(dialect SQLDialect, paramBase int) (string, []any, erro
 	if a.expr == nil {
 		return "", nil, fmt.Errorf("%s: %w", name, errNilCondition)
 	}
-	expr := a.expr
+	expr := standaloneParam(dialect, a.expr)
 	if a.float {
 		expr = Cast(expr, TypeFloat)
 	}
