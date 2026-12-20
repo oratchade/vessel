@@ -52,7 +52,7 @@ func TestColRendersQuotedReferences(t *testing.T) {
 }
 
 func TestColRefusesSQL(t *testing.T) {
-	for _, name := range []string{"", " ", "COUNT(*)", "LOWER(email)", "a b", "a,b", "id; DROP TABLE x", "t..id", ".id", "id.", "a\tb", "a\nb", "name AS n"} {
+	for _, name := range []string{"", " ", "COUNT(*)", "LOWER(email)", "a b", "a,b", "id; DROP TABLE x", "t..id", ".id", "id.", "a\tb", "a\nb", "a\x00b", "a\x7fb", "name AS n"} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := Col(name).ToSQL(numbered{}, 1)
 			require.Error(t, err)

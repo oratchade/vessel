@@ -92,6 +92,49 @@ func TestSelectBuilderHavingRawAndHavingCombine(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// HavingRaw after Having, and twice, adds to HAVING: it replaced it once.
+func TestSelectBuilderHavingRawAfterHavingAdds(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := v1.NewMockDBActions(ctrl)
+	db.EXPECT().
+		GetQuery("users", gomock.Any(), nil, nil, gomock.Any()).
+		DoAndReturn(func(_ string, _ []cdt.Expression, _ []cdt.Join, _ cdt.Condition, opts *options.QueryOptions) (string, []any, error) {
+			having, args, err := opts.HavingCondition.ToSQL(testDialect{}, 1)
+			require.NoError(t, err)
+			assert.Equal(t, "((MAX(score) < ?) AND (COUNT(*) > 1)) AND (SUM(score) > 0)", having)
+			assert.Equal(t, []any{100}, args)
+			return "", nil, nil
+		})
+
+	_, _, err := v1.NewFluentDB(db).
+		Select("users", "department").
+		GroupBy("department").
+		Having(cdt.NewExpr().ColumnRaw("MAX(score)").Op("<").Value(100)).
+		HavingRaw("COUNT(*) > 1").
+		HavingRaw("SUM(score) > 0").
+		SelectQuery()
+	require.NoError(t, err)
+}
+
+// ColumnExpr with a nil expression adds nothing.
+func TestSelectBuilderColumnExprIgnoresNil(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := v1.NewMockDBActions(ctrl)
+	db.EXPECT().
+		GetQuery("users", gomock.Any(), nil, nil, gomock.Any()).
+		DoAndReturn(func(_ string, columns []cdt.Expression, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) (string, []any, error) {
+			assert.Equal(t, []string{"`id`"}, renderColumns(t, columns))
+			return "", nil, nil
+		})
+
+	_, _, err := v1.NewFluentDB(db).Select("users", "id").ColumnExpr(nil, "x").SelectQuery()
+	require.NoError(t, err)
+}
+
 func TestSelectBuilderQueryAliasHavingConditionAndOrderHelpers(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()

@@ -92,6 +92,12 @@ func TestReturningExpressions(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot carry arguments")
 	})
+	t.Run("a nil entry is refused", func(t *testing.T) {
+		_, _, err := pg.Update("t", map[string]any{"a": 1}, nil, idIs(), &options.QueryOptions{
+			Returning: []cdt.Expression{cdt.Col("id"), nil},
+		})
+		require.Error(t, err)
+	})
 	t.Run("mssql prefixes columns in OUTPUT", func(t *testing.T) {
 		query, _, err := ms.Delete("t", nil, idIs(), &options.QueryOptions{Returning: cdt.Cols("id", "*")})
 		require.NoError(t, err)
