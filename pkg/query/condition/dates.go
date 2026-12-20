@@ -60,7 +60,7 @@ func (e extract) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
 	if e.expr == nil {
 		return "", nil, fmt.Errorf("extract: %w", errNilCondition)
 	}
-	sql, args, err := e.expr.ToSQL(dialect, paramBase)
+	sql, args, err := timeOperand(dialect.Name(), e.expr).ToSQL(dialect, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("extract: %w", err)
 	}
@@ -180,7 +180,7 @@ func (t truncate) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	if t.expr == nil {
 		return "", nil, fmt.Errorf("truncate: %w", errNilCondition)
 	}
-	x, args, err := t.expr.ToSQL(dialect, paramBase)
+	x, args, err := timeOperand(dialect.Name(), t.expr).ToSQL(dialect, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("truncate: %w", err)
 	}

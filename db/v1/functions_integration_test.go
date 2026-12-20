@@ -5,6 +5,7 @@ package v1_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -101,6 +102,7 @@ func TestBoundFunctionsAcrossDatabases(t *testing.T) {
 			t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
 			_, err = db.Exec(ctx, "INSERT INTO "+table+" (n) VALUES (1)")
 			require.NoError(t, err)
+			instant := time.Date(2025, 1, 5, 0, 5, 0, 0, time.UTC)
 			for _, tc := range []struct {
 				name string
 				expr cdt.Expression
@@ -110,6 +112,8 @@ func TestBoundFunctionsAcrossDatabases(t *testing.T) {
 				{"least", cdt.Least(2, 10, nil), 2},
 				{"coalesce", cdt.Coalesce(nil, 12), 12},
 				{"case", cdt.Case().When(cdt.Compare(cdt.Col("n"), "=", 1), 20).Else(0), 20},
+				{"weekday", cdt.Extract(cdt.PartISODayOfWeek, cdt.Param(instant)), 7},
+				{"hour", cdt.Extract(cdt.PartMinute, cdt.Truncate(cdt.UnitHour, cdt.Param(instant))), 0},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					rows, err := v1.NewFluentDB(db).Select(table).ColumnExpr(tc.expr, "v").GetRaw(ctx)

@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Extract and Truncate resolve bound instants on PostgreSQL.
+
 - PostgreSQL keeps the types of numeric, boolean and time parameters in conditional expressions.
 
 - Lower and Upper use the same database rules for columns and bound strings.
