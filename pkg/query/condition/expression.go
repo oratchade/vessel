@@ -104,15 +104,16 @@ func (e *Expr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 }
 
 // operand returns the rendered side of an Expr, parenthesised when expr is
-// compound so it keeps its meaning beside the operator: `v - (w - 1)`, not
-// `v - w - 1`. Columns, parameters and raw fragments stay bare; a raw
-// fragment is the caller's SQL as written.
+// one of vessel's compound conditions, so it keeps its meaning beside the
+// operator: `v - (w - 1)`, not `v - w - 1`. Anything else (a column, a
+// parameter, a raw fragment or a caller's own Expression) is rendered as
+// written: wrapping ANY(...) or a subquery would change what it means.
 func operand(expr Expression, sql string) string {
 	switch expr.(type) {
-	case Column, param, RawExpr:
-		return sql
-	default:
+	case *Expr, *And, *Not, *InCondition, *Between, *insensitiveLike:
 		return "(" + sql + ")"
+	default:
+		return sql
 	}
 }
 

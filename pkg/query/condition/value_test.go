@@ -272,3 +272,27 @@ func TestTypedNilConditionsAreErrors(t *testing.T) {
 		})
 	})
 }
+
+// anyOf is a caller's own expression: ANY($n) with one argument.
+type anyOf struct{ values []int }
+
+func (a anyOf) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	return "ANY(" + dialect.Placeholder(paramBase) + ")", []any{a.values}, nil
+}
+
+// An expression type vessel does not know is rendered as written, like
+// RawExpr: only vessel's own compound conditions are parenthesised, since
+// wrapping ANY(...) or a subquery changes its meaning.
+func TestCallerExpressionsStayBare(t *testing.T) {
+	sql, _, err := Compare(Col("a"), "=", anyOf{[]int{1, 2}}).ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `"a" = ANY($1)`, sql)
+
+	sql, _, err = In("id", anyOf{}).ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `"id" IN (ANY($1))`, sql)
+
+	sql, _, err = Compare(Col("ok"), "=", Like("name", "a%")).ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `"ok" = ("name" LIKE $1)`, sql)
+}
