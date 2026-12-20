@@ -28,6 +28,7 @@ func (w Window) PartitionBy(exprs ...Expression) Window {
 }
 
 // OrderBy orders the rows within each partition: direction is ASC or DESC.
+// NULLs sort first ascending and last descending.
 func (w Window) OrderBy(expr Expression, direction string) Window {
 	w.order = append(slices.Clip(w.order), windowOrder{expr: expr, direction: direction})
 	return w
@@ -174,5 +175,5 @@ func orderEntry(dialect SQLDialect, expr Expression, direction string, paramBase
 	if err != nil {
 		return "", nil, fmt.Errorf("order key: %w", err)
 	}
-	return sql + " " + dir, args, nil
+	return sql + " " + orderDirection(dialect, dir), args, nil
 }

@@ -66,6 +66,23 @@ func TestWindowFunctionsAcrossDatabases(t *testing.T) {
 				{Session: 2, T: 1, RN: 1, Next: p(50), First: 40, Running: 2, Points: 2, Rank: 1},
 				{Session: 2, T: 2, RN: 2, Prev: p(40), First: 40, Running: 11, Points: 2, Rank: 2},
 			}, got)
+
+			_, err = db.Exec(ctx, "INSERT INTO "+table+" (session, t, lat, km) VALUES (1, NULL, 99, 0)")
+			require.NoError(t, err)
+			for name, expr := range map[string]cdt.Expression{
+				"null first": cdt.Over(cdt.FirstValue(lat), byTime),
+			} {
+				t.Run(name, func(t *testing.T) {
+					rows, err := v1.NewFluentDB(db).Select(table).ColumnExpr(expr, "v").
+						Where(cdt.Compare(session, "=", 1)).OrderByAsc("lat").GetRaw(ctx)
+					require.NoError(t, err)
+					defer rows.Close()
+					require.True(t, rows.Next())
+					var v int
+					require.NoError(t, rows.Scan(&v))
+					assert.Equal(t, 99, v)
+				})
+			}
 		})
 	}
 }

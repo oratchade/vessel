@@ -14,12 +14,12 @@ func TestOverRendersTheWindow(t *testing.T) {
 	d := named{name: DialectPostgres}
 	w := NewWindow().PartitionBy(Col("s")).OrderBy(Col("t"), "desc").OrderBy(Compare(Col("u"), "+", 1), "")
 	for want, expr := range map[string]Expression{
-		`ROW_NUMBER() OVER (PARTITION BY "s" ORDER BY "t" DESC, "u" + $2 ASC)`:       Over(RowNumber(), w),
-		`LAG("lat") OVER (PARTITION BY "s" ORDER BY "t" DESC, "u" + $2 ASC)`:         Over(Lag(Col("lat")), w),
-		`FIRST_VALUE("lat") OVER (PARTITION BY "s" ORDER BY "t" DESC, "u" + $2 ASC)`: Over(FirstValue(Col("lat")), w),
-		`SUM("km") OVER (PARTITION BY "s")`:                                          Over(Sum(Col("km")), NewWindow().PartitionBy(Col("s"))),
-		`COUNT(*) OVER ()`:                                                           Over(Count(Col("*")), NewWindow()),
-		`COUNT(*) OVER (ORDER BY "t" ASC)`:                                           Over(RawExpr("COUNT(*)"), NewWindow().OrderBy(Col("t"), "ASC")),
+		`ROW_NUMBER() OVER (PARTITION BY "s" ORDER BY "t" DESC NULLS LAST, "u" + $2 ASC NULLS FIRST)`:       Over(RowNumber(), w),
+		`LAG("lat") OVER (PARTITION BY "s" ORDER BY "t" DESC NULLS LAST, "u" + $2 ASC NULLS FIRST)`:         Over(Lag(Col("lat")), w),
+		`FIRST_VALUE("lat") OVER (PARTITION BY "s" ORDER BY "t" DESC NULLS LAST, "u" + $2 ASC NULLS FIRST)`: Over(FirstValue(Col("lat")), w),
+		`SUM("km") OVER (PARTITION BY "s")`:            Over(Sum(Col("km")), NewWindow().PartitionBy(Col("s"))),
+		`COUNT(*) OVER ()`:                             Over(Count(Col("*")), NewWindow()),
+		`COUNT(*) OVER (ORDER BY "t" ASC NULLS FIRST)`: Over(RawExpr("COUNT(*)"), NewWindow().OrderBy(Col("t"), "ASC")),
 	} {
 		sql, _, err := expr.ToSQL(d, 2)
 		require.NoError(t, err, want)
@@ -30,7 +30,7 @@ func TestOverRendersTheWindow(t *testing.T) {
 	sql, args, err := Over(Lag(Compare(Col("a"), "*", 2)), NewWindow().PartitionBy(Compare(Col("s"), "%", 3)).
 		OrderBy(Col("t"), "ASC")).ToSQL(d, 1)
 	require.NoError(t, err)
-	assert.Equal(t, `LAG("a" * $1) OVER (PARTITION BY "s" % $2 ORDER BY "t" ASC)`, sql)
+	assert.Equal(t, `LAG("a" * $1) OVER (PARTITION BY "s" % $2 ORDER BY "t" ASC NULLS FIRST)`, sql)
 	assert.Equal(t, []any{2, 3}, args)
 }
 
