@@ -29,6 +29,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   case it arrives in. A malformed one fails with `ErrInvalidUUID` when the query is
   built, without repeating the value, so a handler can answer 400 or 404 instead of
   the database's type error.
+- **`condition.Cast(expr, type)`** (#66) renders `CAST(expr AS <type>)` in each
+  database's own name for text, integer, bigint, float, boolean, timestamp and uuid.
+  A type a database has no cast target for is `ErrUnsupportedFeature`, never an
+  approximation: boolean on MySQL and SQLite, which would turn `'true'` into 0.
+  Cast the parameter, not the column, so the column's index still serves.
 
 ### Changed (breaking)
 
