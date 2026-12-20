@@ -1,0 +1,103 @@
+//go:build test
+
+package condition
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCaseRendersEachBranchInOrder(t *testing.T) {
+	expr := Case().
+		When(Compare(Col("km"), ">", 100), "long").
+		When(Compare(Col("km"), ">", 10), Col("label")).
+		Else("short")
+	sql, args, err := expr.ToSQL(numbered{}, 3)
+	require.NoError(t, err)
+	assert.Equal(t, `CASE WHEN "km" > $3 THEN $4 WHEN "km" > $5 THEN "label" ELSE $6 END`, sql)
+	assert.Equal(t, []any{100, "long", 10, "short"}, args)
+
+	sql, args, err = Case().When(IsNull("ended_at"), 1).ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `CASE WHEN "ended_at" IS NULL THEN $1 END`, sql)
+	assert.Equal(t, []any{1}, args)
+}
+
+func TestCaseIsAValue(t *testing.T) {
+	base := Case().When(IsNull("a"), 1)
+	left := base.When(IsNull("b"), 2)
+	right := base.When(IsNull("c"), 3)
+	l, _, err := left.ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	r, _, err := right.ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Contains(t, l, `"b"`)
+	assert.NotContains(t, l, `"c"`)
+	assert.Contains(t, r, `"c"`)
+}
+
+func TestCaseRefusesMissingParts(t *testing.T) {
+	_, _, err := Case().Else(1).ToSQL(numbered{}, 1)
+	require.ErrorContains(t, err, "at least one When")
+	_, _, err = Case().When(nil, 1).ToSQL(numbered{}, 1)
+	require.ErrorIs(t, err, errNilCondition)
+	_, _, err = CountIf(nil).ToSQL(numbered{}, 1)
+	require.ErrorIs(t, err, errNilCondition)
+}
+
+func TestFlagAndCountIfWriteTheirNumbersAsLiterals(t *testing.T) {
+	cond := Compare(Col("status"), "=", "in_progress")
+	sql, args, err := Flag(cond).ToSQL(numbered{}, 2)
+	require.NoError(t, err)
+	assert.Equal(t, `CASE WHEN "status" = $2 THEN 1 ELSE 0 END`, sql)
+	assert.Equal(t, []any{"in_progress"}, args)
+
+	sql, args, err = CountIf(cond).ToSQL(numbered{}, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `COUNT(CASE WHEN "status" = $1 THEN 1 END)`, sql)
+	assert.Equal(t, []any{"in_progress"}, args)
+}
+
+func TestCoalesce(t *testing.T) {
+	sql, args, err := Coalesce(Col("employee_id"), "e1").ToSQL(numbered{}, 4)
+	require.NoError(t, err)
+	assert.Equal(t, `COALESCE("employee_id", $4)`, sql)
+	assert.Equal(t, []any{"e1"}, args)
+
+	_, _, err = Coalesce(Col("a")).ToSQL(numbered{}, 1)
+	require.True(t, errors.Is(err, errTooFewValues), "got %v", err)
+}
+
+func TestGreatestAndLeastSkipNullsOnEveryDialect(t *testing.T) {
+	values := []any{Col("a"), Col("b"), 5}
+	want := map[string]struct{ greatest, least string }{
+		DialectPostgres: {`GREATEST("a", "b", $1)`, `LEAST("a", "b", $1)`},
+		DialectMSSQL:    {`GREATEST("a", "b", $1)`, `LEAST("a", "b", $1)`},
+		DialectMySQL: {
+			`GREATEST(COALESCE("a", "b", $1), COALESCE("b", $2, "a"), COALESCE($3, "a", "b"))`,
+			`LEAST(COALESCE("a", "b", $1), COALESCE("b", $2, "a"), COALESCE($3, "a", "b"))`,
+		},
+		DialectSQLite: {
+			`max(COALESCE("a", "b", $1), COALESCE("b", $2, "a"), COALESCE($3, "a", "b"))`,
+			`min(COALESCE("a", "b", $1), COALESCE("b", $2, "a"), COALESCE($3, "a", "b"))`,
+		},
+	}
+	for dialect, w := range want {
+		d := named{name: dialect}
+		sql, args, err := Greatest(values...).ToSQL(d, 1)
+		require.NoError(t, err)
+		assert.Equal(t, w.greatest, sql, dialect)
+		sql, _, err = Least(values...).ToSQL(d, 1)
+		require.NoError(t, err)
+		assert.Equal(t, w.least, sql, dialect)
+		// Each placeholder is bound once per appearance.
+		assert.Len(t, args, map[bool]int{true: 3, false: 1}[dialect == DialectMySQL || dialect == DialectSQLite], dialect)
+	}
+	for _, dialect := range []string{DialectPostgres, DialectMySQL, DialectSQLite} {
+		_, _, err := Greatest(Col("a")).ToSQL(named{name: dialect}, 1)
+		require.True(t, errors.Is(err, errTooFewValues), "%s: got %v", dialect, err)
+	}
+}

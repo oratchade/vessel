@@ -66,6 +66,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   hours everywhere. On SQLite both render the stored text layout, to millisecond
   precision, so `Compare(Col("expires_at"), ">", Now())` works on all four
   databases. On PostgreSQL `now()` is the transaction's start time.
+- **`condition.Case()`, `Flag`, `CountIf`, `Coalesce`, `Greatest` and `Least`**
+  (#64), the same result on every database. `Greatest` and `Least` skip NULLs
+  everywhere (MySQL and SQLite would yield NULL). `CountIf(c)` is 0 over no rows.
+  `Flag(c)` is 1 where `c` holds and 0 otherwise, a sort key MSSQL accepts where
+  it refuses a condition. When every branch of a `Case` is a non-text parameter,
+  PostgreSQL types them as text and the driver refuses the value: `Cast` one.
 
 ### Changed (breaking)
 
