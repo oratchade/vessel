@@ -16,6 +16,9 @@ type SQLDialect interface {
 	Name() string
 	Placeholder(index int) string
 	Operator(op string) string
+	// QuoteIdentifier quotes value as one identifier, escaping the dialect's
+	// own quote character inside it (`"` doubled, `]` as `]]`). Names and
+	// aliases rely on it: an alias may hold any text but control characters.
 	QuoteIdentifier(value string) string
 	QuoteString(value string) string
 }
