@@ -17,6 +17,23 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - AND, OR and NOT reject a missing child during SQL generation.
 
+- **A PostgreSQL `uuid` scans into a field with its own `Scan` method**
+  (`uuid.UUID`, `uuid.NullUUID`, `pgtype.UUID`), and a `uuid[]` into a slice of
+  them. It failed with "invalid UUID length: 59".
+- **An MSSQL `UNIQUEIDENTIFIER` reads as the UUID it holds**, in `ScanRowsTo` and a
+  direct `Scan`: lowercase text in a string, the right value in a `uuid.UUID`. A
+  string got SQL Server's 16 raw bytes and a `uuid.UUID` a byte-swapped UUID, both
+  without an error.
+- **A time stored as text scans into a `time.Time` field**, as it already did into
+  `sql.NullTime`: RFC 3339 or SQLite's stored layout. SQLite returns a computed
+  time (a cast, a date function) as text, which failed with a JSON error.
+- **MSSQL stores a `time.Time` as its instant** in a `DATETIME2` or `DATETIME`
+  column. go-mssqldb sends it as `DATETIMEOFFSET`, and SQL Server drops the offset
+  on storing, so 11:00 in Paris was stored as 11:00 UTC. Times are now sent in UTC,
+  as a `time.Time`, a pointer, a `sql.NullTime`, a `sql.Null[time.Time]` or inside
+  `sql.Named`. A `driver.Valuer` of your own that yields a time is not seen: send
+  it in UTC.
+
 ### Added
 
 - **Typed expressions** (#119). `condition.Expression` is the one contract for
@@ -105,25 +122,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **`condition.MockCondition`** (build tag `mocks`): `Condition` is now an alias of
   `Expression`, for which mockgen generates nothing. A test needing a fake condition
   implements `ToSQL` on its own type, or uses `condition.RawExpr`.
-
-### Fixed
-
-- **A PostgreSQL `uuid` scans into a field with its own `Scan` method**
-  (`uuid.UUID`, `uuid.NullUUID`, `pgtype.UUID`), and a `uuid[]` into a slice of
-  them. It failed with "invalid UUID length: 59".
-- **An MSSQL `UNIQUEIDENTIFIER` reads as the UUID it holds**, in `ScanRowsTo` and a
-  direct `Scan`: lowercase text in a string, the right value in a `uuid.UUID`. A
-  string got SQL Server's 16 raw bytes and a `uuid.UUID` a byte-swapped UUID, both
-  without an error.
-- **A time stored as text scans into a `time.Time` field**, as it already did into
-  `sql.NullTime`: RFC 3339 or SQLite's stored layout. SQLite returns a computed
-  time (a cast, a date function) as text, which failed with a JSON error.
-- **MSSQL stores a `time.Time` as its instant** in a `DATETIME2` or `DATETIME`
-  column. go-mssqldb sends it as `DATETIMEOFFSET`, and SQL Server drops the offset
-  on storing, so 11:00 in Paris was stored as 11:00 UTC. Times are now sent in UTC,
-  as a `time.Time`, a pointer, a `sql.NullTime`, a `sql.Null[time.Time]` or inside
-  `sql.Named`. A `driver.Valuer` of your own that yields a time is not seen: send
-  it in UTC.
 
 ## [0.5.2] - 2026-10-22
 
