@@ -176,6 +176,9 @@ type aliased struct {
 // matched against the select list.
 func (a aliased) Unaliased() Expression { return a.expr }
 
+// Alias returns the name given to the expression.
+func (a aliased) Alias() string { return a.alias }
+
 func (a aliased) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	if a.expr == nil {
 		return "", nil, fmt.Errorf("aliased expression cannot be nil")

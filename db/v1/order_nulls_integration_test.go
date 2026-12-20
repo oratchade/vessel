@@ -59,3 +59,39 @@ func TestOrderByNullsAcrossDatabases(t *testing.T) {
 		})
 	}
 }
+
+// A NULLs-placed key may name a select-list alias, as a plain ORDER BY key
+// may: MSSQL accepts an alias only as a bare ORDER BY item, not inside the
+// CASE key vessel adds there.
+func TestOrderByNullsOnAnAliasAcrossDatabases(t *testing.T) {
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			table := "vessel_order_alias_probe"
+			_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+			_, err := db.Exec(ctx, "CREATE TABLE "+table+" (id INTEGER, done INTEGER NULL)")
+			require.NoError(t, err)
+			t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+			_, err = db.Exec(ctx, "INSERT INTO "+table+" (id, done) VALUES (1, 20), (2, NULL), (3, 10), (4, NULL), (5, 30)")
+			require.NoError(t, err)
+
+			rows, err := v1.NewFluentDB(db).Select(table, "id").
+				ColumnExpr(cdt.Compare(cdt.Col("done"), "-", cdt.Param(15)), "late").
+				OrderByNulls(cdt.Col("late"), v1.DescDirection, v1.NullsLast).OrderByAsc("id").
+				GetRaw(ctx)
+			require.NoError(t, err)
+			got, err := v1.ScanRowsTo[struct {
+				ID   int64  `db:"id"`
+				Late *int64 `db:"late"`
+			}](ctx, rows)
+			require.NoError(t, err)
+			ids := make([]int64, len(got))
+			for i, r := range got {
+				ids[i] = r.ID
+			}
+			assert.Equal(t, []int64{5, 1, 3, 2, 4}, ids)
+		})
+	}
+}

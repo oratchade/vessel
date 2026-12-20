@@ -190,6 +190,7 @@ func selectQ(
 	if err != nil {
 		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
 	}
+	opts = nullsOnAlias(dialect, columns, opts)
 
 	// Ask dialect to render supported options with placeholders starting at nextParam
 	optFragment, optArgs, err := dialect.SupportedOptions(definition.QueryTypeSelect, opts, nextParam)
@@ -1102,6 +1103,49 @@ func selectedAt(dialect optionDialect, columns []cdt.Expression, group cdt.Expre
 		base += len(colArgs)
 	}
 	return -1, 0
+}
+
+// nullsOnAlias replaces, on MSSQL, a NULLs-placed ORDER BY key that names a
+// select-list alias with the aliased expression: MSSQL accepts an alias only
+// as a bare ORDER BY item, and placing NULLs there writes the key into a CASE.
+// The caller's options are left as they were.
+func nullsOnAlias(dialect optionDialect, columns []cdt.Expression, opts *options.QueryOptions) *options.QueryOptions {
+	if opts == nil || dialect.Name() != cdt.DialectMSSQL {
+		return opts
+	}
+	var orders []options.OrderBy
+	for i, order := range opts.OrderBy {
+		key, isColumn := order.Expr.(cdt.Column)
+		if !isColumn || strings.TrimSpace(order.Nulls) == "" {
+			continue
+		}
+		if expr := aliasedAs(columns, key.Name()); expr != nil {
+			if orders == nil {
+				orders = slices.Clone(opts.OrderBy)
+			}
+			orders[i].Expr = expr
+		}
+	}
+	if orders == nil {
+		return opts
+	}
+	replaced := *opts
+	replaced.OrderBy = orders
+	return &replaced
+}
+
+// aliasedAs returns the select-list expression named alias, or nil.
+func aliasedAs(columns []cdt.Expression, alias string) cdt.Expression {
+	for _, col := range columns {
+		named, ok := col.(interface {
+			Alias() string
+			Unaliased() cdt.Expression
+		})
+		if ok && named.Alias() == alias {
+			return named.Unaliased()
+		}
+	}
+	return nil
 }
 
 func unaliased(expr cdt.Expression) cdt.Expression {
