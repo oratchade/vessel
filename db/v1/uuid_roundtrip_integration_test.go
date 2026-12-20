@@ -75,11 +75,11 @@ func TestUUIDRoundTripAcrossDatabases(t *testing.T) {
 
 			direct, err := db.QueryRaw(ctx, "SELECT id, google FROM "+table)
 			require.NoError(t, err)
-			defer direct.Close()
 			require.True(t, direct.Next())
 			var s string
 			var g uuid.UUID
 			require.NoError(t, direct.Scan(&s, &g))
+			require.NoError(t, direct.Close()) // an open SQLite reader blocks the DELETE below
 			require.Equal(t, roundTripUUID, s)
 			require.Equal(t, roundTripUUID, g.String())
 
@@ -89,6 +89,26 @@ func TestUUIDRoundTripAcrossDatabases(t *testing.T) {
 				Get(ctx)
 			require.NoError(t, err)
 			require.Len(t, found, 1)
+
+			// The safe ways to write a UUID store the same value everywhere:
+			// a uuid.UUID (bound as text by its Value method) and UUID(s).
+			// Raw bytes are not among them: SQL Server stores 16 bytes in its
+			// own order, so a []byte UUID would land as a different one.
+			_, err = db.Exec(ctx, "DELETE FROM "+table)
+			require.NoError(t, err)
+			for _, id := range []any{uuid.MustParse(roundTripUUID), cdt.UUID(strings.ToUpper(roundTripUUID))} {
+				_, err = db.Insert(ctx, table, map[string]any{"id": id, "google": id}, nil)
+				require.NoError(t, err)
+			}
+			rows, err = db.QueryRaw(ctx, "SELECT id, google FROM "+table)
+			require.NoError(t, err)
+			written, err := v1.ScanRowsTo[uuidRow](ctx, rows)
+			require.NoError(t, err)
+			require.Len(t, written, 2)
+			for _, w := range written {
+				require.Equal(t, roundTripUUID, w.ID)
+				require.Equal(t, roundTripUUID, w.Google.String())
+			}
 		})
 	}
 }
