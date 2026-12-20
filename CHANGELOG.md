@@ -109,7 +109,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   time (a cast, a date function) as text, which failed with a JSON error.
 - **MSSQL stores a `time.Time` as its instant** in a `DATETIME2` or `DATETIME`
   column. go-mssqldb sends it as `DATETIMEOFFSET`, and SQL Server drops the offset
-  on storing, so 11:00 in Paris was stored as 11:00 UTC. Times are now sent in UTC.
+  on storing, so 11:00 in Paris was stored as 11:00 UTC. Times are now sent in UTC,
+  as a `time.Time`, a pointer, a `sql.NullTime`, a `sql.Null[time.Time]` or inside
+  `sql.Named`. A `driver.Valuer` of your own that yields a time is not seen: send
+  it in UTC.
 
 ## [0.5.2] - 2026-10-22
 

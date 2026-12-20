@@ -1123,20 +1123,8 @@ func (u utcQuerier) QueryRowContext(ctx context.Context, query string, args ...a
 func utcTimes(args []any) []any {
 	var out []any
 	for i, a := range args {
-		var utc any
-		switch v := a.(type) {
-		case time.Time:
-			utc = v.UTC()
-		case *time.Time:
-			if v != nil {
-				utc = v.UTC()
-			}
-		case sql.NullTime:
-			if v.Valid {
-				utc = sql.NullTime{Time: v.Time.UTC(), Valid: true}
-			}
-		}
-		if utc == nil {
+		utc, ok := utcTime(a)
+		if !ok {
 			continue
 		}
 		if out == nil {
@@ -1148,4 +1136,44 @@ func utcTimes(args []any) []any {
 		return args
 	}
 	return out
+}
+
+// utcTime is a in UTC when a holds a time, through a pointer, a named
+// argument and the nullable forms; ok is false for anything else. A
+// driver.Valuer wrapping a time is not seen: it is the caller's to send in UTC.
+func utcTime(a any) (any, bool) {
+	switch v := a.(type) {
+	case *time.Time:
+		if v != nil {
+			return utcTime(*v)
+		}
+	case *sql.NullTime:
+		if v != nil {
+			return utcTime(*v)
+		}
+	case sql.NamedArg:
+		if utc, ok := utcTime(v.Value); ok {
+			v.Value = utc
+			return v, true
+		}
+	default:
+		return utcValue(a)
+	}
+	return nil, false
+}
+
+func utcValue(a any) (any, bool) {
+	switch v := a.(type) {
+	case time.Time:
+		return v.UTC(), true
+	case sql.NullTime:
+		if v.Valid {
+			return sql.NullTime{Time: v.Time.UTC(), Valid: true}, true
+		}
+	case sql.Null[time.Time]:
+		if v.Valid {
+			return sql.Null[time.Time]{V: v.V.UTC(), Valid: true}, true
+		}
+	}
+	return nil, false
 }

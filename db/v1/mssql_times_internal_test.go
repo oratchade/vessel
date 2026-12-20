@@ -29,3 +29,19 @@ func TestUTCTimes(t *testing.T) {
 	plain := []any{"x", 1}
 	assert.Equal(t, plain, utcTimes(plain))
 }
+
+// Wrapped times leave in UTC too: a named argument keeps its name, and the
+// nullable forms keep their validity.
+func TestUTCTimesUnwrapsWrappers(t *testing.T) {
+	at := time.Date(2026, 12, 20, 11, 0, 0, 0, time.FixedZone("CET", 3600))
+	nt := sql.NullTime{Time: at, Valid: true}
+	got := utcTimes([]any{sql.Named("at", at), &nt, sql.Null[time.Time]{V: at, Valid: true}})
+
+	named := got[0].(sql.NamedArg)
+	assert.Equal(t, "at", named.Name)
+	assert.Equal(t, time.UTC, named.Value.(time.Time).Location())
+	assert.Equal(t, time.UTC, got[1].(sql.NullTime).Time.Location())
+	assert.True(t, got[1].(sql.NullTime).Valid)
+	assert.Equal(t, time.UTC, got[2].(sql.Null[time.Time]).V.Location())
+	assert.Equal(t, time.FixedZone("CET", 3600), nt.Time.Location(), "caller's value changed")
+}
