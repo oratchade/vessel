@@ -168,7 +168,7 @@ func newMSSQL(cfg MSSQLConfig, logger Logger) (*MSSQL, error) {
 	}
 	dsn := cfg.DSN()
 
-	db, err := sql.Open("sqlserver", dsn)
+	db, err := openMSSQL(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open MSSQL connection: %w", err)
 	}

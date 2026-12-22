@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **An MSSQL transaction whose context ends is rolled back.** The driver gave up on
+  its rollback, and the pool kept the connection with the transaction open and
+  its locks held until something used that connection again.
+
 - A read maps every database error to its `dberror` sentinel. `Get`, `GetRaw`,
   `GetByID` and `GetByIDRaw` on PostgreSQL mapped none, and on every database an
   error that came with the rows, such as a statement timeout, was not mapped.
