@@ -2,8 +2,6 @@ package builder
 
 import (
 	"fmt"
-	"reflect"
-	"slices"
 	"sort"
 	"strings"
 
@@ -12,11 +10,6 @@ import (
 	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
 )
-
-type optionDialect interface {
-	cdt.SQLDialect
-	SupportedOptions(definition.QueryType, *options.QueryOptions, int) (string, []any, error)
-}
 
 //go:generate mockgen -source=builder.go -destination=builder_mocks.go -package=builder
 
@@ -122,116 +115,9 @@ type QueryBuilder interface {
 	Delete(table string, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) (string, []any, error)
 }
 
-// selectQ builds a SELECT query with support for columns, joins, conditions, and options.
-//
-//nolint:cyclop
-func selectQ(
-	dialect optionDialect,
-	table string,
-	columns []cdt.Expression,
-	joins []cdt.Join,
-	cond cdt.Condition,
-	opts *options.QueryOptions,
-	joinFn func(table string, join *cdt.Join, paramBase int) (string, []any, error),
-) (string, []any, error) {
-	if len(columns) == 0 {
-		return "", nil, fmt.Errorf("builder.selectQ: select list cannot be empty")
-	}
-	// The select list comes first in the statement, so its placeholders are
-	// numbered first and its arguments lead.
-	nextParam := 1
-	cols := make([]string, len(columns))
-	var colValues []any
-	for i, col := range columns {
-		if col == nil {
-			return "", nil, fmt.Errorf("builder.selectQ: select list entry %d is nil", i)
-		}
-		colSQL, colArgs, err := col.ToSQL(dialect, nextParam)
-		if err != nil {
-			return "", nil, fmt.Errorf("builder.selectQ: select list: %w", err)
-		}
-		cols[i] = colSQL
-		colValues = append(colValues, colArgs...)
-		nextParam += len(colArgs)
-	}
-
-	sql := "SELECT " + strings.Join(cols, ", ") + " FROM " + dialect.QuoteIdentifier(table)
-
-	join := make([]string, 0, len(joins))
-	var joinValues []any
-	for _, j := range joins {
-		joinSQL, joinArgs, err := joinFn(table, &j, nextParam)
-		if err != nil {
-			return "", nil, fmt.Errorf("builder.selectQ: %w", err)
-		}
-		if joinSQL != "" {
-			join = append(join, joinSQL)
-		}
-		joinValues = append(joinValues, joinArgs...)
-		nextParam += len(joinArgs)
-	}
-
-	// Build condition fragment (if any)
-	var where string
-	var values []any
-	if cond != nil {
-		w, v, err := cond.ToSQL(dialect, nextParam)
-		if err != nil {
-			return "", nil, fmt.Errorf("builder.selectQ: %w", err)
-		}
-		where = w
-		values = v
-	}
-
-	// compute param base for options: placeholders used so far + starting index (1-based)
-	nextParam += len(values)
-
-	opts = nullsOnAlias(dialect, columns, opts)
-	opts, err := groupBySelected(dialect, columns, opts)
-	if err != nil {
-		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
-	}
-
-	// Ask dialect to render supported options with placeholders starting at nextParam
-	optFragment, optArgs, err := dialect.SupportedOptions(definition.QueryTypeSelect, opts, nextParam)
-	if err != nil {
-		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
-	}
-
-	// assemble SQL parts
-	var b strings.Builder
-	b.WriteString(sql)
-
-	if len(join) > 0 {
-		b.WriteString(" ")
-		b.WriteString(strings.Join(join, " "))
-	}
-
-	if where != "" {
-		b.WriteString(" WHERE ")
-		b.WriteString(where)
-	}
-
-	if optFragment != "" {
-		b.WriteString(" ")
-		b.WriteString(optFragment)
-	}
-
-	b.WriteString(";")
-
-	// merge args: condition args first, then options args
-	allArgs := make([]any, 0, len(colValues)+len(joinValues)+len(values)+len(optArgs))
-	allArgs = append(allArgs, colValues...)
-	allArgs = append(allArgs, joinValues...)
-	allArgs = append(allArgs, values...)
-	allArgs = append(allArgs, optArgs...)
-
-	return b.String(), allArgs, nil
-}
-
 // insert builds an INSERT query for the given table and data.
 func insert(
-	dialect optionDialect,
+	dialect cdt.SQLDialect,
 	table string,
 	data map[string]any,
 	opts *options.QueryOptions,
@@ -266,7 +152,7 @@ func insert(
 		quotedColumns = append(quotedColumns, dialect.QuoteIdentifier(col))
 	}
 
-	outputFragment, _, err := dialect.SupportedOptions(definition.QueryTypeInsert, opts, index)
+	outputFragment, _, err := sqldialect.SupportedOptions(dialect, definition.QueryTypeInsert, opts, index)
 	if err != nil {
 		return "", nil, fmt.Errorf("builder.insert: %w", err)
 	}
@@ -290,7 +176,7 @@ func insert(
 
 //nolint:cyclop
 func upsert(
-	dialect optionDialect,
+	dialect cdt.SQLDialect,
 	table string,
 	data map[string]any,
 	upsertOpts *options.UpsertOptions,
@@ -359,7 +245,7 @@ func upsert(
 
 //nolint:cyclop
 func upserts(
-	dialect optionDialect,
+	dialect cdt.SQLDialect,
 	table string,
 	data []map[string]any,
 	upsertOpts *options.UpsertOptions,
@@ -430,7 +316,7 @@ func upserts(
 }
 
 // validateUpsertPredicates rejects conflict predicates the action or dialect cannot render.
-func validateUpsertPredicates(dialect optionDialect, upsertOpts *options.UpsertOptions) error {
+func validateUpsertPredicates(dialect cdt.SQLDialect, upsertOpts *options.UpsertOptions) error {
 	if upsertOpts.TargetWhere == nil && upsertOpts.UpdateWhere == nil {
 		return nil
 	}
@@ -446,7 +332,7 @@ func validateUpsertPredicates(dialect optionDialect, upsertOpts *options.UpsertO
 }
 
 // conflictTarget renders "(cols)" plus the optional TargetWhere predicate starting at paramBase.
-func conflictTarget(dialect optionDialect, upsertOpts *options.UpsertOptions, paramBase int) (string, []any, error) {
+func conflictTarget(dialect cdt.SQLDialect, upsertOpts *options.UpsertOptions, paramBase int) (string, []any, error) {
 	if len(upsertOpts.ConflictColumns) == 0 {
 		return "", nil, fmt.Errorf("builder.upsert: conflict columns are required")
 	}
@@ -471,7 +357,7 @@ func conflictTarget(dialect optionDialect, upsertOpts *options.UpsertOptions, pa
 }
 
 // conflictPredicate renders an optional " WHERE <cond>" fragment for an ON CONFLICT clause.
-func conflictPredicate(dialect optionDialect, cond cdt.Condition, paramBase int) (string, []any, error) {
+func conflictPredicate(dialect cdt.SQLDialect, cond cdt.Condition, paramBase int) (string, []any, error) {
 	if cond == nil {
 		return "", nil, nil
 	}
@@ -484,7 +370,7 @@ func conflictPredicate(dialect optionDialect, cond cdt.Condition, paramBase int)
 
 //nolint:cyclop
 func upsertUpdateFragment(
-	dialect optionDialect,
+	dialect cdt.SQLDialect,
 	data map[string]any,
 	upsertOpts *options.UpsertOptions,
 	startIndex int,
@@ -568,7 +454,7 @@ func upsertUpdateColumns(data map[string]any, upsertOpts *options.UpsertOptions)
 
 // insert builds an INSERT query for the given table and multiple rows of data.
 func inserts(
-	dialect optionDialect,
+	dialect cdt.SQLDialect,
 	table string,
 	data []map[string]any,
 	opts *options.QueryOptions,
@@ -605,7 +491,7 @@ func inserts(
 		quotedColumns = append(quotedColumns, dialect.QuoteIdentifier(col))
 	}
 
-	outputFragment, _, err := dialect.SupportedOptions(definition.QueryTypeInsert, opts, index)
+	outputFragment, _, err := sqldialect.SupportedOptions(dialect, definition.QueryTypeInsert, opts, index)
 	if err != nil {
 		return "", nil, fmt.Errorf("builder.inserts: %w", err)
 	}
@@ -658,7 +544,7 @@ func rowValues(
 //
 //nolint:cyclop,gocognit
 func update(
-	dialect optionDialect,
+	dialect cdt.SQLDialect,
 	table string,
 	data map[string]any,
 	joins []cdt.Join,
@@ -692,7 +578,9 @@ func update(
 		return "", nil, fmt.Errorf("builder.update: %w", err)
 	}
 
-	outputFragment, _, err := dialect.SupportedOptions(definition.QueryTypeUpdate, returningOptions(opts), index)
+	outputFragment, _, err := sqldialect.SupportedOptions(
+		dialect, definition.QueryTypeUpdate, returningOptions(opts), index,
+	)
 	if err != nil {
 		return "", nil, fmt.Errorf("builder.update: %w", err)
 	}
@@ -709,7 +597,8 @@ func update(
 		index += len(condValues)
 	}
 
-	tailFragment, tailArgs, err := dialect.SupportedOptions(
+	tailFragment, tailArgs, err := sqldialect.SupportedOptions(
+		dialect,
 		definition.QueryTypeUpdate,
 		mutationTailOptions(opts),
 		index,
@@ -794,7 +683,7 @@ func update(
 //
 //nolint:cyclop,gocognit
 func delete(
-	dialect optionDialect,
+	dialect cdt.SQLDialect,
 	table string,
 	joins []cdt.Join,
 	cond cdt.Condition,
@@ -827,7 +716,9 @@ func delete(
 		return "", nil, fmt.Errorf("builder.delete: %w", err)
 	}
 
-	outputFragment, _, err := dialect.SupportedOptions(definition.QueryTypeDelete, returningOptions(opts), 1)
+	outputFragment, _, err := sqldialect.SupportedOptions(
+		dialect, definition.QueryTypeDelete, returningOptions(opts), 1,
+	)
 	if err != nil {
 		return "", nil, fmt.Errorf("builder.delete: %w", err)
 	}
@@ -845,7 +736,8 @@ func delete(
 		values = condValues
 	}
 	nextParam := 1 + len(values)
-	tailFragment, tailArgs, err := dialect.SupportedOptions(
+	tailFragment, tailArgs, err := sqldialect.SupportedOptions(
+		dialect,
 		definition.QueryTypeDelete,
 		mutationTailOptions(opts),
 		nextParam,
@@ -1036,121 +928,4 @@ func joinPredicates(dialect cdt.SQLDialect, table string, joins []cdt.Join) ([]s
 		return nil, fmt.Errorf("joined mutation requires conditions or ON condition")
 	}
 	return predicates, nil
-}
-
-// groupBySelected makes a GROUP BY entry that repeats a select-list expression
-// binding values the same expression to the database. PostgreSQL and MSSQL
-// compare grouping expressions by structure, placeholder numbers included, so
-// the entry reuses the select list's placeholders. MySQL compares two `?` as
-// different expressions, and no placeholder can be reused, so it is refused.
-// SQLite accepts separate placeholders. The caller's options are not changed.
-func groupBySelected(
-	dialect optionDialect, columns []cdt.Expression, opts *options.QueryOptions,
-) (*options.QueryOptions, error) {
-	if opts == nil || len(opts.GroupBy) == 0 || dialect.Name() == cdt.DialectSQLite {
-		return opts, nil
-	}
-	groups := slices.Clone(opts.GroupBy)
-	orders := slices.Clone(opts.OrderBy)
-	for i, group := range groups {
-		j, base := selectedAt(dialect, columns, group)
-		if j < 0 {
-			continue
-		}
-		if dialect.Name() == cdt.DialectMySQL {
-			return nil, fmt.Errorf("%w: mysql GROUP BY entry %d repeats select-list entry %d, which binds values: "+
-				"MySQL compares the two as different expressions", cdt.ErrUnsupportedFeature, i, j)
-		}
-		sql, _, err := unaliased(columns[j]).ToSQL(cdt.WithoutSubqueries(dialect), base)
-		if err != nil {
-			return nil, fmt.Errorf("select list: %w", err)
-		}
-		groups[i] = cdt.RawExpr(sql)
-		// A fresh placeholder in ORDER BY makes this an ungrouped expression.
-		for n, order := range orders {
-			if selected, _ := selectedAt(dialect, columns, order.Expr); selected == j {
-				orders[n].Expr = groups[i]
-			}
-		}
-	}
-	reused := *opts
-	reused.GroupBy = groups
-	reused.OrderBy = orders
-	return &reused, nil
-}
-
-// selectedAt finds the select-list entry a GROUP BY entry repeats, comparing
-// both rendered from the same placeholder number, and returns its index and
-// the number its placeholders start at; -1 when it repeats none or binds
-// nothing. A render error is left for the clause that renders it.
-func selectedAt(dialect optionDialect, columns []cdt.Expression, group cdt.Expression) (int, int) {
-	if group == nil {
-		return -1, 0
-	}
-	sql, args, err := group.ToSQL(dialect, 1)
-	if err != nil || len(args) == 0 {
-		return -1, 0
-	}
-	base := 1
-	for j, col := range columns {
-		colSQL, colArgs, err := unaliased(col).ToSQL(dialect, 1)
-		if err != nil {
-			return -1, 0
-		}
-		if colSQL == sql && reflect.DeepEqual(colArgs, args) {
-			return j, base
-		}
-		base += len(colArgs)
-	}
-	return -1, 0
-}
-
-// nullsOnAlias replaces, on MSSQL, a NULLs-placed ORDER BY key that names a
-// select-list alias with the aliased expression: MSSQL accepts an alias only
-// as a bare ORDER BY item, and placing NULLs there writes the key into a CASE.
-// The caller's options are left as they were.
-func nullsOnAlias(dialect optionDialect, columns []cdt.Expression, opts *options.QueryOptions) *options.QueryOptions {
-	if opts == nil || dialect.Name() != cdt.DialectMSSQL {
-		return opts
-	}
-	var orders []options.OrderBy
-	for i, order := range opts.OrderBy {
-		key, isColumn := order.Expr.(cdt.Column)
-		if !isColumn || strings.TrimSpace(order.Nulls) == "" {
-			continue
-		}
-		if expr := aliasedAs(columns, key.Name()); expr != nil {
-			if orders == nil {
-				orders = slices.Clone(opts.OrderBy)
-			}
-			orders[i].Expr = expr
-		}
-	}
-	if orders == nil {
-		return opts
-	}
-	replaced := *opts
-	replaced.OrderBy = orders
-	return &replaced
-}
-
-// aliasedAs returns the select-list expression named alias, or nil.
-func aliasedAs(columns []cdt.Expression, alias string) cdt.Expression {
-	for _, col := range columns {
-		named, ok := col.(interface {
-			Alias() string
-			Unaliased() cdt.Expression
-		})
-		if ok && named.Alias() == alias {
-			return named.Unaliased()
-		}
-	}
-	return nil
-}
-
-func unaliased(expr cdt.Expression) cdt.Expression {
-	if a, ok := expr.(interface{ Unaliased() cdt.Expression }); ok {
-		return a.Unaliased()
-	}
-	return expr
 }

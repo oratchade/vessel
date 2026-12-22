@@ -11,11 +11,11 @@ import (
 
 // SQLiteQueryBuilder builds SQL queries compatible with SQLite dialects.
 type SQLiteQueryBuilder struct {
-	dialect optionDialect
+	dialect cdt.SQLDialect
 }
 
 // NewSQLiteQueryBuilder constructs a new SQLiteQueryBuilder using the provided dialect.
-func NewSQLiteQueryBuilder(dialect optionDialect) *SQLiteQueryBuilder {
+func NewSQLiteQueryBuilder(dialect cdt.SQLDialect) *SQLiteQueryBuilder {
 	return &SQLiteQueryBuilder{
 		dialect: dialect,
 	}
@@ -29,11 +29,11 @@ func (s *SQLiteQueryBuilder) Select(
 	opts *options.QueryOptions,
 	cond cdt.Condition,
 ) (string, []any, error) {
-	q, v, err := selectQ(s.dialect, table, columns, joins, cond, opts, s.join)
+	q, v, err := Select{table, columns, joins, cond, opts}.sql(s.dialect, 1, s.join)
 	if err != nil {
 		return "", nil, fmt.Errorf("select sqliteSQL Builder: error building select query: %w", err)
 	}
-	return q, v, nil
+	return q + ";", v, nil
 }
 
 // Insert implements the QueryBuilder interface for SQLite.

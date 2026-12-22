@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"tounilab.com/vessel/internal/pkg/scope"
 )
 
 // JSON binds v, marshaled with encoding/json, as a JSON value for a JSON
@@ -57,12 +59,10 @@ func JSONText(doc Expression, path ...any) Expression { return jsonText{doc: doc
 // where SQL Server forbids the subquery needed for long JSON scalars.
 func WithoutSubqueries(d SQLDialect) SQLDialect {
 	if d.Name() == DialectMSSQL {
-		return noSubqueries{d}
+		return WithScope(d, func(s *scope.Scope) { s.NoSubqueries = true })
 	}
 	return d
 }
-
-type noSubqueries struct{ SQLDialect }
 
 type jsonText struct {
 	doc  Expression
@@ -85,7 +85,7 @@ func (j jsonText) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	case DialectPostgres:
 		return "(" + operand(j.doc, x) + pgPath + ")", args, nil
 	case DialectMSSQL:
-		if _, restricted := dialect.(noSubqueries); restricted {
+		if ScopeOf(dialect).NoSubqueries {
 			return "", nil, fmt.Errorf("mssql JSONText in an aggregate or GROUP BY: %w", ErrUnsupportedFeature)
 		}
 		// JSON_VALUE silently loses scalars beyond 4000 characters. Wrap

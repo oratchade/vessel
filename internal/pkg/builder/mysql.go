@@ -11,11 +11,11 @@ import (
 
 // MySQLQueryBuilder builds SQL queries that are compatible with MySQL dialects.
 type MySQLQueryBuilder struct {
-	dialect optionDialect
+	dialect cdt.SQLDialect
 }
 
 // NewMySQLQueryBuilder constructs a new MySQLQueryBuilder using the provided dialect.
-func NewMySQLQueryBuilder(dialect optionDialect) *MySQLQueryBuilder {
+func NewMySQLQueryBuilder(dialect cdt.SQLDialect) *MySQLQueryBuilder {
 	return &MySQLQueryBuilder{
 		dialect: dialect,
 	}
@@ -29,11 +29,11 @@ func (m *MySQLQueryBuilder) Select(
 	opts *options.QueryOptions,
 	cond cdt.Condition,
 ) (string, []any, error) {
-	q, v, err := selectQ(m.dialect, table, columns, joins, cond, opts, m.join)
+	q, v, err := Select{table, columns, joins, cond, opts}.sql(m.dialect, 1, m.join)
 	if err != nil {
 		return "", nil, fmt.Errorf("select mysqlSQL Builder: error building select query: %w", err)
 	}
-	return q, v, nil
+	return q + ";", v, nil
 }
 
 // Insert implements the QueryBuilder interface for MySQL.

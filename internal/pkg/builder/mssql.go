@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"tounilab.com/vessel/internal/pkg/sqldialect"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
@@ -11,11 +12,11 @@ import (
 
 // MSSQLQueryBuilder builds SQL queries compatible with Microsoft SQL Server.
 type MSSQLQueryBuilder struct {
-	dialect optionDialect
+	dialect cdt.SQLDialect
 }
 
 // NewMSSQLQueryBuilder constructs a new MSSQLQueryBuilder using the provided dialect.
-func NewMSSQLQueryBuilder(dialect optionDialect) *MSSQLQueryBuilder {
+func NewMSSQLQueryBuilder(dialect cdt.SQLDialect) *MSSQLQueryBuilder {
 	return &MSSQLQueryBuilder{
 		dialect: dialect,
 	}
@@ -29,11 +30,11 @@ func (m *MSSQLQueryBuilder) Select(
 	opts *options.QueryOptions,
 	cond cdt.Condition,
 ) (string, []any, error) {
-	q, v, err := selectQ(m.dialect, table, columns, joins, cond, opts, m.join)
+	q, v, err := Select{table, columns, joins, cond, opts}.sql(m.dialect, 1, m.join)
 	if err != nil {
 		return "", nil, fmt.Errorf("select mssqlSQL Builder: error building select query: %w", err)
 	}
-	return q, v, nil
+	return q + ";", v, nil
 }
 
 // Insert implements the QueryBuilder interface for MSSQL.
@@ -109,8 +110,8 @@ func withoutReturning(opts *options.QueryOptions) *options.QueryOptions {
 	return &stripped
 }
 
-func appendInsertReturning(dialect optionDialect, query string, opts *options.QueryOptions) (string, error) {
-	fragment, _, err := dialect.SupportedOptions(definition.QueryTypeInsert, returningOptions(opts), 0)
+func appendInsertReturning(dialect cdt.SQLDialect, query string, opts *options.QueryOptions) (string, error) {
+	fragment, _, err := sqldialect.SupportedOptions(dialect, definition.QueryTypeInsert, returningOptions(opts), 0)
 	if err != nil {
 		return "", fmt.Errorf("render RETURNING: %w", err)
 	}
