@@ -133,3 +133,61 @@ func TestBoundFunctionsAcrossDatabases(t *testing.T) {
 		})
 	}
 }
+
+// Greatest and Least compute a new value in SET and order rows, and a counter
+// is raised from its own column (`n + 1`), on every database.
+func TestFunctionsInSetAndOrderBy(t *testing.T) {
+	type row struct {
+		ID int64 `db:"id"`
+		A  int64 `db:"a"`
+		B  int64 `db:"b"`
+		N  int64 `db:"n"`
+	}
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			const table = "vessel_function_set"
+			_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+			_, err := db.Exec(ctx, "CREATE TABLE "+table+" (id INTEGER, a INTEGER, b INTEGER, n INTEGER)")
+			require.NoError(t, err)
+			t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+			fdb := v1.NewFluentDB(db)
+			_, err = fdb.Insert().Into(table).ValuesBulk([]map[string]any{
+				{"id": 1, "a": 1, "b": 9, "n": 0},
+				{"id": 2, "a": 8, "b": 2, "n": 5},
+				{"id": 3, "a": 4, "b": 3, "n": 7},
+			}).Exec(ctx)
+			require.NoError(t, err)
+
+			ids := func(expr cdt.Expression) []int64 {
+				t.Helper()
+				rows, err := fdb.Select(table).OrderByExpr(expr, "ASC").GetRaw(ctx)
+				require.NoError(t, err)
+				got, err := v1.ScanRowsTo[row](ctx, rows)
+				require.NoError(t, err)
+				out := make([]int64, len(got))
+				for i, r := range got {
+					out[i] = r.ID
+				}
+				return out
+			}
+			assert.Equal(t, []int64{3, 2, 1}, ids(cdt.Greatest(cdt.Col("a"), cdt.Col("b"))))
+			assert.Equal(t, []int64{1, 2, 3}, ids(cdt.Least(cdt.Col("a"), cdt.Col("b"))))
+
+			_, err = fdb.Update(table).
+				Set("a", cdt.Greatest(cdt.Col("a"), 5)).
+				Set("b", cdt.Least(cdt.Col("b"), 2)).
+				Set("n", cdt.Compare(cdt.Col("n"), "+", 1)).
+				Where(cdt.Compare(cdt.Col("id"), "<", 3)).
+				Exec(ctx)
+			require.NoError(t, err)
+			rows, err := fdb.Select(table).OrderByAsc("id").GetRaw(ctx)
+			require.NoError(t, err)
+			got, err := v1.ScanRowsTo[row](ctx, rows)
+			require.NoError(t, err)
+			assert.Equal(t, []row{{1, 5, 2, 1}, {2, 8, 2, 6}, {3, 4, 3, 7}}, got)
+		})
+	}
+}
