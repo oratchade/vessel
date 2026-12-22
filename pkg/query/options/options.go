@@ -79,6 +79,29 @@ type CTE struct {
 	Step condition.Query
 }
 
+// LockMode is how strongly Lock holds rows.
+type LockMode string
+
+const (
+	// LockUpdate lets no other transaction change or lock the rows.
+	LockUpdate LockMode = "UPDATE"
+	// LockShare lets others take LockShare too, and change nothing.
+	LockShare LockMode = "SHARE"
+)
+
+// Lock locks the rows a SELECT reads. The builder's ForUpdate describes it.
+type Lock struct {
+	Mode LockMode
+
+	// Tables to lock, by alias where they have one; the main table when empty.
+	Tables []string
+
+	// SkipLocked leaves out rows another transaction holds, and NoWait fails
+	// with dberror.ErrLockNotAvailable. Without either, the read waits.
+	SkipLocked bool
+	NoWait     bool
+}
+
 // QueryOptions holds optional parameters for SQL queries.
 // Each field is documented with its intended usage and applicable query types.
 //
@@ -104,6 +127,10 @@ type QueryOptions struct {
 	// With names queries ahead of the statement, which reads them like tables.
 	// Applies to: SELECT.
 	With []CTE
+
+	// Lock keeps the rows read from other transactions until this one ends.
+	// Applies to: SELECT, inside a transaction.
+	Lock *Lock
 
 	// Limit specifies the maximum number of rows to return.
 	// Applies to: SELECT, UPDATE, DELETE.

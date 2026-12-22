@@ -1,7 +1,9 @@
 package condition
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/scope"
@@ -71,6 +73,15 @@ func TableSQL(dialect SQLDialect, table, alias string) string {
 		if alias == "" {
 			alias = table
 		}
+	}
+	if scope := ScopeOf(dialect); slices.ContainsFunc(scope.Locked, func(name string) bool {
+		return strings.EqualFold(name, cmp.Or(alias, table))
+	}) {
+		// MSSQL locks what the query reads: when an index holds every column it
+		// needs, the index entry and not the row, which others then still change.
+		// The checksum of all columns makes it read the row.
+		sql = "(SELECT * FROM " + sql + " WITH (" + scope.LockHint + ") WHERE BINARY_CHECKSUM(*) IS NOT NULL)"
+		alias = cmp.Or(alias, table)
 	}
 	if alias == "" {
 		return sql

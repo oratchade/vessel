@@ -98,7 +98,27 @@ func (w *writer) done() (string, []any, error) {
 func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
 	w := newWriter(paramBase)
 	w.part("", func(n int) (string, []any, error) { return withSQL(dialect, withOf(q.Opts), n) })
-	first := w.next()
+	var refused error
+	dialect, err := q.lockScope(withNames(dialect, withOf(q.Opts)), &refused)
+	if err != nil {
+		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
+	}
+	w.part("", func(n int) (string, []any, error) { return q.body(dialect, n) })
+	w.fail(refused)
+	w.part("", func(int) (string, []any, error) {
+		clause, err := q.lockClause(dialect)
+		return clause, nil, err
+	})
+	sql, args, err := w.done()
+	if err != nil {
+		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
+	}
+	return sql, args, nil
+}
+
+// body renders the SELECT from its columns to its limit.
+func (q Select) body(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
+	w := newWriter(paramBase)
 	w.part("SELECT ", func(n int) (string, []any, error) { return selectList(dialect, q.Columns, n) })
 	main := tableRef{q.Table, aliasOf(q.Opts)}
 	w.text(" FROM ", main.sql(dialect))
@@ -109,17 +129,13 @@ func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error
 		w.part(" WHERE ", func(n int) (string, []any, error) { return q.Where.ToSQL(dialect, n) })
 	}
 	w.part(" ", func(n int) (string, []any, error) {
-		opts, err := groupBySelected(dialect, q.Columns, nullsOnAlias(dialect, q.Columns, q.Opts), first)
+		opts, err := groupBySelected(dialect, q.Columns, nullsOnAlias(dialect, q.Columns, q.Opts), paramBase)
 		if err != nil {
 			return "", nil, err
 		}
 		return sqldialect.SupportedOptions(dialect, definition.QueryTypeSelect, opts, n)
 	})
-	sql, args, err := w.done()
-	if err != nil {
-		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
-	}
-	return sql, args, nil
+	return w.done()
 }
 
 func selectList(dialect cdt.SQLDialect, columns []cdt.Expression, paramBase int) (string, []any, error) {

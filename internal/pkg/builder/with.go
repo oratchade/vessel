@@ -34,7 +34,7 @@ func withSQL(dialect cdt.SQLDialect, ctes []options.CTE, paramBase int) (string,
 			w.text(", ")
 		}
 		w.part("", func(n int) (string, []any, error) {
-			sql, args, err := cteSQL(dialect, cte, n)
+			sql, args, err := cteSQL(withNames(dialect, ctes[:i]), cte, n)
 			if err != nil {
 				return "", nil, fmt.Errorf("with %q: %w", cte.Name, err)
 			}
@@ -43,6 +43,20 @@ func withSQL(dialect cdt.SQLDialect, ctes []options.CTE, paramBase int) (string,
 	}
 	w.text(" ")
 	return w.done()
+}
+
+// withNames puts the names of ctes in reach of what is rendered with the
+// returned dialect.
+func withNames(dialect cdt.SQLDialect, ctes []options.CTE) cdt.SQLDialect {
+	if len(ctes) == 0 {
+		return dialect
+	}
+	return cdt.WithScope(dialect, func(s *scope.Scope) {
+		s.WithNames = slices.Clone(s.WithNames)
+		for _, cte := range ctes {
+			s.WithNames = append(s.WithNames, cte.Name)
+		}
+	})
 }
 
 func cteSQL(dialect cdt.SQLDialect, cte options.CTE, paramBase int) (string, []any, error) {

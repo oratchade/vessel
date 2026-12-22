@@ -112,6 +112,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Row locks** (#56). `ForUpdate` and `ForShare` keep the rows a SELECT reads from
+  other transactions, `SkipLocked` leaves out rows others hold and `NoWait` fails
+  with the new `dberror.ErrLockNotAvailable`. They need `WithTx`, or a place in a
+  statement that changes rows. On MSSQL a lock always reaches the row, not just an
+  index entry; SQLite has no row locks and needs none. Locking a `With` name, a
+  grouped query or an aggregate is `ErrUnsupportedFeature` everywhere.
 - **`With` and `WithRecursive`** (#57) name queries the SELECT reads like tables,
   such as a window function to filter on (#60) or, through `Recursive`, a tree.
   MSSQL recurses 1000 levels, as MySQL does, instead of 100, and takes them only

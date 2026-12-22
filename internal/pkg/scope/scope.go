@@ -25,6 +25,13 @@ type Scope struct {
 	TargetRead func(correlated bool)
 	// Copy is a table to read through a derived copy of itself.
 	Copy string
+	// WithNames lists the queries named by the WITH clauses in reach.
+	WithNames []string
+	// Locked names the tables of a SELECT that MSSQL locks, and LockHint how.
+	Locked   []string
+	LockHint string
+	// Aggregate, when set, is told of every aggregate and window function.
+	Aggregate func()
 	// Column, when set, is told the name of every column rendered, as the
 	// caller wrote it, and Raw every raw fragment.
 	Column func(name string)

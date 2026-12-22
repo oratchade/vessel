@@ -23,6 +23,7 @@ func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, er
 	used := &references{own: q.names()}
 	inner := cdt.WithScope(dialect, func(s *scope.Scope) {
 		s.InList, s.UnionMember, s.RecursiveStep, s.Copy = false, false, false, ""
+		s.Locked, s.LockHint, s.Aggregate = nil, "", nil
 		s.Column, s.Raw = used.column, used.raw
 	})
 	sql, args, err := q.sql(inner, paramBase)
@@ -38,13 +39,13 @@ func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, er
 			return "", nil, err
 		}
 	}
-	return q.asMember(dialect, outer, sql), args, nil
+	return q.asMember(dialect, outer, q.computedOnce(dialect, outer, sql)), args, nil
 }
 
 // asMember wraps a member of a union whose own clauses would otherwise belong
 // to the whole union.
 func (q Select) asMember(dialect cdt.SQLDialect, outer scope.Scope, sql string) string {
-	if !outer.UnionMember || (!q.ordersOrLimits() && len(withOf(q.Opts)) == 0) {
+	if !outer.UnionMember || (!q.ordersOrLimits() && len(withOf(q.Opts)) == 0 && lockOf(q.Opts) == nil) {
 		return sql
 	}
 	return "SELECT * FROM (" + sql + ") AS " + dialect.QuoteIdentifier(nestedAlias)
@@ -59,8 +60,8 @@ func (q Select) nestable(dialect cdt.SQLDialect, outer scope.Scope) error {
 		return fmt.Errorf(
 			"mssql With inside a nested query; put it on the outermost statement: %w", cdt.ErrUnsupportedFeature,
 		)
-	case outer.RecursiveStep && q.ordersOrLimits():
-		return fmt.Errorf("OrderBy, Limit or Offset in a recursive step: %w", cdt.ErrUnsupportedFeature)
+	case outer.RecursiveStep && (q.ordersOrLimits() || lockOf(q.Opts) != nil):
+		return fmt.Errorf("OrderBy, Limit, Offset or a lock in a recursive step: %w", cdt.ErrUnsupportedFeature)
 	}
 	return nil
 }
@@ -77,6 +78,9 @@ func (q Select) mysqlNested(
 	if q.reads(outer.Target) {
 		if !used.mayReachOut(outer.Joined) && !q.repeatsNames() {
 			return mysqlDerived(dialect, sql), args, nil
+		}
+		if lockOf(q.Opts) != nil {
+			return "", nil, lockRefused("the changed table, in a query that refers to the changed row, on mysql")
 		}
 		var err error
 		copied := cdt.WithScope(dialect, func(s *scope.Scope) { s.Copy = outer.Target })

@@ -255,6 +255,9 @@ func validateChangeOptions(opts *options.QueryOptions) error {
 	if len(withOf(opts)) > 0 {
 		return fmt.Errorf("%s belongs on a SELECT: %w", "With", cdt.ErrUnsupportedFeature)
 	}
+	if lockOf(opts) != nil {
+		return fmt.Errorf("%s belongs on a SELECT: %w", "Lock", cdt.ErrUnsupportedFeature)
+	}
 	return nil
 }
 

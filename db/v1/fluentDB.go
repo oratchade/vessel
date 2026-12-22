@@ -300,6 +300,67 @@ func Recursive(name string, columns []string, anchor, step cdt.Query) options.CT
 	return options.CTE{Name: name, Columns: columns, Query: anchor, Step: step}
 }
 
+// ForUpdate locks the rows read until the transaction ends: no other can change
+// them or lock them, and reading them without a lock stays possible. It needs
+// WithTx, except in a Subquery of a statement that changes rows, where the lock
+// guards that statement. It locks the main table, or those named, by alias
+// where they have one.
+//
+//	job, err := fdb.Select("jobs").Where(isQueued).OrderByAsc("id").
+//	    ForUpdate().SkipLocked().WithTx(tx).One(ctx)
+//
+// MySQL and MSSQL lock every row they look at, so give a limited query an
+// index that finds its rows in order: without one they lock the whole table,
+// and a second SkipLocked finds nothing. For the same reason, compare with "="
+// rather than In when an UPDATE takes one row from such a Subquery: for In,
+// MySQL can look at every row of the table and wait for a locked one. MSSQL can make plain reads wait too,
+// unless the database uses READ_COMMITTED_SNAPSHOT.
+//
+// SQLite has no row locks, so there it changes nothing. Only one transaction
+// can write at a time, and one that writes after another has changed what it
+// read fails instead of overwriting it.
+func (s *SelectBuilder) ForUpdate(tables ...string) *SelectBuilder {
+	return s.lock(options.LockUpdate, tables)
+}
+
+// ForShare is ForUpdate for rows that must only stay as they are: several
+// transactions can hold it at once, and none can change the rows meanwhile.
+//
+// On MySQL, find the rows by primary key or select a column that the index used
+// does not hold: when the index answers the whole query, MySQL's shared lock is
+// on the index entry alone, and the row's other columns can still change.
+func (s *SelectBuilder) ForShare(tables ...string) *SelectBuilder {
+	return s.lock(options.LockShare, tables)
+}
+
+// SkipLocked makes ForUpdate or ForShare leave out rows another transaction
+// has locked, so that several workers can each take the next job of a queue.
+func (s *SelectBuilder) SkipLocked() *SelectBuilder {
+	s.ensureLock().SkipLocked = true
+	return s
+}
+
+// NoWait makes ForUpdate or ForShare fail with dberror.ErrLockNotAvailable when
+// another transaction has locked a row, instead of waiting for it.
+func (s *SelectBuilder) NoWait() *SelectBuilder {
+	s.ensureLock().NoWait = true
+	return s
+}
+
+func (s *SelectBuilder) lock(mode options.LockMode, tables []string) *SelectBuilder {
+	lock := s.ensureLock()
+	lock.Mode, lock.Tables = mode, slices.Clone(tables)
+	return s
+}
+
+func (s *SelectBuilder) ensureLock() *options.Lock {
+	ensureQueryOptions(&s.opts)
+	if s.opts.Lock == nil {
+		s.opts.Lock = &options.Lock{}
+	}
+	return s.opts.Lock
+}
+
 // Where adds a WHERE condition to the SELECT query.
 // Conditions are combined with any existing conditions using AND logic.
 //
@@ -625,6 +686,10 @@ func (s *SelectBuilder) Subquery() cdt.Query {
 		frozen.GroupBy = slices.Clone(frozen.GroupBy)
 		frozen.OrderBy = slices.Clone(frozen.OrderBy)
 		frozen.With = slices.Clone(frozen.With)
+		if frozen.Lock != nil {
+			lock := *frozen.Lock
+			frozen.Lock = &lock
+		}
 		opts = &frozen
 	}
 	return subquery{builder.Select{
@@ -788,10 +853,10 @@ func (s *SelectBuilder) CountQuery(alias ...string) (string, []any, error) {
 
 // countOptions keeps the options that say which rows there are to count.
 func (s *SelectBuilder) countOptions() *options.QueryOptions {
-	if s.opts == nil || (s.opts.Alias == "" && len(s.opts.With) == 0) {
+	if s.opts == nil || (s.opts.Alias == "" && len(s.opts.With) == 0 && s.opts.Lock == nil) {
 		return nil
 	}
-	return &options.QueryOptions{Alias: s.opts.Alias, With: s.opts.With}
+	return &options.QueryOptions{Alias: s.opts.Alias, With: s.opts.With, Lock: s.opts.Lock}
 }
 
 func countProjection(alias ...string) cdt.Expression {
@@ -799,7 +864,7 @@ func countProjection(alias ...string) cdt.Expression {
 	if len(alias) > 0 && strings.TrimSpace(alias[0]) != "" {
 		name = strings.TrimSpace(alias[0])
 	}
-	return cdt.As(cdt.RawExpr("COUNT(*)"), name)
+	return cdt.As(cdt.Count(cdt.Col("*")), name)
 }
 
 // InsertBuilder is a fluent builder for INSERT queries.

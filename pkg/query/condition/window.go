@@ -100,6 +100,7 @@ type over struct {
 }
 
 func (o over) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	noteAggregate(dialect)
 	switch fn := o.fn.(type) {
 	case windowFn:
 		if len(o.window.order) == 0 {

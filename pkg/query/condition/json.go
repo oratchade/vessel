@@ -58,10 +58,17 @@ func JSONText(doc Expression, path ...any) Expression { return jsonText{doc: doc
 // WithoutSubqueries marks expressions inside aggregates and grouping keys,
 // where SQL Server forbids the subquery needed for long JSON scalars.
 func WithoutSubqueries(d SQLDialect) SQLDialect {
+	noteAggregate(d)
 	if d.Name() == DialectMSSQL {
 		return WithScope(d, func(s *scope.Scope) { s.NoSubqueries = true })
 	}
 	return d
+}
+
+func noteAggregate(d SQLDialect) {
+	if note := ScopeOf(d).Aggregate; note != nil {
+		note()
+	}
 }
 
 type jsonText struct {
