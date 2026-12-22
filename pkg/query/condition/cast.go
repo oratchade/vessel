@@ -63,7 +63,10 @@ func castType(dialect string, typ SQLType) string {
 // parameter cast to TypeUUID with UUID(s): a malformed id then fails while
 // the query is built instead of as a database error.
 //
-//	cdt.Or(cdt.IsNull(cdt.Cast(cdt.UUID(id), cdt.TypeUUID)), ...)
+// An integer cast is the database's own, so a fraction rounds on PostgreSQL
+// and MySQL and truncates on SQLite and MSSQL: cast whole numbers.
+//
+//	cdt.Compare(cdt.Cast(cdt.UUID(id), cdt.TypeUUID), "IS NULL", nil)
 func Cast(expr Expression, typ SQLType) Expression {
 	return cast{expr: expr, typ: typ}
 }

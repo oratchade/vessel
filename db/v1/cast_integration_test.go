@@ -113,3 +113,40 @@ func TestCastAcrossDatabases(t *testing.T) {
 		})
 	}
 }
+
+// An integer cast stays the database's own: truncating a fraction first would
+// refuse a boolean on PostgreSQL and take an id above 2^53 through a float.
+func TestIntegerCastsStayExactAcrossDatabases(t *testing.T) {
+	const big = int64(9007199254740993)
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			table, boolean, yes := "vessel_integer_cast_probe", "BOOLEAN", "TRUE"
+			if testDB.name == "MSSQL" {
+				boolean, yes = "BIT", "1"
+			}
+			_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+			_, err := db.Exec(ctx, "CREATE TABLE "+table+" (code VARCHAR(40), done "+boolean+")")
+			require.NoError(t, err)
+			t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+			_, err = db.Exec(ctx, "INSERT INTO "+table+" (code, done) VALUES ('9007199254740993', "+yes+")")
+			require.NoError(t, err)
+
+			rows, err := v1.NewFluentDB(db).Select(table).
+				ColumnExpr(cdt.Cast(cdt.Col("code"), cdt.TypeBigInt), "code").
+				ColumnExpr(cdt.Cast(cdt.Col("done"), cdt.TypeInteger), "done").
+				GetRaw(ctx)
+			require.NoError(t, err)
+			got, err := v1.ScanRowsTo[struct {
+				Code int64 `db:"code"`
+				Done int64 `db:"done"`
+			}](ctx, rows)
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			assert.Equal(t, big, got[0].Code)
+			assert.Equal(t, int64(1), got[0].Done)
+		})
+	}
+}
