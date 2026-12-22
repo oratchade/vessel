@@ -63,9 +63,12 @@ func (q Select) lockedTables(dialect cdt.SQLDialect) ([]string, error) {
 		if i < 0 {
 			return nil, fmt.Errorf("lock: %q is not a table of this query, or has an alias", name)
 		}
-		table := q.Table
+		table, query := q.Table, q.Opts.From
 		if i > 0 {
-			table = q.Joins[i-1].Table
+			table, query = q.Joins[i-1].Table, q.Joins[i-1].Query
+		}
+		if query != nil {
+			return nil, lockRefused(fmt.Sprintf("%q, a query; lock inside that query", name))
 		}
 		// PostgreSQL and MySQL accept this and lock nothing.
 		if slices.Contains(cdt.ScopeOf(dialect).WithNames, table) {
@@ -140,8 +143,9 @@ func mssqlLockHint(lock *options.Lock) string {
 // computedOnce keeps PostgreSQL from running a locking query again for each row
 // it is compared with. With SKIP LOCKED, every run would lock further rows, so
 // an UPDATE could take the whole queue where the query is limited to one row.
+// The same goes for a locking query the statement joins.
 func (q Select) computedOnce(dialect cdt.SQLDialect, outer scope.Scope, sql string) string {
-	if !isPostgresDialect(dialect) || !outer.InList || lockOf(q.Opts) == nil {
+	if !isPostgresDialect(dialect) || (!outer.InList && !outer.Derived) || lockOf(q.Opts) == nil {
 		return sql
 	}
 	name := dialect.QuoteIdentifier(nestedAlias)

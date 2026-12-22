@@ -203,7 +203,12 @@ func (m mutation) writeFrom(w *writer) {
 		if m.kind == definition.QueryTypeDelete {
 			keyword = " USING "
 		}
-		w.text(keyword, strings.Join(joinTableRefs(m.dialect, m.joins), ", "))
+		for i, j := range m.joins {
+			if i > 0 {
+				keyword = ", "
+			}
+			w.part(keyword, func(n int) (string, []any, error) { return j.Source(m.dialect, n) })
+		}
 	case m.readFirst && isSQLiteDialect(m.dialect):
 		w.text(" FROM ", m.oneRow())
 	}
@@ -257,6 +262,9 @@ func (m mutation) condition(paramBase int) (string, []any, error) {
 func validateChangeOptions(opts *options.QueryOptions) error {
 	if len(withOf(opts)) > 0 {
 		return fmt.Errorf("%s belongs on a SELECT: %w", "With", cdt.ErrUnsupportedFeature)
+	}
+	if fromOf(opts) != nil {
+		return fmt.Errorf("%s belongs on a SELECT: %w", "From", cdt.ErrUnsupportedFeature)
 	}
 	if lockOf(opts) != nil {
 		return fmt.Errorf("%s belongs on a SELECT: %w", "Lock", cdt.ErrUnsupportedFeature)
@@ -336,14 +344,6 @@ func isSQLiteDialect(dialect cdt.SQLDialect) bool {
 
 func isMSSQLDialect(dialect cdt.SQLDialect) bool {
 	return dialect.Name() == cdt.DialectMSSQL
-}
-
-func joinTableRefs(dialect cdt.SQLDialect, joins []cdt.Join) []string {
-	refs := make([]string, len(joins))
-	for i, join := range joins {
-		refs[i] = cdt.TableSQL(dialect, join.Table, join.Alias)
-	}
-	return refs
 }
 
 // joinPredicate renders one join for the WHERE of a statement that lists its

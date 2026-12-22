@@ -10,8 +10,12 @@ type Scope struct {
 	NoSubqueries bool
 	// Upsert marks the part of an upsert that sees the incoming row.
 	Upsert bool
-	// InList marks a query directly inside IN (...).
-	InList bool
+	// InList marks a query directly inside IN (...), and Derived one in FROM or
+	// JOIN.
+	InList  bool
+	Derived bool
+	// Nested is set inside a query that is itself inside a statement.
+	Nested bool
 	// UnionMember marks a query between UNION ALLs, and RecursiveStep the one
 	// that refers to its own recursive WITH.
 	UnionMember   bool

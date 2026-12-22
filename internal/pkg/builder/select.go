@@ -42,6 +42,13 @@ func aliasOf(opts *options.QueryOptions) string {
 	return opts.Alias
 }
 
+func fromOf(opts *options.QueryOptions) cdt.Query {
+	if opts == nil {
+		return nil
+	}
+	return opts.From
+}
+
 // writer assembles a statement part by part, numbering each part's
 // placeholders after those already written, so the arguments always follow the
 // order of the text. After an error it writes nothing more; done reports it.
@@ -140,7 +147,12 @@ func (q Select) body(dialect cdt.SQLDialect, inserted bool, paramBase int) (stri
 	}
 	w.part("SELECT ", func(n int) (string, []any, error) { return selectList(dialect, columns, n) })
 	main := tableRef{q.Table, aliasOf(q.Opts)}
-	w.text(" FROM ", main.sql(dialect))
+	w.part(" FROM ", func(n int) (string, []any, error) {
+		if from := fromOf(q.Opts); from != nil {
+			return cdt.DerivedSQL(dialect, from, main.name(), n)
+		}
+		return main.sql(dialect), nil, nil
+	})
 	for _, j := range q.Joins {
 		w.part(" ", func(n int) (string, []any, error) { return j.ToSQLWithArgs(main.name(), dialect, n) })
 	}

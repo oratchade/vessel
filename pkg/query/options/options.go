@@ -131,6 +131,12 @@ type QueryOptions struct {
 	// Applies to: SELECT, UPDATE, DELETE.
 	Alias string
 
+	// From reads the rows of a query instead of a table. The table passed beside
+	// the options is then the name its columns are qualified with, unless Alias
+	// gives another.
+	// Applies to: SELECT.
+	From condition.Query
+
 	// With names queries ahead of the statement, which reads them like tables.
 	// Applies to: SELECT.
 	With []CTE

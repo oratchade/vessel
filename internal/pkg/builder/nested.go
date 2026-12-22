@@ -22,7 +22,8 @@ func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, er
 	q.Opts = withoutPointlessOrder(dialect, q.Opts)
 	used := &references{own: q.names()}
 	inner := cdt.WithScope(dialect, func(s *scope.Scope) {
-		s.InList, s.UnionMember, s.RecursiveStep, s.Copy = false, false, false, ""
+		s.Nested, s.InList, s.Derived = true, false, false
+		s.UnionMember, s.RecursiveStep, s.Copy = false, false, ""
 		s.Locked, s.LockHint, s.Aggregate = nil, "", nil
 		s.Column, s.Raw = used.column, used.raw
 	})
@@ -120,13 +121,15 @@ func (q Select) names() []string {
 	names := make([]string, 0, 1+len(q.Joins))
 	names = append(names, tableRef{q.Table, aliasOf(q.Opts)}.name())
 	for _, j := range q.Joins {
-		names = append(names, tableRef{j.Table, j.Alias}.name())
+		names = append(names, j.Name())
 	}
 	return names
 }
 
+// reads reports whether the query itself reads the table; a query it reads from
+// answers for its own tables.
 func (q Select) reads(table string) bool {
-	return table != "" && (strings.EqualFold(q.Table, table) ||
+	return table != "" && ((fromOf(q.Opts) == nil && strings.EqualFold(q.Table, table)) ||
 		slices.ContainsFunc(q.Joins, func(j cdt.Join) bool { return strings.EqualFold(j.Table, table) }))
 }
 

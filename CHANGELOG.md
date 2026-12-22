@@ -122,6 +122,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **A query as a table** (#67): `SelectFrom(q, alias)`, `JoinSubquery` and
+  `LeftJoinSubquery`, and `cdt.Join{Query: q}` in an `UPDATE` or `DELETE`.
 - The `On` of a join can compare with a bound value, in a `SELECT`, `UPDATE` or
   `DELETE` (#67). It was refused.
 - **`INSERT ... SELECT`** (#58): `Insert().Into(t).Columns(...).FromSelect(q)`, with

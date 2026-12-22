@@ -161,6 +161,20 @@ func (f *FluentDB) Select(table string, columns ...string) *SelectBuilder {
 	}
 }
 
+// SelectFrom is Select on the rows of a query instead of a table. alias is what
+// their columns are qualified with.
+//
+//	perDay := fdb.Select("stops", "day").ColumnExpr(cdt.Count(cdt.Col("*")), "n").GroupBy("day").Subquery()
+//	fdb.SelectFrom(perDay, "d").ColumnExpr(cdt.Max(cdt.Col("d.n")), "busiest")
+func (f *FluentDB) SelectFrom(q cdt.Query, alias string, columns ...string) *SelectBuilder {
+	s := f.Select(alias, columns...)
+	if q == nil {
+		q = subquery{} // fails when built, instead of reading a table named alias
+	}
+	s.opts = &options.QueryOptions{From: q}
+	return s
+}
+
 // Insert begins an INSERT query.
 //
 // Returns:
@@ -437,6 +451,22 @@ func (s *SelectBuilder) LeftJoinOn(table, alias string, on cdt.Condition) *Selec
 // InnerJoinOn adds an INNER JOIN with a condition-based ON clause.
 func (s *SelectBuilder) InnerJoinOn(table, alias string, on cdt.Condition) *SelectBuilder {
 	return s.JoinOn("INNER", table, alias, on)
+}
+
+// JoinSubquery adds an INNER JOIN with the rows of a query. A column the query
+// computes needs an alias to be named here.
+//
+//	last := fdb.Select("fixes", "asset_id").ColumnExpr(cdt.Max(cdt.Col("fixed_at")), "at").
+//	    GroupBy("asset_id").Subquery()
+//	fdb.Select("assets", "a.id", "last.at").As("a").
+//	    JoinSubquery(last, "last", cdt.Compare(cdt.Col("last.asset_id"), "=", cdt.Col("a.id")))
+func (s *SelectBuilder) JoinSubquery(q cdt.Query, alias string, on cdt.Condition) *SelectBuilder {
+	return s.Join(cdt.Join{Query: q, Alias: alias, On: on})
+}
+
+// LeftJoinSubquery is JoinSubquery as a LEFT JOIN.
+func (s *SelectBuilder) LeftJoinSubquery(q cdt.Query, alias string, on cdt.Condition) *SelectBuilder {
+	return s.Join(cdt.Join{Type: "LEFT", Query: q, Alias: alias, On: on})
 }
 
 // Column appends a safely quoted projection column. The name must be an
@@ -853,10 +883,11 @@ func (s *SelectBuilder) CountQuery(alias ...string) (string, []any, error) {
 
 // countOptions keeps the options that say which rows there are to count.
 func (s *SelectBuilder) countOptions() *options.QueryOptions {
-	if s.opts == nil || (s.opts.Alias == "" && len(s.opts.With) == 0 && s.opts.Lock == nil) {
+	if s.opts == nil ||
+		(s.opts.Alias == "" && s.opts.From == nil && len(s.opts.With) == 0 && s.opts.Lock == nil) {
 		return nil
 	}
-	return &options.QueryOptions{Alias: s.opts.Alias, With: s.opts.With, Lock: s.opts.Lock}
+	return &options.QueryOptions{Alias: s.opts.Alias, From: s.opts.From, With: s.opts.With, Lock: s.opts.Lock}
 }
 
 func countProjection(alias ...string) cdt.Expression {

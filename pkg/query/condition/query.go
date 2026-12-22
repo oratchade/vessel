@@ -62,6 +62,27 @@ func inQuery(dialect SQLDialect, q Query, paramBase int) (string, []any, error) 
 	return sql, args, nil
 }
 
+// DerivedSQL renders a query in FROM or JOIN under the name its columns are
+// qualified with. It is for vessel's own builders.
+func DerivedSQL(dialect SQLDialect, q Query, alias string, paramBase int) (string, []any, error) {
+	if alias == "" {
+		return "", nil, fmt.Errorf("a query in FROM or JOIN needs an alias")
+	}
+	derived := WithScope(dialect, func(s *scope.Scope) {
+		s.Derived = true
+		if !s.Nested {
+			// Joined to the changed table, it cannot refer to that table's row, and
+			// its rows are computed before the first change.
+			s.Joined, s.TargetRead = false, nil
+		}
+	})
+	sql, args, err := q.QuerySQL(derived, paramBase)
+	if err != nil {
+		return "", nil, fmt.Errorf("%q: %w", alias, err)
+	}
+	return "(" + sql + ") AS " + dialect.QuoteIdentifier(alias), args, nil
+}
+
 // TableSQL renders a table in FROM or JOIN with its alias, if any. It is for
 // vessel's own builders: the scope may ask for a copy of the table, which MySQL
 // needs to read the table a statement is changing. The LIMIT, larger than any

@@ -69,6 +69,23 @@ type Join struct {
 	Alias      string // Optional alias
 	Conditions JoinCdts
 	On         Condition // Optional extra ON condition
+
+	// Query joins the rows of a query instead of Table. It needs an Alias.
+	Query Query
+}
+
+// Name is what the joined columns are qualified with.
+func (j *Join) Name() string { return cmp.Or(j.Alias, j.Table) }
+
+// Source renders what is joined, a table or a query, with its alias.
+func (j *Join) Source(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if (j.Table == "") == (j.Query == nil) {
+		return "", nil, fmt.Errorf("join takes either a table or a query")
+	}
+	if j.Query == nil {
+		return TableSQL(dialect, j.Table, j.Alias), nil, nil
+	}
+	return DerivedSQL(dialect, j.Query, j.Alias, paramBase)
 }
 
 // ToSQL converts this Join to a SQL JOIN clause for the specified table.
@@ -81,27 +98,31 @@ func (j *Join) ToSQL(table string, dialect SQLDialect) string {
 }
 
 // ToSQLWithArgs converts this Join to a SQL JOIN clause and returns the
-// arguments of its ON.
+// arguments of its query and its ON.
 func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (string, []any, error) {
 	joinType, err := j.Keyword(dialect)
 	if err != nil {
 		return "", nil, err
 	}
-	jn := joinType + " JOIN " + TableSQL(dialect, j.Table, j.Alias)
-	if len(j.Conditions) > 0 && j.On == nil {
-		return jn + " " + j.Conditions.on(table, cmp.Or(j.Alias, j.Table), dialect), nil, nil
+	source, args, err := j.Source(dialect, paramBase)
+	if err != nil {
+		return "", nil, fmt.Errorf("join: %w", err)
 	}
-	predicate, args, err := j.Predicate(table, dialect, paramBase)
+	jn := joinType + " JOIN " + source
+	if len(j.Conditions) > 0 && j.On == nil {
+		return jn + " " + j.Conditions.on(table, j.Name(), dialect), args, nil
+	}
+	predicate, onArgs, err := j.Predicate(table, dialect, paramBase+len(args))
 	if err != nil {
 		return "", nil, err
 	}
-	return jn + " ON " + predicate, args, nil
+	return jn + " ON " + predicate, append(args, onArgs...), nil
 }
 
 // Predicate renders what pairs the rows of table with the joined ones, for an
 // ON or for the WHERE of a statement that lists its joined tables.
 func (j *Join) Predicate(table string, dialect SQLDialect, paramBase int) (string, []any, error) {
-	parts := j.Conditions.equalities(table, cmp.Or(j.Alias, j.Table), dialect)
+	parts := j.Conditions.equalities(table, j.Name(), dialect)
 	if j.On == nil {
 		if len(parts) == 0 {
 			return "", nil, fmt.Errorf("join requires conditions or ON condition")
