@@ -150,7 +150,7 @@ func selectList(dialect cdt.SQLDialect, columns []cdt.Expression, paramBase int)
 		if i > 0 {
 			w.text(", ")
 		}
-		w.part("", func(n int) (string, []any, error) { return col.ToSQL(dialect, n) })
+		w.part("", func(n int) (string, []any, error) { return cdt.Selected(dialect, col).ToSQL(dialect, n) })
 	}
 	sql, args, err := w.done()
 	if err != nil {

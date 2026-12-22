@@ -285,6 +285,22 @@ func conditionalValue(dialect SQLDialect, value any) any {
 	return value
 }
 
+// Selected returns an entry of a select list, a bare Param cast to the type of
+// its value: PostgreSQL would read the parameter as text. It is for vessel's own
+// builders.
+func Selected(dialect SQLDialect, expr Expression) Expression {
+	if a, ok := expr.(aliased); ok {
+		if a.expr != nil {
+			a.expr = Selected(dialect, a.expr)
+		}
+		return a
+	}
+	if typed, ok := conditionalValue(dialect, expr).(Expression); ok {
+		return typed
+	}
+	return expr
+}
+
 func parameterType(value any) SQLType {
 	switch value.(type) {
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
