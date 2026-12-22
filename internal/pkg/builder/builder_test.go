@@ -629,7 +629,7 @@ func TestMysqlUpdateWithJoinAndCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		"UPDATE `users` INNER JOIN `orders` ON `users`.`id` = `orders`.`user_id` SET `status` = ? WHERE `orders`.`amount` > ?;",
+		"UPDATE `users` INNER JOIN `orders` ON `users`.`id` = `orders`.`user_id` SET `users`.`status` = ? WHERE `orders`.`amount` > ?;",
 		query,
 	)
 	assert.Len(t, args, 2) // 1 for SET, 1 for WHERE condition

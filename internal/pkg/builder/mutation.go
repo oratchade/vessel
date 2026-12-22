@@ -40,10 +40,12 @@ func update(
 	}
 	w := newWriter(1)
 	w.text("UPDATE ", dialect.QuoteIdentifier(table))
-	if isMySQLDialect(dialect) {
+	target := ""
+	if isMySQLDialect(dialect) && len(joins) > 0 {
 		m.writeJoins(w)
+		target = table // MySQL also looks for the column in the joined tables
 	}
-	w.part(" SET ", func(n int) (string, []any, error) { return setClauses(dialect, data, n) })
+	w.part(" SET ", func(n int) (string, []any, error) { return setClauses(dialect, target, data, n) })
 	return m.finish(w)
 }
 

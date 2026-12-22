@@ -52,3 +52,14 @@ func TestOrStaysInsideTheJoin(t *testing.T) {
 		assert.Equal(t, []string{"2|open|20", "4|done|40"}, routes(t, db))
 	})
 }
+
+// A joined UPDATE can set a column both tables have.
+func TestJoinedUpdateSetsASharedColumn(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {
+		fillRoutes(t, db)
+		_, err := v1.NewFluentDB(db).Update("vessel_routes").Set("status", "seen").Join(stopsOfRoute).
+			Where(cdt.Compare(cdt.Col("s.points"), ">", 5)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|seen|10", "2|open|20", "3|seen|30", "4|done|40"}, routes(t, db))
+	})
+}

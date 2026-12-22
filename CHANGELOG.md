@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A joined `UPDATE` can set a column the joined table also has on MySQL, which
+  refused it as ambiguous.
+
 - **A condition with `OR` no longer escapes a join.** A joined `UPDATE`
   (PostgreSQL, SQLite) or `DELETE` (PostgreSQL) changed rows that did not match
   the join, up to the whole table, and a `SELECT` join combining `Conditions`

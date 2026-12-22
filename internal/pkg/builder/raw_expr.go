@@ -9,14 +9,18 @@ import (
 )
 
 // setClauses renders "column = value" assignments in sorted column order,
-// numbering placeholders from paramBase.
-func setClauses(dialect cdt.SQLDialect, data map[string]any, paramBase int) (string, []any, error) {
+// numbering placeholders from paramBase. A target other than "" qualifies each
+// assigned column.
+func setClauses(dialect cdt.SQLDialect, target string, data map[string]any, paramBase int) (string, []any, error) {
 	columns := make([]string, 0, len(data))
 	for col := range data {
 		columns = append(columns, col)
 	}
 	sort.Strings(columns)
 
+	if target != "" {
+		target = dialect.QuoteIdentifier(target) + "."
+	}
 	index := paramBase
 	sets, values := make([]string, 0, len(columns)), make([]any, 0, len(columns))
 	for _, col := range columns {
@@ -24,7 +28,7 @@ func setClauses(dialect cdt.SQLDialect, data map[string]any, paramBase int) (str
 		if err != nil {
 			return "", nil, fmt.Errorf("column %q: %w", col, err)
 		}
-		sets = append(sets, fmt.Sprintf("%s = %s", dialect.QuoteIdentifier(col), placeholder))
+		sets = append(sets, target+dialect.QuoteIdentifier(col)+" = "+placeholder)
 		values = append(values, args...)
 		index += len(args)
 	}
