@@ -2,6 +2,8 @@ package builder
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -183,6 +185,11 @@ func selectQ(
 
 	// compute param base for options: placeholders used so far + starting index (1-based)
 	nextParam += len(values)
+
+	opts, err := groupBySelected(dialect, columns, opts)
+	if err != nil {
+		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
+	}
 
 	// Ask dialect to render supported options with placeholders starting at nextParam
 	optFragment, optArgs, err := dialect.SupportedOptions(definition.QueryTypeSelect, opts, nextParam)
@@ -1028,4 +1035,78 @@ func joinPredicates(dialect cdt.SQLDialect, table string, joins []cdt.Join) ([]s
 		return nil, fmt.Errorf("joined mutation requires conditions or ON condition")
 	}
 	return predicates, nil
+}
+
+// groupBySelected makes a GROUP BY entry that repeats a select-list expression
+// binding values the same expression to the database. PostgreSQL and MSSQL
+// compare grouping expressions by structure, placeholder numbers included, so
+// the entry reuses the select list's placeholders. MySQL compares two `?` as
+// different expressions, and no placeholder can be reused, so it is refused.
+// SQLite accepts separate placeholders. The caller's options are not changed.
+func groupBySelected(
+	dialect optionDialect, columns []cdt.Expression, opts *options.QueryOptions,
+) (*options.QueryOptions, error) {
+	if opts == nil || len(opts.GroupBy) == 0 || dialect.Name() == cdt.DialectSQLite {
+		return opts, nil
+	}
+	groups := slices.Clone(opts.GroupBy)
+	orders := slices.Clone(opts.OrderBy)
+	for i, group := range groups {
+		j, base := selectedAt(dialect, columns, group)
+		if j < 0 {
+			continue
+		}
+		if dialect.Name() == cdt.DialectMySQL {
+			return nil, fmt.Errorf("%w: mysql GROUP BY entry %d repeats select-list entry %d, which binds values: "+
+				"MySQL compares the two as different expressions", cdt.ErrUnsupportedFeature, i, j)
+		}
+		sql, _, err := unaliased(columns[j]).ToSQL(cdt.WithoutSubqueries(dialect), base)
+		if err != nil {
+			return nil, fmt.Errorf("select list: %w", err)
+		}
+		groups[i] = cdt.RawExpr(sql)
+		// A fresh placeholder in ORDER BY makes this an ungrouped expression.
+		for n, order := range orders {
+			if selected, _ := selectedAt(dialect, columns, order.Expr); selected == j {
+				orders[n].Expr = groups[i]
+			}
+		}
+	}
+	reused := *opts
+	reused.GroupBy = groups
+	reused.OrderBy = orders
+	return &reused, nil
+}
+
+// selectedAt finds the select-list entry a GROUP BY entry repeats, comparing
+// both rendered from the same placeholder number, and returns its index and
+// the number its placeholders start at; -1 when it repeats none or binds
+// nothing. A render error is left for the clause that renders it.
+func selectedAt(dialect optionDialect, columns []cdt.Expression, group cdt.Expression) (int, int) {
+	if group == nil {
+		return -1, 0
+	}
+	sql, args, err := group.ToSQL(dialect, 1)
+	if err != nil || len(args) == 0 {
+		return -1, 0
+	}
+	base := 1
+	for j, col := range columns {
+		colSQL, colArgs, err := unaliased(col).ToSQL(dialect, 1)
+		if err != nil {
+			return -1, 0
+		}
+		if colSQL == sql && reflect.DeepEqual(colArgs, args) {
+			return j, base
+		}
+		base += len(colArgs)
+	}
+	return -1, 0
+}
+
+func unaliased(expr cdt.Expression) cdt.Expression {
+	if a, ok := expr.(interface{ Unaliased() cdt.Expression }); ok {
+		return a.Unaliased()
+	}
+	return expr
 }

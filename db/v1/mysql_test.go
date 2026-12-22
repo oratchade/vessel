@@ -80,6 +80,7 @@ func TestMysqlDSNGeneration(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, time.UTC, parsed.Loc)
 				assert.Equal(t, "'+00:00'", parsed.Params["time_zone"])
+				assert.Equal(t, "4294967295", parsed.Params["group_concat_max_len"])
 			},
 		},
 	}

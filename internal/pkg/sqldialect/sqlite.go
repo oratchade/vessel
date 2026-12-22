@@ -1,6 +1,8 @@
 package sqldialect
 
 import (
+	"strings"
+
 	"tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
@@ -8,8 +10,8 @@ import (
 
 // SQLiteDialect implements SQLite SQL dialect behavior.
 // SQLite uses question-mark placeholders and backtick-compatible identifier quoting,
-// so it reuses the MySQL implementation while keeping a distinct type for
-// dialect-specific builder decisions.
+// so it reuses the MySQL implementation, apart from string literals, while
+// keeping a distinct type for dialect-specific builder decisions.
 type SQLiteDialect struct {
 	MySQLDialect
 }
@@ -33,4 +35,10 @@ func (d SQLiteDialect) SupportedOptions(
 	paramBase int,
 ) (string, []any, error) {
 	return supportedOptions(d, queryType, opts, paramBase)
+}
+
+// QuoteString doubles single quotes only: SQLite, unlike MySQL, gives a
+// backslash no meaning inside a literal.
+func (d SQLiteDialect) QuoteString(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
 }

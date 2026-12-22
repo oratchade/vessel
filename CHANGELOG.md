@@ -9,6 +9,32 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Explicit Param values stay bound even when their Go type implements Expression.
+
+- StringAgg orders NULL keys first ascending and last descending.
+
+- Aggregates resolve the type of standalone parameters on PostgreSQL.
+
+- MSSQL reads long JSON strings and refuses JSONText in grouping keys and aggregates.
+
+- JSON array indexes require an array at every indexed step.
+
+- Dialect-specific functions reject unrecognized dialects at build time.
+
+- Extract and Truncate resolve bound instants on PostgreSQL.
+
+- PostgreSQL keeps the types of numeric, boolean and time parameters in conditional expressions.
+
+- A PostgreSQL `NUMERIC` scans into number and text fields. `ScanRowsTo`
+  returned an error for a `float64`, and `{1999 -2 false finite true}` with no
+  error for a `string`.
+
+- Concat accepts bound numbers on PostgreSQL.
+
+- Lower and Upper use the same database rules for columns and bound strings.
+
+- A bound GROUP BY key reuses its select-list placeholders in ORDER BY.
+
 - AddInterval types bound instants before arithmetic.
 
 - UUID rejects mismatched delimiters.
@@ -17,6 +43,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - AND, OR and NOT reject a missing child during SQL generation.
 
+- **A backslash can no longer end a quoted literal** on a UTF-8 connection
+  (MySQL's `utf8mb4`, the default). `QuoteString` doubled only
+  single quotes, but MySQL reads a backslash as an escape, as PostgreSQL does with
+  `standard_conforming_strings` off, so a value holding `\'` ended the literal and
+  the rest ran as SQL. MySQL now doubles backslashes, and PostgreSQL writes a value
+  holding one as `E'...'`; SQLite, which shared MySQL's quoting, keeps quotes-only.
+  No query vessel builds passed untrusted text through it. On MySQL with a
+  multibyte `Charset` such as `gbk`, `big5` or `sjis`, where a backslash byte can
+  end a character, it can still be escaped: keep untrusted text out of it there.
 - **A PostgreSQL `uuid` scans into a field with its own `Scan` method**
   (`uuid.UUID`, `uuid.NullUUID`, `pgtype.UUID`), and a `uuid[]` into a slice of
   them. It failed with "invalid UUID length: 59".
@@ -45,6 +80,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **FluentDB:** `ColumnExpr`, `GroupByExpr` and `OrderByExpr` take any expression,
   and a condition's `ColumnRaw` puts raw SQL on its left side. Arguments are bound
   in statement order: select list, joins, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.
+  A GROUP BY entry that repeats a selected expression binding values reuses the
+  select list's placeholders on PostgreSQL and MSSQL, which otherwise refuse the
+  query as not grouped. MySQL compares two `?` as different expressions, so there
+  it is `ErrUnsupportedFeature`; SQLite accepts separate placeholders.
 - **`ErrUnsupportedFeature`**, for an expression a dialect cannot express.
 - **`condition.UUID(s)`** (#66) binds a UUID as canonical lowercase text, whatever
   case it arrives in. A malformed one fails with `ErrInvalidUUID` when the query is
@@ -62,6 +101,41 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   hours everywhere. On SQLite both render the stored text layout, to millisecond
   precision, so `Compare(Col("expires_at"), ">", Now())` works on all four
   databases. On PostgreSQL `now()` is the transaction's start time.
+- **`condition.Case()`, `Flag`, `CountIf`, `Coalesce`, `Greatest` and `Least`**
+  (#64), the same result on every database. `Greatest` and `Least` skip NULLs
+  everywhere (MySQL and SQLite would yield NULL). `CountIf(c)` is 0 over no rows.
+  `Flag(c)` is 1 where `c` holds and 0 otherwise, a sort key MSSQL accepts where
+  it refuses a condition.
+- **`condition.Lower`, `Upper` and `Concat`** (#64). `Lower` and `Upper` fold
+  beyond ASCII everywhere: SQLite's own functions fold ASCII only, so there they
+  call `vessel_lower` and `vessel_upper`, which vessel registers once per process
+  for the SQLite connections it opens. An index serving them on SQLite is built on
+  `vessel_lower(col)`, and only a connection with the functions registered can
+  then write that table. `Concat` is NULL when any value is NULL, as `||` is,
+  including on MSSQL, whose `CONCAT` treats NULL as empty. Bind text in `Concat`.
+- **`condition.Sum`, `Min`, `Max`, `Avg`, `CountDistinct` and `StringAgg`**
+  (#111). `Avg` is a float everywhere (MSSQL truncates an integer mean).
+  `StringAgg(expr, sep).OrderBy(expr, dir)` joins the values that are not NULL, in
+  order, as text, and is NULL over no rows; the separator is written into the SQL
+  and may not hold a backslash or control character. A sum's type still follows
+  each database: decimal on MySQL, and MSSQL's `SUM` over `INT` overflows past
+  2^31.
+- **`condition.Extract`, `Truncate` and `InZone`** (#113). `Extract` reads the
+  year, month, day, hour, minute, whole second, ISO day of week (1 Monday to 7
+  Sunday, whatever MSSQL's `SET DATEFIRST` says) or epoch seconds as a float; parts
+  and units are written into the SQL, never bound, so they group on every
+  database. `Truncate` cuts to the start of a minute, hour, day, month or year and
+  stays a time, on SQLite in the stored text layout. `InZone(expr, "Europe/Paris")`
+  is the zone's wall clock, the same for a `timestamp` and a `timestamptz` column,
+  on PostgreSQL only: elsewhere it is `ErrUnsupportedFeature`. A POSIX string such
+  as `UTC+3` is refused, since PostgreSQL would read it as UTC-3.
+- **`condition.JSON(v)` and `JSONText(doc, path...)`** (#62). `JSON` binds a value
+  marshaled with `encoding/json`, typed as `jsonb` on PostgreSQL and `JSON` on
+  MySQL, so it compares as JSON. `JSONText` reads a path of keys and `int` indexes
+  as text: a string as itself, a number or boolean as its JSON text, NULL for a
+  JSON null or a missing path, on every database (MySQL would read a JSON null as
+  `'null'`, SQLite a boolean as 1), a key named `null` included. Read scalars with
+  it. An object or array is NULL on MSSQL.
 
 ### Changed (breaking)
 
@@ -100,6 +174,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `SYSTEM` session zone, Go's times and the database's clock (`NOW()`,
   `CURRENT_TIMESTAMP`) disagreed by the zone's offset; a `DATETIME` column written
   with `loc=Local` holds local wall-clock times, to rewrite in UTC.
+- **MySQL sessions raise `group_concat_max_len` to 4294967295**: the default cuts
+  every `GROUP_CONCAT` result at 1024 bytes without an error.
 - **Bind a date as midnight UTC.** With times sent in UTC on MySQL, MSSQL and
   SQLite, a `DATE` column takes the UTC calendar day: midnight in a zone east of UTC
   (`time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)` in Paris) is 23:00 UTC the day

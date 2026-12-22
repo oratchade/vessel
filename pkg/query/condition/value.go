@@ -172,6 +172,10 @@ type aliased struct {
 	alias string
 }
 
+// Unaliased returns the named expression, so a GROUP BY that repeats it can be
+// matched against the select list.
+func (a aliased) Unaliased() Expression { return a.expr }
+
 func (a aliased) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	if a.expr == nil {
 		return "", nil, fmt.Errorf("aliased expression cannot be nil")

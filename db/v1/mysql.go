@@ -70,18 +70,22 @@ func (cfg MysqlConfig) Driver() string {
 //   - loc=UTC and time_zone='+00:00', always: times are written, read and
 //     compared in UTC, so the database's clock (NOW(), CURRENT_TIMESTAMP) and Go
 //     agree whatever the server or host is set to
+//   - group_concat_max_len=4294967295, always: StringAgg's GROUP_CONCAT is
+//     otherwise cut at 1024 bytes, silently
 //   - timeout: the connection timeout
 //   - readTimeout: the read timeout
 //   - writeTimeout: the write timeout
 func (cfg MysqlConfig) DSN() string {
 	cfgMap := map[string]string{
-		"charset":      cfg.Charset,
-		"parseTime":    strconv.FormatBool(cfg.ParseTime),
-		"loc":          "UTC",
-		"time_zone":    "'+00:00'",
-		"timeout":      cfg.Timeout.String(),
-		"readTimeout":  cfg.ReadTimeout.String(),
-		"writeTimeout": cfg.WriteTimeout.String(),
+		"charset":   cfg.Charset,
+		"parseTime": strconv.FormatBool(cfg.ParseTime),
+		"loc":       "UTC",
+		"time_zone": "'+00:00'",
+		// GROUP_CONCAT would cut its result at 1024 bytes without a word.
+		"group_concat_max_len": "4294967295",
+		"timeout":              cfg.Timeout.String(),
+		"readTimeout":          cfg.ReadTimeout.String(),
+		"writeTimeout":         cfg.WriteTimeout.String(),
 	}
 
 	c := mysql.Config{

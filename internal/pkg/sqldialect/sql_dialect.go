@@ -32,7 +32,8 @@ func supportedOptions(
 	case definition.QueryTypeSelect:
 		// Build fragments in SQL-correct order: GROUP BY -> HAVING -> ORDER BY
 		if len(opts.GroupBy) > 0 {
-			groups, groupArgs, err := renderExpressions(dialect, "GROUP BY", opts.GroupBy, next)
+			groupDialect := condition.WithoutSubqueries(dialect)
+			groups, groupArgs, err := renderExpressions(groupDialect, "GROUP BY", opts.GroupBy, next)
 			if err != nil {
 				return "", nil, err
 			}
