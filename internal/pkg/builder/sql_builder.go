@@ -2,11 +2,8 @@ package builder
 
 import (
 	"fmt"
-	"strings"
 
-	"tounilab.com/vessel/internal/pkg/sqldialect"
 	cdt "tounilab.com/vessel/pkg/query/condition"
-	"tounilab.com/vessel/pkg/query/definition"
 	"tounilab.com/vessel/pkg/query/options"
 )
 
@@ -59,7 +56,10 @@ func (b *SQLBuilder) Insert(
 	data map[string]any,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	q, v, err := insert(b.dialect, table, data, opts)
+	if len(data) == 0 {
+		return "", nil, fmt.Errorf("insert %s Builder: no data provided for insertion", b.dialect.Name())
+	}
+	q, v, err := insertion{b.dialect, table, []map[string]any{data}, nil, opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("insert %s Builder: error building insert query: %w", b.dialect.Name(), err)
 	}
@@ -72,7 +72,7 @@ func (b *SQLBuilder) Inserts(
 	data []map[string]any,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	q, v, err := inserts(b.dialect, table, data, opts)
+	q, v, err := insertion{b.dialect, table, data, nil, opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("inserts %s Builder: error building insert query: %w", b.dialect.Name(), err)
 	}
@@ -86,13 +86,15 @@ func (b *SQLBuilder) Upsert(
 	upsertOpts *options.UpsertOptions,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	q, v, err := upsert(b.dialect, table, data, upsertOpts, withoutReturning(opts))
+	if len(data) == 0 {
+		return "", nil, fmt.Errorf("upsert %s Builder: no data provided for insertion", b.dialect.Name())
+	}
+	if err := validateUpsert(b.dialect, upsertOpts); err != nil {
+		return "", nil, fmt.Errorf("upsert %s Builder: %w", b.dialect.Name(), err)
+	}
+	q, v, err := insertion{b.dialect, table, []map[string]any{data}, upsertOpts, opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("upsert %s Builder: error building upsert query: %w", b.dialect.Name(), err)
-	}
-	q, err = appendInsertReturning(b.dialect, q, opts)
-	if err != nil {
-		return "", nil, fmt.Errorf("upsert %s Builder: error building returning clause: %w", b.dialect.Name(), err)
 	}
 	return q, v, nil
 }
@@ -104,37 +106,14 @@ func (b *SQLBuilder) Upserts(
 	upsertOpts *options.UpsertOptions,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	q, v, err := upserts(b.dialect, table, data, upsertOpts, withoutReturning(opts))
+	if err := validateUpsert(b.dialect, upsertOpts); err != nil {
+		return "", nil, fmt.Errorf("upserts %s Builder: %w", b.dialect.Name(), err)
+	}
+	q, v, err := insertion{b.dialect, table, data, upsertOpts, opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("upserts %s Builder: error building upsert query: %w", b.dialect.Name(), err)
 	}
-	q, err = appendInsertReturning(b.dialect, q, opts)
-	if err != nil {
-		return "", nil, fmt.Errorf("upserts %s Builder: error building returning clause: %w", b.dialect.Name(), err)
-	}
 	return q, v, nil
-}
-
-// withoutReturning drops Returning so it can be rendered after the conflict
-// clause; the INSERT renderer would emit the invalid RETURNING ... ON CONFLICT.
-func withoutReturning(opts *options.QueryOptions) *options.QueryOptions {
-	if opts == nil || len(opts.Returning) == 0 {
-		return opts
-	}
-	stripped := *opts
-	stripped.Returning = nil
-	return &stripped
-}
-
-func appendInsertReturning(dialect cdt.SQLDialect, query string, opts *options.QueryOptions) (string, error) {
-	fragment, _, err := sqldialect.SupportedOptions(dialect, definition.QueryTypeInsert, returningOptions(opts), 0)
-	if err != nil {
-		return "", fmt.Errorf("render RETURNING: %w", err)
-	}
-	if fragment == "" {
-		return query, nil
-	}
-	return strings.TrimSuffix(query, ";") + " " + fragment + ";", nil
 }
 
 // Update implements the QueryBuilder interface.
