@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A read maps every database error to its `dberror` sentinel. `Get`, `GetRaw`,
+  `GetByID` and `GetByIDRaw` on PostgreSQL mapped none, and on every database an
+  error that came with the rows, such as a statement timeout, was not mapped.
+
 - An `UPDATE` or upsert on MySQL computes every value from the row as it was,
   like the other databases. MySQL assigns from left to right, so a value could
   read a column the same statement had just changed. Two columns assigned from

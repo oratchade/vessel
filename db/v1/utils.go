@@ -56,6 +56,9 @@ func (p errMappingRowsProvider) mapErr(operation string, err error) error {
 
 // mapRowErrors routes the rows' iteration, scan, and close errors through mapper.
 func mapRowErrors(rows *RowsAdapter, mapper dberror.ErrorMapper) *RowsAdapter {
+	if mapper == nil {
+		return rows
+	}
 	rows.provider = errMappingRowsProvider{RowsProvider: rows.provider, mapper: mapper}
 	return rows
 }
@@ -115,7 +118,7 @@ func get(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
-		return nil, fmt.Errorf("get: scan rows: %w", err)
+		return nil, fmt.Errorf("get: scan rows: %w", dbOpts.mapError(err))
 	}
 
 	return results, nil
@@ -146,7 +149,7 @@ func getRaw(
 		return nil, fmt.Errorf("getRaw: create RowsAdapter: %w", err)
 	}
 
-	return ra, nil
+	return mapRowErrors(ra, dbOpts.errorMapper), nil
 }
 
 // getQuery executes a SELECT query and returns the query string and arguments.
@@ -195,7 +198,7 @@ func getByID(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
-		return nil, fmt.Errorf("getByID: scan rows: %w", err)
+		return nil, fmt.Errorf("getByID: scan rows: %w", dbOpts.mapError(err))
 	}
 
 	return results, nil
@@ -225,7 +228,7 @@ func getByIDRaw(
 		return nil, fmt.Errorf("getByIDRaw: create RowsAdapter: %w", err)
 	}
 
-	return ra, nil
+	return mapRowErrors(ra, dbOpts.errorMapper), nil
 }
 
 func getByIDQuery(

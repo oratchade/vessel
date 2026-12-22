@@ -841,10 +841,10 @@ func (m *MSSQL) Query(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
+		err := fmt.Errorf("mssql.Query: failed to scan rows: %w", m.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-
-		m.safeLogger.Error(fmt.Errorf("mssql.Query: failed to scan rows: %w", err))
+		m.safeLogger.Error(err)
 		return results, err
 	}
 
@@ -884,7 +884,7 @@ func (m *MSSQL) QueryRaw(ctx context.Context, query string, args ...any) (*RowsA
 	duration := time.Since(startTime)
 	span.SetStatus(codes.Ok, "query executed")
 	m.safeLogger.QuerySuccess(c, "mssql", "query", "", duration, -1)
-	return ra, nil
+	return mapRowErrors(ra, m.errorMapper), nil
 }
 
 func (m *MSSQL) Exec(
@@ -928,16 +928,12 @@ func (m *MSSQL) Exec(
 }
 
 // ExecReturning implements ReturningExecutor for mutations with an OUTPUT
-// clause and streams the returned rows, mapping errors reported while reading them.
+// clause and streams the returned rows.
 func (m *MSSQL) ExecReturning(ctx context.Context, query string, args ...any) (*RowsAdapter, error) {
 	if err := rejectUnsupportedReturningExecution("mssql", sqldialect.MSSQLDialect{}); err != nil {
 		return nil, err
 	}
-	rows, err := m.QueryRaw(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	return mapRowErrors(rows, m.errorMapper), nil
+	return m.QueryRaw(ctx, query, args...)
 }
 
 func (m *MSSQL) Explain(

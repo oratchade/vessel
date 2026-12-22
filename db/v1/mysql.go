@@ -809,10 +809,10 @@ func (m *MySQL) Query(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
+		err := fmt.Errorf("mysql.Query: failed to scan rows: %w", m.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-
-		m.safeLogger.Error(fmt.Errorf("mysql.Query: failed to scan rows: %w", err))
+		m.safeLogger.Error(err)
 		return results, err
 	}
 
@@ -855,7 +855,7 @@ func (m *MySQL) QueryRaw(ctx context.Context, query string, args ...any) (*RowsA
 	duration := time.Since(startTime)
 	span.SetStatus(codes.Ok, "query executed")
 	m.safeLogger.QuerySuccess(c, "mysql", "query", "", duration, -1)
-	return ra, nil
+	return mapRowErrors(ra, m.errorMapper), nil
 }
 
 // Exec implements the DBActions interface method to execute a raw statement (insert, update, delete, etc.).
