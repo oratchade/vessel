@@ -112,6 +112,8 @@ func TestBoundFunctionsAcrossDatabases(t *testing.T) {
 				{"greatest", cdt.Greatest(2, 10, nil), 10},
 				{"least", cdt.Least(2, 10, nil), 2},
 				{"coalesce", cdt.Coalesce(nil, 12), 12},
+				{"concat", cdt.Cast(cdt.Concat("1", 2), cdt.TypeInteger), 12},
+				{"concat numbers", cdt.Cast(cdt.Concat(1, cdt.Param(2)), cdt.TypeInteger), 12},
 				{"case", cdt.Case().When(cdt.Compare(cdt.Col("n"), "=", 1), 20).Else(0), 20},
 				{"weekday", cdt.Extract(cdt.PartISODayOfWeek, cdt.Param(instant)), 7},
 				{"hour", cdt.Extract(cdt.PartMinute, cdt.Truncate(cdt.UnitHour, cdt.Param(instant))), 0},

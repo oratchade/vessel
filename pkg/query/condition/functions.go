@@ -132,10 +132,7 @@ func renderList(dialect SQLDialect, name string, values []any, paramBase int) ([
 	parts := make([]string, len(values))
 	var args []any
 	for i, value := range values {
-		if name != "CONCAT" {
-			value = conditionalValue(dialect, value)
-		}
-		sql, valueArgs, err := renderValue(dialect, value, paramBase+len(args))
+		sql, valueArgs, err := renderValue(dialect, conditionalValue(dialect, value), paramBase+len(args))
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s value %d: %w", strings.ToLower(name), i, err)
 		}
@@ -228,7 +225,8 @@ func (f fold) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 
 // Concat joins two or more text values, NULL when any of them is NULL, as
 // `||` is: MSSQL's CONCAT treats NULL as empty, so there the values are
-// joined with +. Bind text: PostgreSQL types a parameter beside text as text.
+// joined with +. Bind text or whole numbers: the databases write a float, a
+// boolean and a time as different text.
 //
 //	cdt.Lower(cdt.Concat(cdt.Col("first_name"), " ", cdt.Col("last_name")))
 func Concat(values ...any) Expression { return concat{values: values} }
@@ -236,7 +234,14 @@ func Concat(values ...any) Expression { return concat{values: values} }
 type concat struct{ values []any }
 
 func (c concat) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
-	parts, args, err := renderList(dialect, "CONCAT", c.values, paramBase)
+	values := slices.Clone(c.values)
+	for i, value := range values {
+		// PostgreSQL has no || for two numbers.
+		if typed, ok := conditionalValue(dialect, value).(cast); ok {
+			values[i] = Cast(typed, TypeText)
+		}
+	}
+	parts, args, err := renderList(dialect, "CONCAT", values, paramBase)
 	if err != nil {
 		return "", nil, err
 	}
