@@ -285,6 +285,9 @@ func validateChangeOptions(opts *options.QueryOptions) error {
 }
 
 func (m mutation) validate() error {
+	if slices.ContainsFunc(m.joins, func(j cdt.Join) bool { return j.Lateral }) {
+		return fmt.Errorf("a lateral join belongs on a SELECT: %w", cdt.ErrUnsupportedFeature)
+	}
 	if m.opts == nil {
 		return nil
 	}

@@ -8,6 +8,8 @@ import (
 	"tounilab.com/vessel/internal/pkg/operator"
 )
 
+const innerJoin = "INNER"
+
 // JoinCdt represents a pair of columns used for JOIN conditions.
 type JoinCdt struct {
 	Left  string // Column from the left table, generally the main table
@@ -72,6 +74,11 @@ type Join struct {
 
 	// Query joins the rows of a query instead of Table. It needs an Alias.
 	Query Query
+
+	// Lateral runs Query for each row of the tables before it, which it can refer
+	// to. An INNER or LEFT join in a SELECT, without Conditions or On; SQLite has
+	// none.
+	Lateral bool
 }
 
 // Name is what the joined columns are qualified with.
@@ -108,6 +115,9 @@ func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (s
 	if err != nil {
 		return "", nil, fmt.Errorf("join: %w", err)
 	}
+	if j.Lateral {
+		return j.lateral(joinType, dialect, source, args)
+	}
 	jn := joinType + " JOIN " + source
 	if len(j.Conditions) > 0 && j.On == nil {
 		return jn + " " + j.Conditions.on(table, j.Name(), dialect), args, nil
@@ -117,6 +127,30 @@ func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (s
 		return "", nil, err
 	}
 	return jn + " ON " + predicate, append(args, onArgs...), nil
+}
+
+// lateral renders the join of source, a query that can refer to the tables
+// before it.
+func (j *Join) lateral(joinType string, dialect SQLDialect, source string, args []any) (string, []any, error) {
+	if j.Query == nil || len(j.Conditions) > 0 || j.On != nil {
+		return "", nil, fmt.Errorf("a lateral join takes a query and no condition; filter inside the query")
+	}
+	apply := "OUTER"
+	switch joinType {
+	case innerJoin:
+		apply = "CROSS"
+	case "LEFT", "LEFT OUTER":
+	default:
+		return "", nil, fmt.Errorf("a lateral join is INNER or LEFT, not %s", joinType)
+	}
+	switch dialect.Name() {
+	case DialectPostgres, DialectMySQL:
+		return joinType + " JOIN LATERAL " + source + " ON TRUE", args, nil
+	case DialectMSSQL:
+		return apply + " APPLY " + source, args, nil
+	default:
+		return "", nil, fmt.Errorf("%s lateral join: %w", dialect.Name(), ErrUnsupportedFeature)
+	}
 }
 
 // Predicate renders what pairs the rows of table with the joined ones, for an
@@ -147,8 +181,8 @@ func (j *Join) Predicate(table string, dialect SQLDialect, paramBase int) (strin
 func (j *Join) Keyword(dialect SQLDialect) (string, error) {
 	switch kind := strings.ToUpper(strings.Join(strings.Fields(j.Type), " ")); kind {
 	case "":
-		return "INNER", nil
-	case "INNER", "LEFT", "LEFT OUTER", "RIGHT", "RIGHT OUTER":
+		return innerJoin, nil
+	case innerJoin, "LEFT", "LEFT OUTER", "RIGHT", "RIGHT OUTER":
 		return kind, nil
 	case "FULL", "FULL OUTER":
 		if dialect.Name() == DialectMySQL {

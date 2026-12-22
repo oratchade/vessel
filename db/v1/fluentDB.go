@@ -469,6 +469,25 @@ func (s *SelectBuilder) LeftJoinSubquery(q cdt.Query, alias string, on cdt.Condi
 	return s.Join(cdt.Join{Type: "LEFT", Query: q, Alias: alias, On: on})
 }
 
+// JoinLateral joins each row with those of a query that can refer to it, such
+// as the latest event of each member. Rows without any are left out.
+//
+//	last := fdb.Select("fixes", "f.speed").As("f").
+//	    Where(cdt.Compare(cdt.Col("f.asset_id"), "=", cdt.Col("a.id"))).
+//	    OrderByDesc("f.fixed_at").Limit(1).Subquery()
+//	fdb.Select("assets", "a.id", "last.speed").As("a").LeftJoinLateral(last, "last")
+//
+// SQLite has no lateral join. For the first row of each group, a RowNumber
+// over a window, filtered with SelectFrom, runs on every database.
+func (s *SelectBuilder) JoinLateral(q cdt.Query, alias string) *SelectBuilder {
+	return s.Join(cdt.Join{Query: q, Alias: alias, Lateral: true})
+}
+
+// LeftJoinLateral is JoinLateral keeping the rows without any, with NULLs.
+func (s *SelectBuilder) LeftJoinLateral(q cdt.Query, alias string) *SelectBuilder {
+	return s.Join(cdt.Join{Type: "LEFT", Query: q, Alias: alias, Lateral: true})
+}
+
 // Column appends a safely quoted projection column. The name must be an
 // identifier (`name`, `table.name`, `table.*`); expressions go through
 // ColumnExpr.

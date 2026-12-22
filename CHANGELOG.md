@@ -127,6 +127,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`JoinLateral` and `LeftJoinLateral`** (#116): a query run for each row, such as the
+  latest event of each member. `APPLY` on MSSQL; SQLite has none.
 - **`cdt.ValuesTable`** (#114) turns lists of values into rows to join, insert or select
   from, in place of PostgreSQL's `unnest`.
 - **`v1.UnionAll` and `v1.Union`** (#59) combine SELECTs into one that is filtered,
