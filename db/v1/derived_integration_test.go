@@ -51,9 +51,11 @@ func TestJoinSubquery(t *testing.T) {
 		assert.Equal(t, []string{"5|1|12", "5|2|NULL", "5|3|NULL"},
 			read(t, q().LeftJoinSubquery(pointsPerRoute(fdb, 1), "p", on), "five", "id", "points"))
 		assert.Equal(t, []string{"1|9"}, read(t, fdb.Select("vessel_routes").As("r").ColumnAs("r.id", "id").Column("s.points").
-			Join(cdt.Join{Alias: "s", Conditions: cdt.JoinCdts{{Left: "id", Right: "id"}},
+			Join(cdt.Join{
+				Alias: "s", Conditions: cdt.JoinCdts{{Left: "id", Right: "id"}},
 				Query: fdb.Select("vessel_stops", "id").ColumnExpr(cdt.Param(9), "points").
-					Where(cmpr("id", "=", 1)).Subquery()}), "id", "points"))
+					Where(cmpr("id", "=", 1)).Subquery(),
+			}), "id", "points"))
 	})
 }
 

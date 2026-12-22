@@ -161,6 +161,34 @@ func TestSubqueryInMutations(t *testing.T) {
 	})
 }
 
+// A subquery reads the changed table through a join too.
+func TestSubqueryThatJoinsTheChangedTable(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		stopped := fdb.Select("vessel_stops", "s.route_id").As("s").
+			InnerJoinOn("vessel_routes", "r", same("r.id", "s.route_id")).
+			Where(cdt.Compare(cdt.Col("r.total"), ">", 0)).Subquery()
+		_, err := fdb.Update("vessel_routes").Set("total", 0).Where(cdt.In("id", stopped)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|open|0", "2|open|20", "3|done|0", "4|done|40"}, routes(t, db))
+	})
+}
+
+// An offset alone still needs the order that says which rows it skips.
+func TestSubqueryWithOnlyAnOffset(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver == "sqlite" || driver == "mysql" {
+			t.Skip("no OFFSET without a LIMIT")
+		}
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		others := fdb.Select("vessel_routes", "id").OrderByDesc("total").Offset(1).Subquery()
+		assert.Equal(t, []string{"1", "2", "3"},
+			read(t, fdb.Select("vessel_routes", "id").Where(cdt.In("id", others)).OrderByAsc("id"), "id"))
+	})
+}
+
 // An INSERT computes a value from the table it inserts into.
 func TestSubqueryInInsert(t *testing.T) {
 	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {

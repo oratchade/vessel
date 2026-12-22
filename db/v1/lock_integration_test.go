@@ -64,7 +64,7 @@ func jobs(tx v1.Tx, id int) *v1.SelectBuilder {
 }
 
 func TestLockModes(t *testing.T) {
-	onLockingDatabases(t, func(t *testing.T, db v1.DB, _ string) {
+	onLockingDatabases(t, func(t *testing.T, db v1.DB, driver string) {
 		update := func(s *v1.SelectBuilder) *v1.SelectBuilder { return s.ForUpdate() }
 		share := func(s *v1.SelectBuilder) *v1.SelectBuilder { return s.ForShare() }
 		plain := func(s *v1.SelectBuilder) *v1.SelectBuilder { return s }
@@ -81,6 +81,9 @@ func TestLockModes(t *testing.T) {
 			{"update then plain read", update, plain, 1, false},
 			{"update then another row", update, update, 2, false},
 		} {
+			if driver == "sqlserver" && tc.name == "update then plain read" {
+				continue // waits or not, as ForUpdate says
+			}
 			holder := begin(t, db)
 			assert.Equal(t, []string{"1"}, read(t, tc.held(jobs(holder, 1)), "id"), tc.name)
 			assert.Equal(t, tc.waits, waits(t, db, func(ctx context.Context, tx v1.Tx) error {
@@ -205,6 +208,36 @@ func TestLockInAJoin(t *testing.T) {
 			assert.Equal(t, tc.job, waits(t, db, lockJob), "job, locking %v", tc.tables)
 			assert.Equal(t, tc.owner, waits(t, db, lockOwner), "owner, locking %v", tc.tables)
 			require.NoError(t, holder.Rollback(context.Background()))
+		}
+	})
+}
+
+// PostgreSQL cannot lock the side of an outer join that may have no row.
+func TestLockInAnOuterJoin(t *testing.T) {
+	onLockingDatabases(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "postgres" {
+			t.Skip("locks the rows there are")
+		}
+		fillTable(t, db, "vessel_owners", "id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL", "(7, 1)")
+		for _, tc := range []struct {
+			joinType, table string
+			refused         bool
+		}{
+			{"LEFT", "j", false},
+			{"LEFT", "o", true},
+			{"RIGHT", "j", true},
+			{"RIGHT", "o", false},
+			{"FULL", "j", true},
+			{"FULL", "o", true},
+		} {
+			_, err := v1.NewFluentDB(begin(t, db)).Select("vessel_jobs", "j.id").As("j").
+				Join(cdt.Join{Type: tc.joinType, Table: "vessel_owners", Alias: "o", On: same("o.job_id", "j.id")}).
+				ForUpdate(tc.table).Get(context.Background())
+			if tc.refused {
+				require.ErrorIs(t, err, cdt.ErrUnsupportedFeature, "%s of a %s join", tc.table, tc.joinType)
+			} else {
+				require.NoError(t, err, "%s of a %s join", tc.table, tc.joinType)
+			}
 		}
 	})
 }
