@@ -236,9 +236,9 @@ same, refuses, or cannot help.
   client in another layout does not. Vessel renders its own binds and casts in
   that layout. Bind a date as midnight UTC (`time.Date(y, m, d, 0, 0, 0, 0,
   time.UTC)`) so it compares with stored dates on every database.
-- **Clock.** `Now()` is the transaction's start on PostgreSQL and the
-  statement's time elsewhere; on SQLite it has millisecond precision. Cannot
-  help.
+- **Clock.** `Now()` is the database's current time in UTC on every database,
+  with the precision above (milliseconds on SQLite). It is the transaction's
+  start on PostgreSQL and the statement's time elsewhere. Cannot help.
 - **UUIDs.** Vessel binds and scans canonical lowercase text. MSSQL returns a
   `uniqueidentifier` converted to text in upper case, so compare UUIDs as UUIDs,
   not as text; never bind one as `[]byte` on MSSQL, whose byte order differs. A
