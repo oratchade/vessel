@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Every refusal of what a database cannot do matches `condition.ErrUnsupportedFeature`:
+  an MSSQL upsert, `ORDER BY`/`LIMIT` on a mutation, conflict predicates and
+  `ExecReturning` on MySQL and SQLite did not.
+
 - **A bare `cdt.Param` in the select list keeps its type on PostgreSQL**, which read a
   number as text and refused it.
 - **An MSSQL transaction whose context ends is rolled back.** The driver gave up on

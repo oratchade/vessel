@@ -275,10 +275,14 @@ func (m mutation) validate() error {
 		return nil
 	}
 	if !sqldialect.CapabilitiesFor(m.dialect).MutationOrderLimit {
-		return fmt.Errorf("%T does not support OrderBy or Limit for %s", m.dialect, m.kind)
+		return fmt.Errorf(
+			"%T does not support OrderBy or Limit for %s: %w", m.dialect, m.kind, cdt.ErrUnsupportedFeature,
+		)
 	}
 	if len(m.joins) > 0 {
-		return fmt.Errorf("%T does not support OrderBy or Limit with joined %s", m.dialect, m.kind)
+		return fmt.Errorf(
+			"%T does not support OrderBy or Limit with joined %s: %w", m.dialect, m.kind, cdt.ErrUnsupportedFeature,
+		)
 	}
 	return nil
 }

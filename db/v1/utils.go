@@ -19,8 +19,8 @@ func rejectUnsupportedReturningExecution(driver string, dialect sqldialect.Capab
 		return nil
 	}
 	return fmt.Errorf(
-		"%s.ExecReturning: mutation RETURNING/OUTPUT execution is not supported by this dialect",
-		driver,
+		"%s.ExecReturning: mutation RETURNING/OUTPUT execution is not supported by this dialect: %w",
+		driver, cdt.ErrUnsupportedFeature,
 	)
 }
 

@@ -117,7 +117,9 @@ func validateUpsert(dialect cdt.SQLDialect, up *options.UpsertOptions) error {
 		return fmt.Errorf("unsupported upsert action %q", up.Action)
 	}
 	if isMSSQLDialect(dialect) {
-		return fmt.Errorf("MSSQL upsert is not supported; use an explicit transaction or raw SQL")
+		return fmt.Errorf(
+			"MSSQL upsert is not supported; use an explicit transaction or raw SQL: %w", cdt.ErrUnsupportedFeature,
+		)
 	}
 	return validateUpsertPredicates(dialect, up)
 }
@@ -132,7 +134,8 @@ func validateUpsertPredicates(dialect cdt.SQLDialect, up *options.UpsertOptions)
 	}
 	if isMySQLDialect(dialect) {
 		return fmt.Errorf(
-			"MySQL does not support conflict predicates (TargetWhere/UpdateWhere) with ON DUPLICATE KEY UPDATE",
+			"MySQL does not support conflict predicates (TargetWhere/UpdateWhere) with ON DUPLICATE KEY UPDATE: %w",
+			cdt.ErrUnsupportedFeature,
 		)
 	}
 	return nil
@@ -209,8 +212,8 @@ func conflictTarget(dialect cdt.SQLDialect, upsertOpts *options.UpsertOptions, p
 	}
 	if len(args) > 0 && isSQLiteDialect(dialect) {
 		return "", nil, fmt.Errorf(
-			"SQLite cannot match a bound TargetWhere value against a partial index predicate; " +
-				"use a predicate without bound values, such as IS NULL",
+			"SQLite cannot match a bound TargetWhere value against a partial index predicate; "+
+				"use a predicate without bound values, such as IS NULL: %w", cdt.ErrUnsupportedFeature,
 		)
 	}
 	return "(" + strings.Join(quoted, ", ") + ")" + where, args, nil
