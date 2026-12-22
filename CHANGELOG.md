@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **A condition with `OR` no longer escapes a join.** A joined `UPDATE`
+  (PostgreSQL, SQLite) or `DELETE` (PostgreSQL) changed rows that did not match
+  the join, up to the whole table, and a `SELECT` join combining `Conditions`
+  with an `On` holding `OR` paired unrelated rows on every database.
+
 - A join on columns of the same name runs on MSSQL, which has no `USING`.
 
 - RIGHT and FULL joins run on SQLite, a FULL join is refused on MySQL and an

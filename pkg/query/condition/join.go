@@ -105,6 +105,9 @@ func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (s
 		if len(onArgs) > 0 {
 			return "", nil, fmt.Errorf("join ON condition values are not supported")
 		}
+		if len(parts) > 0 {
+			onSQL = "(" + onSQL + ")" // an OR must not escape the pairs
+		}
 		parts = append(parts, onSQL)
 	}
 	if len(parts) == 0 {

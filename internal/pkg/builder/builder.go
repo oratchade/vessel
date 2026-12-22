@@ -649,6 +649,8 @@ func update(
 				return "", nil, fmt.Errorf("builder.update: %w", err)
 			}
 			b.WriteString(strings.Join(predicates, " AND "))
+			// An OR in the caller's condition must not escape the join.
+			whereClause = "(" + whereClause + ")"
 			b.WriteString(" AND ")
 		}
 		b.WriteString(whereClause)
@@ -796,6 +798,8 @@ func delete(
 				return "", nil, fmt.Errorf("builder.delete: %w", err)
 			}
 			b.WriteString(strings.Join(predicates, " AND "))
+			// An OR in the caller's condition must not escape the join.
+			whereClause = "(" + whereClause + ")"
 			b.WriteString(" AND ")
 		}
 		b.WriteString(whereClause)
@@ -919,7 +923,7 @@ func joinPredicates(dialect cdt.SQLDialect, table string, joins []cdt.Join) ([]s
 			if len(onArgs) > 0 {
 				return nil, fmt.Errorf("join ON condition values are not supported")
 			}
-			predicates = append(predicates, onSQL)
+			predicates = append(predicates, "("+onSQL+")")
 		}
 	}
 	if len(predicates) == 0 {

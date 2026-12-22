@@ -62,7 +62,7 @@ func TestSelectRawProjectionJoinOnAndPagination(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	assert.Equal(t, `SELECT "id", "name" AS "employee_name", ip_address::text AS "ip_address" FROM "employees" LEFT JOIN "team_users" AS "tu" ON "employees"."id" = "tu"."employee_id" AND "tu"."deleted_at" IS NULL WHERE "employees"."active" = $1 ORDER BY "employees"."id" ASC LIMIT $2 OFFSET $3;`, query)
+	assert.Equal(t, `SELECT "id", "name" AS "employee_name", ip_address::text AS "ip_address" FROM "employees" LEFT JOIN "team_users" AS "tu" ON "employees"."id" = "tu"."employee_id" AND ("tu"."deleted_at" IS NULL) WHERE "employees"."active" = $1 ORDER BY "employees"."id" ASC LIMIT $2 OFFSET $3;`, query)
 	assert.Equal(t, []any{true, 10, 20}, args)
 }
 
@@ -688,7 +688,7 @@ func TestPostgresUpdateWithJoin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`UPDATE "users" SET "status" = $1 FROM "accounts" WHERE "users"."id" = "accounts"."user_id" AND "accounts"."verified" = $2;`,
+		`UPDATE "users" SET "status" = $1 FROM "accounts" WHERE "users"."id" = "accounts"."user_id" AND ("accounts"."verified" = $2);`,
 		query,
 	)
 	assert.Len(t, args, 2)
@@ -715,7 +715,7 @@ func TestPostgresUpdateWithJoinOnCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE "users"."id" = "a"."user_id" AND "a"."deleted_at" IS NULL AND "a"."verified" = $2;`,
+		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE "users"."id" = "a"."user_id" AND ("a"."deleted_at" IS NULL) AND ("a"."verified" = $2);`,
 		query,
 	)
 	assert.Equal(t, []any{"verified", true}, args)
@@ -741,7 +741,7 @@ func TestPostgresUpdateWithJoinOnOnlyCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE "a"."deleted_at" IS NULL AND "users"."account_id" = $2;`,
+		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE ("a"."deleted_at" IS NULL) AND ("users"."account_id" = $2);`,
 		query,
 	)
 	assert.Equal(t, []any{"archived", 10}, args)
@@ -768,7 +768,7 @@ func TestPostgresDeleteWithJoin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`DELETE FROM "users" USING "logs" WHERE "users"."id" = "logs"."user_id" AND "logs"."action" = $1;`,
+		`DELETE FROM "users" USING "logs" WHERE "users"."id" = "logs"."user_id" AND ("logs"."action" = $1);`,
 		query,
 	)
 	assert.Len(t, args, 1)
@@ -794,7 +794,7 @@ func TestPostgresDeleteWithJoinOnCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`DELETE FROM "users" USING "logs" AS "l" WHERE "users"."id" = "l"."user_id" AND "l"."deleted_at" IS NULL AND "l"."action" = $1;`,
+		`DELETE FROM "users" USING "logs" AS "l" WHERE "users"."id" = "l"."user_id" AND ("l"."deleted_at" IS NULL) AND ("l"."action" = $1);`,
 		query,
 	)
 	assert.Equal(t, []any{"delete_request"}, args)
@@ -885,7 +885,7 @@ func TestSQLiteUpdateWithJoin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		"UPDATE `users` SET `active` = ? FROM `profiles` WHERE `users`.`id` = `profiles`.`user_id` AND `profiles`.`verified` = ?;",
+		"UPDATE `users` SET `active` = ? FROM `profiles` WHERE `users`.`id` = `profiles`.`user_id` AND (`profiles`.`verified` = ?);",
 		query,
 	)
 	assert.Len(t, args, 2)
@@ -912,7 +912,7 @@ func TestSQLiteUpdateWithJoinOnCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		"UPDATE `users` SET `active` = ? FROM `profiles` AS `p` WHERE `users`.`id` = `p`.`user_id` AND `p`.`deleted_at` IS NULL AND `p`.`verified` = ?;",
+		"UPDATE `users` SET `active` = ? FROM `profiles` AS `p` WHERE `users`.`id` = `p`.`user_id` AND (`p`.`deleted_at` IS NULL) AND (`p`.`verified` = ?);",
 		query,
 	)
 	assert.Equal(t, []any{1, 1}, args)

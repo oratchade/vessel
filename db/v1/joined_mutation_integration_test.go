@@ -1,0 +1,54 @@
+//go:build integration
+
+package v1_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	v1 "tounilab.com/vessel/db/v1"
+	cdt "tounilab.com/vessel/pkg/query/condition"
+)
+
+var stopsOfRoute = cdt.Join{
+	Type: "INNER", Table: "vessel_stops", Alias: "s", Conditions: cdt.JoinCdts{{Left: "id", Right: "route_id"}},
+}
+
+func routes(t *testing.T, db v1.DB) []string {
+	t.Helper()
+	return read(t, v1.NewFluentDB(db).Select("vessel_routes").OrderByAsc("id"), "id", "status", "total")
+}
+
+// An OR in the caller's condition stays inside the join: only joined rows can
+// match, in SELECT, UPDATE and DELETE.
+func TestOrStaysInsideTheJoin(t *testing.T) {
+	either := cdt.NewOr().Conditions(
+		cdt.Compare(cdt.Col("s.points"), ">", 100),
+		cdt.Compare(cdt.Col("vessel_routes.total"), ">", 0),
+	)
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		ctx := context.Background()
+
+		onEither := stopsOfRoute
+		onEither.On = cdt.NewOr().Conditions(cdt.IsNull("s.id"), cdt.IsNotNull("s.points"))
+		assert.Equal(t, []string{"1|1", "1|2", "3|3"}, read(t, fdb.Select("vessel_routes").
+			ColumnAs("vessel_routes.id", "route").ColumnAs("s.id", "stop").
+			Join(onEither).OrderByAsc("vessel_routes.id").OrderByAsc("s.id"), "route", "stop"))
+
+		_, err := fdb.Update("vessel_routes").Set("total", 99).Join(stopsOfRoute).Where(either).Exec(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|open|99", "2|open|20", "3|done|99", "4|done|40"}, routes(t, db))
+
+		if driver == "sqlite" {
+			return
+		}
+		_, err = fdb.Delete().From("vessel_routes").Join(stopsOfRoute).Where(either).Exec(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"2|open|20", "4|done|40"}, routes(t, db))
+	})
+}
