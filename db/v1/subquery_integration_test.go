@@ -215,3 +215,61 @@ func TestLateSubqueryInAJoinedUpdate(t *testing.T) {
 		assert.Equal(t, []string{"1|open|0", "2|open|20", "3|done|10", "4|done|40"}, routes(t, db))
 	})
 }
+
+// The same holds when the changed table is the one MySQL reads first, here for
+// want of an index on its status.
+func TestLateSubqueryWhereTheChangedTableIsReadFirst(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {
+		fillRoutes(t, db)
+		fillTable(t, db, "vessel_statuses", "name VARCHAR(20) PRIMARY KEY", "('open')", "('done')")
+		fdb := v1.NewFluentDB(db)
+		before := fdb.Select("vessel_routes").As("o").ColumnExpr(cdt.Sum(cdt.Col("o.total")), "").
+			Where(cdt.Compare(cdt.Col("o.id"), "<", cdt.Col("vessel_routes.id"))).Subquery()
+		_, err := fdb.Update("vessel_routes").
+			Set("total", cdt.Case().When(cdt.Compare(cdt.Col("vessel_routes.id"), "=", 1), 0).Else(before)).
+			Join(cdt.Join{Table: "vessel_statuses", Alias: "w", On: same("w.name", "vessel_routes.status")}).
+			Where(cdt.Compare(cdt.Col("vessel_routes.id"), ">", 0)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|open|0", "2|open|10", "3|done|30", "4|done|60"}, routes(t, db))
+	})
+}
+
+// A query two levels down names a column of the query around it, with or
+// without its qualifier.
+func TestSubqueryNamesTheQueryAroundIt(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {
+		fdb := v1.NewFluentDB(db)
+		for _, points := range []string{"points", "s.points"} {
+			fillRoutes(t, db)
+			route := fdb.Select("vessel_routes", "r.id").As("r").Where(cdt.Compare(cdt.Col(points), ">=", 5)).Subquery()
+			best := fdb.Select("vessel_stops", "s.points").As("s").Where(cdt.Exists(route)).
+				OrderByAsc("s.points").Limit(1).Subquery()
+			_, err := fdb.Update("vessel_routes").Set("total", best).
+				Where(cdt.Compare(cdt.Col("id"), "<", 3)).Exec(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, []string{"1|open|5", "2|open|5", "3|done|30", "4|done|40"}, routes(t, db), points)
+		}
+	})
+}
+
+// A statement changes a tree of its own rows, its columns qualified or not.
+func TestChangeASubtree(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		fdb := v1.NewFluentDB(db)
+		for name, parent := range map[string]string{"qualified": "p.parent", "not qualified": "parent"} {
+			fillTable(t, db, "vessel_places", "id INTEGER PRIMARY KEY, parent INTEGER",
+				"(1, NULL)", "(2, 1)", "(3, 2)", "(4, NULL)", "(5, 4)")
+			tree := v1.Recursive("tree", []string{"tree_id"},
+				fdb.Select("vessel_places", "id").Where(cdt.Compare(cdt.Col("id"), "=", 1)).Subquery(),
+				fdb.Select("vessel_places", "p.id").As("p").InnerJoinOn("tree", "t", same(parent, "t.tree_id")).Subquery())
+			_, err := fdb.Delete().From("vessel_places").
+				Where(cdt.In("id", fdb.Select("tree", "tree_id").WithRecursive(tree).Subquery())).Exec(context.Background())
+			if driver == "sqlserver" { // takes With only on the outermost statement
+				require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+				return
+			}
+			require.NoError(t, err, name)
+			assert.Equal(t, []string{"4", "5"}, read(t, fdb.Select("vessel_places", "id").OrderByAsc("id"), "id"), name)
+		}
+	})
+}

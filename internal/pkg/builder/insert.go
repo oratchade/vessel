@@ -237,7 +237,8 @@ func (i insertion) updateReadsTarget(correlated bool) error {
 		return nil
 	}
 	return fmt.Errorf(
-		"%s upsert of several rows, or with a subquery that refers to the row, on the same table: %w",
+		"%s upsert of several rows, or with a subquery on the same table that may refer to a row around it; "+
+			"qualify its columns if it does not: %w",
 		i.dialect.Name(), cdt.ErrUnsupportedFeature,
 	)
 }

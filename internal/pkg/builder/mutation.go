@@ -138,7 +138,7 @@ func (m mutation) render(writeHead func(mutation, *writer)) (string, []any, erro
 				"use Exists instead of the join: %w", m.kind, m.dialect.Name(), cdt.ErrUnsupportedFeature,
 		)
 	}
-	m.readFirst = len(m.joins) == 0 // a joined UPDATE already reads first
+	m.readFirst = true
 	return write(m)
 }
 

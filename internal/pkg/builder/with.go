@@ -63,6 +63,8 @@ func cteSQL(dialect cdt.SQLDialect, cte options.CTE, paramBase int) (string, []a
 	if cte.Name == "" || cte.Query == nil {
 		return "", nil, fmt.Errorf("needs a name and a query")
 	}
+	// Like a query in FROM, it does not see the tables of its own statement.
+	dialect = cdt.WithScope(dialect, func(s *scope.Scope) { s.Joined = s.JoinedOutside })
 	w := newWriter(paramBase)
 	w.text(dialect.QuoteIdentifier(cte.Name))
 	if len(cte.Columns) > 0 {

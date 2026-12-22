@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/operator"
+	"tounilab.com/vessel/internal/pkg/scope"
 )
 
 const innerJoin = "INNER"
@@ -91,6 +92,9 @@ func (j *Join) Source(dialect SQLDialect, paramBase int) (string, []any, error) 
 	}
 	if j.Query == nil {
 		return TableSQL(dialect, j.Table, j.Alias), nil, nil
+	}
+	if j.Lateral { // it also sees the tables beside it
+		dialect = WithScope(dialect, func(s *scope.Scope) { s.JoinedOutside = s.Joined })
 	}
 	return DerivedSQL(dialect, j.Query, j.Alias, paramBase)
 }

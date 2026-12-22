@@ -46,3 +46,25 @@ func TestJoinedUpdateIgnoresTheOtherTablesColumns(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "UPDATE `t` INNER JOIN `s` ON `t`.`id` = `s`.`t_id` SET `t`.`a` = `s`.`b`, `t`.`b` = `s`.`a`;", sql)
 }
+
+// Raw SQL names columns too: with or without quotes, a qualifier or capitals,
+// but not those of another table.
+func TestUpdateOrdersRawAssignmentsOnMySQL(t *testing.T) {
+	for raw, ordered := range map[string]bool{
+		"b": true, "B + 1": true, "`b`": true, "`t` . `b`": true, "db.t.b": true, "f(x,b)": true,
+		"s.b": false, "`s`.`b`": false, "bb": false,
+		// Text and the incoming row are not the old row, where that is certain.
+		"'b'": false, "'it''s b'": false, "VALUES(b)": false, "values ( `b` )": false,
+		"concat('b', b)": true, `'\\' + b + ''`: true, `"it's" + b + 'x'`: true, "1 /* ' */ + b + 'x'": true,
+		"1 -- '\n + b + 'x'": true, "`it's` + b + 'x'": true,
+	} {
+		sql, _, err := builder.NewMySQLQueryBuilder(&sqldialect.MySQLDialect{}).
+			Update("t", map[string]any{"b": 1, "c": cdt.RawExpr(raw)}, nil, nil, nil)
+		require.NoError(t, err)
+		want := "UPDATE `t` SET `b` = ?, `c` = " + raw + ";"
+		if ordered {
+			want = "UPDATE `t` SET `c` = " + raw + ", `b` = ?;"
+		}
+		assert.Equal(t, want, sql)
+	}
+}

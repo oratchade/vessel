@@ -23,6 +23,7 @@ func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, er
 	used := &references{own: q.names()}
 	inner := cdt.WithScope(dialect, func(s *scope.Scope) {
 		s.Nested, s.InList, s.Derived = true, false, false
+		s.Joined, s.JoinedOutside = true, outer.Joined
 		s.UnionMember, s.RecursiveStep, s.Copy = false, false, ""
 		s.Locked, s.LockHint, s.Aggregate = nil, "", nil
 		s.Column, s.Raw = used.column, used.raw
@@ -77,11 +78,12 @@ func (q Select) mysqlNested(
 ) (string, []any, error) {
 	limited := q.Opts != nil && (q.Opts.Limit != nil || q.Opts.Offset != nil)
 	if q.reads(outer.Target) {
-		if !used.mayReachOut(outer.Joined) && !q.repeatsNames() {
+		if q.derivable(outer, used) {
 			return mysqlDerived(dialect, sql), args, nil
 		}
 		if lockOf(q.Opts) != nil {
-			return "", nil, lockRefused("the changed table, in a query that refers to the changed row, on mysql")
+			return "", nil, lockRefused("the changed table, in a query that may refer to a row around it, on mysql; " +
+				"qualify its columns if it does not")
 		}
 		var err error
 		copied := cdt.WithScope(dialect, func(s *scope.Scope) { s.Copy = outer.Target })
@@ -93,6 +95,13 @@ func (q Select) mysqlNested(
 		sql = mysqlDerived(dialect, sql)
 	}
 	return sql, args, nil
+}
+
+// derivable reports whether the query can go in a derived table: it needs none
+// of the statement around it, its columns have names of their own, and it is no
+// recursive step, which may not name its own query in there.
+func (q Select) derivable(outer scope.Scope, used *references) bool {
+	return !outer.RecursiveStep && !used.mayReachOut(outer.Joined) && !q.repeatsNames()
 }
 
 // mysqlDerived puts a query in a derived table MySQL must run on its own. MySQL
@@ -176,7 +185,7 @@ func (r *references) report(outer scope.Scope) {
 
 // mayReachOut reports whether the query, which reads the changed table, may
 // refer to the statement around it. A bare name means the query's own table,
-// unless the statement joins other tables it could belong to.
+// unless there are other tables around it that it could belong to.
 func (r *references) mayReachOut(joined bool) bool {
 	return len(r.free) > 0 || (joined && len(r.bare) > 0) ||
 		slices.ContainsFunc(r.fragments, func(sql string) bool { return strings.Contains(sql, ".") })

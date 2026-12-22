@@ -123,8 +123,13 @@ func TestLockRefused(t *testing.T) {
 	_, _, err := raw.DeleteQuery("jobs", nil, nil, &options.QueryOptions{Lock: &options.Lock{Mode: options.LockUpdate}})
 	require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
 
-	// MySQL would read a copy of the table here, and lock none of its rows.
+	// A query in FROM does not see the tables beside it, so it is no copy.
 	mysql := rendererFor("mysql")
+	next := mysql.Select("jobs", "id").Where(eq("status", "new")).Limit(1).ForUpdate().Subquery()
+	_, _, err = mysql.Delete().From("jobs").Where(cdt.In("id", mysql.SelectFrom(next, "n").Subquery())).Query()
+	require.NoError(t, err)
+
+	// MySQL would read a copy of the table here, and lock none of its rows.
 	_, _, err = mysql.Delete().From("jobs").Where(cdt.Exists(mysql.Select("jobs").As("o").
 		Where(eq("o.next", cdt.Col("jobs.id"))).ForUpdate().Subquery())).Query()
 	require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)

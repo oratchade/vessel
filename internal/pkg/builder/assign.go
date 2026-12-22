@@ -3,6 +3,7 @@ package builder
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -32,6 +33,7 @@ func (a *assignments) add(prefix string, data map[string]any, paramBase int) err
 		reads := map[string]bool{}
 		dialect := cdt.WithScope(a.dialect, func(s *scope.Scope) {
 			s.Column = func(name string) { a.read(reads, name) }
+			s.Raw = func(sql string) { a.readRaw(reads, sql) }
 		})
 		sql, args, err := bindValue(dialect, data[col], paramBase)
 		if err != nil {
@@ -54,6 +56,35 @@ func (a *assignments) read(reads map[string]bool, name string) {
 		column = name[dot+1:]
 	}
 	reads[strings.ToLower(column)] = true
+}
+
+// nameInRaw matches a name in raw SQL, quoted or not, with its qualifier.
+var nameInRaw = regexp.MustCompile(
+	`(?:(\x60[^\x60]+\x60|[\p{L}\p{M}\p{N}_$]+)\s*\.\s*)?(\x60[^\x60]+\x60|[\p{L}\p{M}\p{N}_$]+)`,
+)
+
+// notOldRow matches what is no column of the old row: text, and the incoming
+// row of an upsert.
+var notOldRow = regexp.MustCompile(`'[^']*'|(?i)\bVALUES\s*\([^()']*\)`)
+
+// mayHideQuote matches what can hold a quote that begins or ends no text.
+var mayHideQuote = regexp.MustCompile(`[\\"#]|--|/\*|\x60[^\x60]*'[^\x60]*\x60`)
+
+// readRaw notes every word of raw SQL that may be a column of the changed
+// table, keywords included: at worst two columns that do not read each other
+// are refused, never assigned a wrong value. Text is left out only where no
+// escape, comment or other quote can hide where it ends.
+func (a *assignments) readRaw(reads map[string]bool, sql string) {
+	if !mayHideQuote.MatchString(sql) {
+		sql = notOldRow.ReplaceAllString(sql, "''")
+	}
+	for _, m := range nameInRaw.FindAllStringSubmatch(sql, -1) {
+		name := strings.Trim(m[2], "`")
+		if m[1] != "" {
+			name = strings.Trim(m[1], "`") + "." + name
+		}
+		a.read(reads, name)
+	}
 }
 
 // sql joins the list. MySQL assigns from left to right, and a value sees the

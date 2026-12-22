@@ -88,6 +88,44 @@ func TestSubqueryOnTheChangedTableSQL(t *testing.T) {
 	})
 }
 
+// MySQL reads a copy of the changed table where a name without a qualifier may
+// belong to a query around it, so also in a lateral join but not in FROM.
+func TestUnqualifiedNameInANestedQueryOnMySQL(t *testing.T) {
+	const table, aCopy = "FROM `jobs` AS `o`", "FROM (SELECT * FROM `jobs` LIMIT 18446744073709551615) AS `o`"
+	db := rendererFor("mysql")
+	open := db.Select("jobs", "o.id").As("o").Where(eq("grp", 1)).Subquery()
+	for name, tc := range map[string]struct {
+		query cdt.Query
+		want  string
+	}{
+		"one level":          {open, table},
+		"two levels":         {db.Select("groups").Where(cdt.Exists(open)).Subquery(), aCopy},
+		"from":               {db.SelectFrom(open, "x").Subquery(), table},
+		"from in two levels": {db.Select("groups").Where(cdt.Exists(db.SelectFrom(open, "x").Subquery())).Subquery(), aCopy},
+		"with":               {db.Select("x").With("x", open).Subquery(), table},
+		"with in two levels": {db.Select("groups").Where(cdt.Exists(db.Select("x").With("x", open).Subquery())).Subquery(), aCopy},
+		"lateral":            {db.Select("groups", "x.id").JoinLateral(open, "x").Subquery(), aCopy},
+	} {
+		sql, _, err := db.Update("jobs").Set("n", 1).Where(cdt.Exists(tc.query)).Query()
+		require.NoError(t, err)
+		assert.Contains(t, sql, tc.want, name)
+	}
+
+	// Where a copy is of no use, the error says how to be clear.
+	next := func(column string) cdt.Query {
+		return db.Select("groups", "id").Where(cdt.In("id",
+			db.Select("jobs", "o.id").As("o").Where(eq(column, 1)).ForUpdate().Subquery())).Subquery()
+	}
+	_, _, err := db.Delete().From("jobs").Where(cdt.In("id", next("grp"))).Query()
+	require.ErrorContains(t, err, "qualify its columns")
+	_, _, err = db.Delete().From("jobs").Where(cdt.In("id", next("o.grp"))).Query()
+	require.NoError(t, err)
+	_, _, err = db.Insert().Into("jobs").Values(map[string]any{"id": 1}).OnConflict("id").
+		DoUpdateSet(map[string]any{"n": db.Select("groups").ColumnExpr(cdt.Max(cdt.Col("n")), "").
+			Where(cdt.In("id", open)).Subquery()}).Query()
+	require.ErrorContains(t, err, "qualify its columns")
+}
+
 // A subquery on the changed table that MySQL or SQLite could only run on rows
 // already changed is refused, never run with another result.
 func TestSubqueryOnTheChangedTableRefused(t *testing.T) {

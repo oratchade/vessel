@@ -20,10 +20,12 @@ type Scope struct {
 	// that refers to its own recursive WITH.
 	UnionMember   bool
 	RecursiveStep bool
-	// Target is the table the statement changes; Joined says others are joined
-	// to it.
-	Target string
-	Joined bool
+	// Target is the table the statement changes. Joined says that a query here
+	// can also name the columns of other tables around it, and JoinedOutside the
+	// same for a query in FROM, which does not see the tables beside it.
+	Target        string
+	Joined        bool
+	JoinedOutside bool
 	// TargetRead, when set, is told that a subquery reads Target, and whether it
 	// may also refer to the statement around it.
 	TargetRead func(correlated bool)

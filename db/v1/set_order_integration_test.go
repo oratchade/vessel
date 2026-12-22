@@ -40,6 +40,29 @@ func TestSetReadsTheOldRow(t *testing.T) {
 	})
 }
 
+// Raw SQL in SET reads the old row too, whatever way it writes the column.
+func TestRawSetReadsTheOldRow(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		fdb := v1.NewFluentDB(db)
+		ctx := context.Background()
+		for _, raw := range []cdt.RawExpr{"points", "POINTS + 0", "COALESCE(vessel_stops.points, 0)"} {
+			fillRoutes(t, db)
+			_, err := fdb.Update("vessel_stops").Set("route_id", raw).Set("points", 0).
+				Where(cdt.Compare(cdt.Col("id"), "=", 3)).Exec(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"9|0"}, read(t, fdb.Select("vessel_stops").
+				Where(cdt.Compare(cdt.Col("id"), "=", 3)), "route_id", "points"), string(raw))
+		}
+		_, err := fdb.Update("vessel_stops").Set("route_id", cdt.RawExpr("points")).Set("points", cdt.RawExpr("route_id")).
+			Where(cdt.Compare(cdt.Col("id"), "=", 1)).Exec(ctx)
+		if driver == "mysql" {
+			require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+			return
+		}
+		require.NoError(t, err)
+	})
+}
+
 // An upsert's updates read the existing row the same way.
 func TestUpsertReadsTheOldRow(t *testing.T) {
 	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
