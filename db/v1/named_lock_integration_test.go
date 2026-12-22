@@ -119,3 +119,38 @@ func TestNamedLockIsReleasedWhenTheContextEnds(t *testing.T) {
 		assert.Eventually(t, func() bool { return free(t, db, "abandoned") }, 3*time.Second, 20*time.Millisecond)
 	})
 }
+
+// A context that ends while MySQL commits a transaction with a named lock does
+// not make a commit that succeeded look like one that failed: the caller would
+// do the work again.
+func TestNamedLockCommitReportsWhatHappened(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" {
+			t.Skip("only MySQL commits and then gives the lock back")
+		}
+		fillTable(t, db, "vessel_commits", "id INTEGER PRIMARY KEY")
+		failed, stored := map[int]bool{}, map[int]bool{}
+		const rounds = 100
+		for id := range rounds {
+			ctx, cancel := context.WithCancel(context.Background())
+			tx, err := db.Begin(ctx)
+			require.NoError(t, err)
+			require.NoError(t, tx.LockNamed(ctx, "commits"))
+			_, err = v1.NewFluentDB(tx).Insert().Into("vessel_commits").Set("id", id).Exec(ctx)
+			require.NoError(t, err)
+			stop := time.AfterFunc(time.Duration(id)*20*time.Microsecond, cancel)
+			failed[id] = tx.Commit(ctx) != nil
+			stop.Stop()
+			cancel()
+		}
+		time.Sleep(50 * time.Millisecond) // a cancelled transaction rolls back on its own
+		rows, err := v1.NewFluentDB(db).Select("vessel_commits", "id").Get(context.Background())
+		require.NoError(t, err)
+		for _, row := range rows {
+			stored[int(row["id"].(int64))] = true //nolint:forcetypeassert // a driver returning anything else fails the test
+		}
+		for id := range rounds {
+			assert.Equal(t, !failed[id], stored[id], "commit %d", id)
+		}
+	})
+}

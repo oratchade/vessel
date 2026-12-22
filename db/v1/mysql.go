@@ -1001,15 +1001,16 @@ func (m *MySQL) Commit(ctx context.Context) error {
 		m.safeLogger.QueryError(ctx, "mysql", "commit", "", 0, err)
 		return err
 	}
-	if err := m.endLocked(ctx, sqlTX, "COMMIT"); err != nil {
+	err := m.endLocked(ctx, sqlTX, "COMMIT")
+	switch {
+	case err != nil:
 		_ = sqlTX.Rollback()
-		err := fmt.Errorf("mysql.Commit: failed to commit transaction: %w", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		m.safeLogger.QueryError(ctx, "mysql", "commit", "", time.Since(startTime), err)
-		return err
+	case m.namedLock:
+		_ = sqlTX.Commit() // committed already; this fails when the context has ended since
+	default:
+		err = sqlTX.Commit()
 	}
-	if err := sqlTX.Commit(); err != nil {
+	if err != nil {
 		duration := time.Since(startTime)
 		err := fmt.Errorf("mysql.Commit: failed to commit transaction: %w", err)
 		span.RecordError(err)
