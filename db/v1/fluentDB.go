@@ -903,7 +903,10 @@ func (i *InsertBuilder) DoUpdate(columns ...string) *InsertBuilder {
 	return i
 }
 
-// DoUpdateSet makes the upsert set explicit values on conflict.
+// DoUpdateSet makes the upsert set explicit values on conflict. A value can be
+// computed from the existing row (its columns qualified with the table's name)
+// and from the row being inserted, through cdt.Incoming. The other inserted
+// columns are copied as well, unless DoUpdate names the ones to update.
 func (i *InsertBuilder) DoUpdateSet(data map[string]any) *InsertBuilder {
 	if i.upsertOpts == nil {
 		i.upsertOpts = &options.UpsertOptions{}
@@ -928,8 +931,8 @@ func (i *InsertBuilder) TargetWhere(cond cdt.Condition) *InsertBuilder {
 
 // UpdateWhere makes the conflict update conditional, rendered as
 // DO UPDATE SET ... WHERE <cond>. Conflicting rows that don't match are left
-// unchanged. Qualify columns with the table name. Requires DoUpdate or
-// DoUpdateSet; MySQL returns an error.
+// unchanged. Qualify columns with the table name; cdt.Incoming names the row
+// being inserted. Requires DoUpdate or DoUpdateSet; MySQL returns an error.
 func (i *InsertBuilder) UpdateWhere(cond cdt.Condition) *InsertBuilder {
 	if i.upsertOpts == nil {
 		i.upsertOpts = &options.UpsertOptions{}

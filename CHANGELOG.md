@@ -108,6 +108,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`condition.Incoming(col)`** (#112) is the row an upsert tried to insert, for
+  `DoUpdateSet` and `UpdateWhere`: add to a counter, keep the newer value, or
+  take over an expired lease without raw SQL. It is an error anywhere else.
 - **Table aliases** (#55). `As("r")` on the SELECT, UPDATE and DELETE builders,
   or `QueryOptions.Alias`, names the main table, so a table can be joined to
   itself and a subquery can name the row around it. `Count` keeps the alias.

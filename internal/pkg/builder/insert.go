@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"tounilab.com/vessel/internal/pkg/scope"
 	"tounilab.com/vessel/internal/pkg/sqldialect"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
@@ -122,11 +123,13 @@ func validateUpsertPredicates(dialect cdt.SQLDialect, up *options.UpsertOptions)
 
 // conflict renders the clause that handles an existing row.
 func (i insertion) conflict(paramBase int) (string, []any, error) {
+	updating := i
+	updating.dialect = cdt.WithScope(i.dialect, func(s *scope.Scope) { s.Upsert = true })
 	updates := i.upsert.Action == options.UpsertDoUpdate
 	w := newWriter(paramBase)
 	if isMySQLDialect(i.dialect) {
 		if updates {
-			w.part("ON DUPLICATE KEY UPDATE ", i.conflictUpdates)
+			w.part("ON DUPLICATE KEY UPDATE ", updating.conflictUpdates)
 			return w.done()
 		}
 		// Assigning a column to itself is MySQL's DO NOTHING.
@@ -141,8 +144,10 @@ func (i insertion) conflict(paramBase int) (string, []any, error) {
 		w.text(" DO NOTHING")
 		return w.done()
 	}
-	w.part(" DO UPDATE SET ", i.conflictUpdates)
-	w.part("", func(n int) (string, []any, error) { return conflictPredicate(i.dialect, i.upsert.UpdateWhere, n) })
+	w.part(" DO UPDATE SET ", updating.conflictUpdates)
+	w.part("", func(n int) (string, []any, error) {
+		return conflictPredicate(updating.dialect, i.upsert.UpdateWhere, n)
+	})
 	return w.done()
 }
 

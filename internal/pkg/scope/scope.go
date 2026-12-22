@@ -9,6 +9,8 @@ type Scope struct {
 	// aggregate or a grouping key.
 	NoSubqueries bool
 
+	// Upsert marks the part of an upsert that sees the incoming row.
+	Upsert bool
 	// Column, when set, is told the name of every column rendered, as the
 	// caller wrote it.
 	Column func(name string)
