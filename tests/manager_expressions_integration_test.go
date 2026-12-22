@@ -247,3 +247,35 @@ func TestIntegration_ManagerInsertsFromAQueryWithBatching(t *testing.T) {
 		})
 	}
 }
+
+// An insert that reads the table it writes runs on its own: in one statement
+// with others it would not see their rows, and MySQL would refuse them all.
+func TestIntegration_ManagerDoesNotBatchAnInsertThatReadsTheTable(t *testing.T) {
+	for _, testDB := range getFilteredDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			dm, raw := startExpressionManager(t, testDB, batchesOfThree)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			highest := v1.NewFluentDB(raw).Select(managerExprTable).ColumnExpr(cdt.Max(cdt.Col("n")), "").Subquery()
+			next := cdt.Compare(cdt.Coalesce(highest, 0), "+", 1)
+			values := []any{50, next, next}
+			want := []string{"10|50", "11|51", "12|52"}
+			if testDB.name != "MySQL" { // which refuses this raw SQL in any INSERT
+				raw := cdt.RawExpr("(SELECT MAX(n) + 1 FROM " + managerExprTable + ")")
+				values, want = append(values, raw, raw), append(want, "13|53", "14|54")
+			}
+			var pending []<-chan *manager.QueryResponse
+			for i, n := range values {
+				ch, err := dm.InsertAsync(ctx, managerExprTable, map[string]any{"id": 10 + i, "n": n}, nil)
+				require.NoError(t, err)
+				pending = append(pending, ch)
+			}
+			for _, ch := range pending {
+				assert.EqualValues(t, 1, received(t, ch, nil).ExecData.RowsAffected)
+			}
+			rows, err := raw.Get(ctx, managerExprTable, cdt.Cols("id", "n"), nil,
+				cdt.Compare(cdt.Col("id"), ">", 3), orderedBy(cdt.Col("id")))
+			assert.Equal(t, want, cells(t, rows, err, "id", "n"))
+		})
+	}
+}

@@ -432,7 +432,7 @@ func (de *DBEntry) handleBatchingWrite(
 	startTimer func(),
 	flush func(context.Context),
 ) {
-	if qd.Request != ReqInsert || qd.Data.Opts != nil && qd.Data.Opts.Select != nil {
+	if !batchable(qd) {
 		flush(ctx)
 		de.execute(ctx, qd, de.processWriteRequest)
 		return

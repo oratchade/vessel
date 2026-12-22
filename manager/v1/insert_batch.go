@@ -8,6 +8,9 @@ import (
 	"time"
 
 	db "tounilab.com/vessel/db/v1"
+	"tounilab.com/vessel/internal/pkg/scope"
+	"tounilab.com/vessel/internal/pkg/sqldialect"
+	"tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
 )
 
@@ -18,6 +21,30 @@ type insertBatch struct {
 	requests  []*Query
 	rows      []map[string]any
 	startedAt time.Time
+}
+
+// batchable reports whether a write can share one INSERT with those of other
+// callers. One that reads the table it writes cannot: it would not see their
+// rows, and MySQL refuses the statement for all of them.
+func batchable(q *Query) bool {
+	if q.Request != ReqInsert || (q.Data.Opts != nil && q.Data.Opts.Select != nil) {
+		return false
+	}
+	reads := false
+	// Any dialect finds the queries. A value this one cannot render goes alone,
+	// as does one that fails, which is then its own caller's error only.
+	dialect := condition.WithScope(sqldialect.PostgresDialect{}, func(s *scope.Scope) {
+		s.Target, s.TargetRead = q.Data.Table, func(bool) { reads = true }
+		s.Raw = func(sql string) { reads = reads || strings.Contains(strings.ToUpper(sql), "SELECT") }
+	})
+	for _, value := range q.Data.Data {
+		if expr, ok := value.(condition.Expression); ok {
+			if _, _, err := expr.ToSQL(dialect, 1); err != nil {
+				return false
+			}
+		}
+	}
+	return !reads
 }
 
 func (b *insertBatch) len() int {
