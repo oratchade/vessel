@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- An `UPDATE` or upsert on MySQL computes every value from the row as it was,
+  like the other databases. MySQL assigns from left to right, so a value could
+  read a column the same statement had just changed. Two columns assigned from
+  each other's old values are refused with `ErrUnsupportedFeature` there.
+
 - **Breaking:** an outer join in a joined `UPDATE` (PostgreSQL, SQLite) or
   `DELETE` (PostgreSQL) is refused with `ErrUnsupportedFeature`. It ran as an
   inner join and left out the rows without a match.

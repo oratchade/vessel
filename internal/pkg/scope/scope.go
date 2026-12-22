@@ -8,4 +8,8 @@ type Scope struct {
 	// NoSubqueries marks a position where MSSQL accepts no subquery: inside an
 	// aggregate or a grouping key.
 	NoSubqueries bool
+
+	// Column, when set, is told the name of every column rendered, as the
+	// caller wrote it.
+	Column func(name string)
 }

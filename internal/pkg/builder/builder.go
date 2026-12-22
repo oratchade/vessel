@@ -224,7 +224,7 @@ func upsert(
 			}
 			values = append(values, conflictValues...)
 		}
-		fragment, extraValues, err := upsertUpdateFragment(dialect, data, upsertOpts, len(values)+1)
+		fragment, extraValues, err := upsertUpdateFragment(dialect, table, data, upsertOpts, len(values)+1)
 		if err != nil {
 			return "", nil, err
 		}
@@ -296,7 +296,7 @@ func upserts(
 			}
 			values = append(values, conflictValues...)
 		}
-		fragment, extraValues, err := upsertUpdateFragment(dialect, data[0], upsertOpts, len(values)+1)
+		fragment, extraValues, err := upsertUpdateFragment(dialect, table, data[0], upsertOpts, len(values)+1)
 		if err != nil {
 			return "", nil, err
 		}
@@ -368,9 +368,9 @@ func conflictPredicate(dialect cdt.SQLDialect, cond cdt.Condition, paramBase int
 	return " WHERE " + sql, args, nil
 }
 
-//nolint:cyclop
 func upsertUpdateFragment(
 	dialect cdt.SQLDialect,
+	table string,
 	data map[string]any,
 	upsertOpts *options.UpsertOptions,
 	startIndex int,
@@ -379,51 +379,25 @@ func upsertUpdateFragment(
 	if err != nil {
 		return "", nil, err
 	}
-	if len(upsertOpts.UpdateValues) > 0 {
-		filtered := columns[:0]
-		for _, col := range columns {
-			if _, ok := upsertOpts.UpdateValues[col]; ok {
-				continue
-			}
-			filtered = append(filtered, col)
-		}
-		columns = filtered
+	incoming := "excluded.%s"
+	if isMySQLDialect(dialect) {
+		incoming = "VALUES(%s)"
 	}
-	setParts := make([]string, 0, len(columns)+len(upsertOpts.UpdateValues))
-	values := make([]any, 0, len(upsertOpts.UpdateValues))
-	index := startIndex
-
+	sets := assignments{dialect: dialect, table: table}
 	for _, col := range columns {
+		if _, ok := upsertOpts.UpdateValues[col]; ok {
+			continue
+		}
 		quoted := dialect.QuoteIdentifier(col)
-		switch {
-		case isMySQLDialect(dialect):
-			setParts = append(setParts, fmt.Sprintf("%s = VALUES(%s)", quoted, quoted))
-		default:
-			setParts = append(setParts, fmt.Sprintf("%s = excluded.%s", quoted, quoted))
-		}
+		sets.list = append(sets.list, assignment{column: col, sql: quoted + " = " + fmt.Sprintf(incoming, quoted)})
 	}
-
-	if len(upsertOpts.UpdateValues) > 0 {
-		valueColumns := make([]string, 0, len(upsertOpts.UpdateValues))
-		for col := range upsertOpts.UpdateValues {
-			valueColumns = append(valueColumns, col)
-		}
-		sort.Strings(valueColumns)
-		for _, col := range valueColumns {
-			placeholder, args, err := bindValue(dialect, upsertOpts.UpdateValues[col], index)
-			if err != nil {
-				return "", nil, fmt.Errorf("builder.upsert: update column %q: %w", col, err)
-			}
-			setParts = append(setParts, fmt.Sprintf("%s = %s", dialect.QuoteIdentifier(col), placeholder))
-			values = append(values, args...)
-			index += len(args)
-		}
+	if err := sets.add("", upsertOpts.UpdateValues, startIndex); err != nil {
+		return "", nil, fmt.Errorf("builder.upsert: update %w", err)
 	}
-
-	if len(setParts) == 0 {
+	if len(sets.list) == 0 {
 		return "", nil, fmt.Errorf("builder.upsert: no update columns provided")
 	}
-	return strings.Join(setParts, ", "), values, nil
+	return sets.sql()
 }
 
 func upsertUpdateColumns(data map[string]any, upsertOpts *options.UpsertOptions) ([]string, error) {

@@ -1,0 +1,58 @@
+//go:build integration
+
+package v1_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	v1 "tounilab.com/vessel/db/v1"
+	cdt "tounilab.com/vessel/pkg/query/condition"
+)
+
+// Every value in SET is computed from the row as it was before the UPDATE,
+// also from a column the same UPDATE changes.
+func TestSetReadsTheOldRow(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		ctx := context.Background()
+		_, err := fdb.Update("vessel_routes").
+			Set("status", "seen").
+			Set("total", cdt.Case().When(cdt.Compare(cdt.Col("status"), "=", "open"), 1).Else(0)).
+			Where(cdt.Compare(cdt.Col("id"), "<=", 3)).Exec(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|seen|1", "2|seen|1", "3|seen|0", "4|done|40"}, routes(t, db))
+
+		// Two columns that read each other have no order that works on MySQL.
+		_, err = fdb.Update("vessel_stops").Set("id", cdt.Col("points")).Set("points", cdt.Col("id")).
+			Where(cdt.Compare(cdt.Col("id"), "=", 3)).Exec(ctx)
+		if driver == "mysql" {
+			require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+			return
+		}
+		require.NoError(t, err)
+		assert.Equal(t, []string{"9|3"}, read(t, fdb.Select("vessel_stops").
+			Where(cdt.Compare(cdt.Col("route_id"), "=", 3)), "id", "points"))
+	})
+}
+
+// An upsert's updates read the existing row the same way.
+func TestUpsertReadsTheOldRow(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver == "sqlserver" {
+			t.Skip("MSSQL has no upsert")
+		}
+		fillRoutes(t, db)
+		_, err := v1.NewFluentDB(db).Insert().Into("vessel_routes").
+			Values(map[string]any{"id": 1, "status": "seen", "total": 5}).
+			OnConflict("id").DoUpdate("status").DoUpdateSet(map[string]any{
+			"total": cdt.Case().When(cdt.Compare(cdt.Col("vessel_routes.status"), "=", "open"), 1).Else(0),
+		}).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, "1|seen|1", routes(t, db)[0])
+	})
+}

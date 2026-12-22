@@ -80,6 +80,9 @@ func (c Column) ToSQL(dialect SQLDialect, _ int) (string, []any, error) {
 	if err := validIdentifier(c.name); err != nil {
 		return "", nil, err
 	}
+	if record := ScopeOf(dialect).Column; record != nil {
+		record(c.name)
+	}
 	return quoteParts(dialect, c.name), nil, nil
 }
 
