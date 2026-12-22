@@ -450,3 +450,44 @@ func TestSupportedOptions_SQLiteRendersExpressionsAsSQLite(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "GROUP BY sqlite HAVING sqlite ORDER BY sqlite ASC", frag)
 }
+
+// NULLS FIRST/LAST is native on PostgreSQL and SQLite; MySQL and MSSQL get a
+// CASE key on the same expression, bound a second time.
+func TestSupportedOptions_OrderByNulls(t *testing.T) {
+	key := condition.Compare(condition.Col("a"), "+", condition.Param(1))
+	opts := &options.QueryOptions{OrderBy: []options.OrderBy{
+		{Expr: key, Direction: "DESC", Nulls: "last"},
+		{Expr: condition.Col("id"), Direction: "ASC", Nulls: "FIRST"},
+	}}
+	for name, tc := range map[string]struct {
+		dialect interface {
+			SupportedOptions(definition.QueryType, *options.QueryOptions, int) (string, []any, error)
+		}
+		want string
+		args []any
+	}{
+		"postgres": {sd.PostgresDialect{}, `ORDER BY "a" + $2 DESC NULLS LAST, "id" ASC NULLS FIRST`, []any{1}},
+		"sqlite":   {sd.SQLiteDialect{}, "ORDER BY `a` + ? DESC NULLS LAST, `id` ASC NULLS FIRST", []any{1}},
+		"mysql": {
+			sd.MySQLDialect{},
+			"ORDER BY CASE WHEN (`a` + ?) IS NULL THEN 1 ELSE 0 END, `a` + ? DESC, " +
+				"CASE WHEN (`id`) IS NULL THEN 0 ELSE 1 END, `id` ASC",
+			[]any{1, 1},
+		},
+		"mssql": {
+			sd.MSSQLDialect{},
+			"ORDER BY CASE WHEN ([a] + @p2) IS NULL THEN 1 ELSE 0 END, [a] + @p3 DESC, " +
+				"CASE WHEN ([id]) IS NULL THEN 0 ELSE 1 END, [id] ASC",
+			[]any{1, 1},
+		},
+	} {
+		frag, args, err := tc.dialect.SupportedOptions(definition.QueryTypeSelect, opts, 2)
+		assert.NoError(t, err, name)
+		assert.Equal(t, tc.want, frag, name)
+		assert.Equal(t, tc.args, args, name)
+	}
+
+	bad := &options.QueryOptions{OrderBy: []options.OrderBy{{Expr: condition.Col("id"), Nulls: "MIDDLE"}}}
+	_, _, err := sd.PostgresDialect{}.SupportedOptions(definition.QueryTypeSelect, bad, 1)
+	assert.ErrorContains(t, err, `invalid ORDER BY nulls "MIDDLE"`)
+}

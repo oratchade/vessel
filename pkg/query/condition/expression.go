@@ -110,7 +110,7 @@ func (e *Expr) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 // written: wrapping ANY(...) or a subquery would change what it means.
 func operand(expr Expression, sql string) string {
 	switch expr.(type) {
-	case *Expr, *And, *Not, *InCondition, *Between, *insensitiveLike:
+	case *Expr, *And, *Not, *InCondition, *Between, *insensitiveLike, nullSafe, rowCompare:
 		return "(" + sql + ")"
 	default:
 		return sql

@@ -9,6 +9,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- NULL placement rejects unknown dialects during query construction.
+
+- PostgreSQL compares numeric row parameters numerically.
+
+- Row comparisons refuse dialects with unknown tuple syntax.
+
+- NullSafeEq and NullSafeNotEq accept a bound number compared with NULL on PostgreSQL.
+
+- MSSQL reuses the grouped expression when placing NULLs on a select-list alias.
+
+- PostgreSQL resolves parameters in window functions, partitions and sort keys.
+
+- Window keys place NULLs first ascending and last descending.
+
 - Explicit Param values stay bound even when their Go type implements Expression.
 
 - StringAgg orders NULL keys first ascending and last descending.
@@ -136,6 +150,30 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   JSON null or a missing path, on every database (MySQL would read a JSON null as
   `'null'`, SQLite a boolean as 1), a key named `null` included. Read scalars with
   it. An object or array is NULL on MSSQL.
+- **`condition.NullSafeEq(left, right)` and `NullSafeNotEq`** (#65): equality
+  that holds NULL equal to NULL, where `=` is never true beside one. Rendered as
+  `IS NOT DISTINCT FROM` on PostgreSQL and MSSQL, `<=>` on MySQL and `IS` on
+  SQLite; a nil value binds NULL.
+- **`condition.Sin`, `Cos`, `Radians`, `Asin`, `Sqrt`, `Power` and `Abs`** (#117),
+  enough for a haversine distance on every database. Arguments are cast to a
+  float, as MSSQL keeps an integer's type (`RADIANS(180)` is 3 there). `Sqrt` and
+  `Asin` are NULL outside their domain everywhere, where PostgreSQL and MSSQL
+  would fail the query. `Power` takes a whole, non-negative exponent only: the
+  databases disagree on the domain errors of the others.
+- **`options.OrderBy.Nulls` and `SelectBuilder.OrderByNulls`** (#28) place NULLs
+  `FIRST` or `LAST` the same way on every database, whose own placements differ
+  (PostgreSQL sorts NULL last ascending, the others first). Native on PostgreSQL
+  and SQLite; MySQL and MSSQL get a `CASE WHEN (key) IS NULL` sort key before the
+  key, which is therefore rendered and bound twice. Empty keeps today's output.
+- **`condition.RowLess`, `RowGreater`, `RowLessOrEqual` and `RowGreaterOrEqual`**
+  (#115): the row-value comparison `(a, b) < (x, y)` for keyset pages. Native on
+  PostgreSQL, MySQL and SQLite, expanded on MSSQL to `a < x OR (a = x AND b < y)`.
+  Keyset columns must be NOT NULL, and share one direction.
+- **`condition.Over(fn, window)`** (#60) with `RowNumber`, `Rank`, `Lag`, `Lead`,
+  `FirstValue`, the aggregates and the new `Count`, over a `NewWindow()` with
+  `PartitionBy` and `OrderBy`. The ranking and offset functions need the window
+  ordered, as MSSQL requires; `CountDistinct` and `StringAgg` are refused.
+  Keeping each partition's first row needs a subquery, which comes with #54.
 
 ### Changed (breaking)
 

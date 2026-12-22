@@ -15,6 +15,10 @@ const (
 	AscDirection = "ASC"
 	// DescDirection specifies descending sort order.
 	DescDirection = "DESC"
+	// NullsFirst sorts NULLs before every value, whatever the direction.
+	NullsFirst = "FIRST"
+	// NullsLast sorts NULLs after every value, whatever the direction.
+	NullsLast = "LAST"
 )
 
 // validateQueryOptions checks query options for validity and returns an error if invalid.
@@ -432,6 +436,16 @@ func (s *SelectBuilder) OrderByExpr(expr cdt.Expression, direction string) *Sele
 		Expr:      expr,
 		Direction: dir,
 	})
+	return s
+}
+
+// OrderByNulls adds an ORDER BY entry that places NULLs first or last
+// (NullsFirst, NullsLast) on every database, which otherwise disagree.
+//
+//	OrderByNulls(cdt.Col("completed_at"), v1.DescDirection, v1.NullsLast)
+func (s *SelectBuilder) OrderByNulls(expr cdt.Expression, direction, nulls string) *SelectBuilder {
+	s.OrderByExpr(expr, direction)
+	s.opts.OrderBy[len(s.opts.OrderBy)-1].Nulls = nulls
 	return s
 }
 

@@ -28,7 +28,8 @@ caller-owned inputs and should be trusted or allowlisted.
 | Upsert conditional update (`UpdateWhere`) | Unsupported, clear error | `DO UPDATE SET ... WHERE ...` | `DO UPDATE SET ... WHERE ...` | Unsupported, clear error |
 | Case-insensitive search | `LOWER(col) LIKE LOWER(?)` | `LOWER(col) LIKE LOWER(?)` | `LOWER(col) LIKE LOWER(?)` | `LOWER(col) LIKE LOWER(?)` |
 | Array membership | Expand values with `IN` | Expand values with `IN`; use raw SQL for `ANY` | Expand values with `IN` | Expand values with `IN` |
-| Latest per group/window SQL | Raw SQL | Raw SQL | Raw SQL | Raw SQL |
+| Window functions (`Over`) | Yes | Yes | Yes | Yes, ordered window required for ranking and offset |
+| Latest per group (window + filter) | Raw SQL until subqueries (#54) | Raw SQL until subqueries (#54) | Raw SQL until subqueries (#54) | Raw SQL until subqueries (#54) |
 | Typed scanning | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` |
 | Transaction options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options |
 | Savepoints | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVE TRANSACTION`; release unsupported |

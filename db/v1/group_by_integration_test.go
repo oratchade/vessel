@@ -57,6 +57,15 @@ func TestGroupByASelectedExpressionThatBindsValues(t *testing.T) {
 			got, err = v1.ScanRowsTo[groupRow](ctx, rows)
 			require.NoError(t, err)
 			assert.Equal(t, []groupRow{{101, 2}}, got)
+
+			rows, err = v1.NewFluentDB(db).Select(table).
+				ColumnExpr(bucket(), "bucket").ColumnExpr(cdt.RawExpr("COUNT(*)"), "trips").
+				GroupByExpr(bucket()).Having(cdt.Compare(cdt.RawExpr("COUNT(*)"), ">", 0)).
+				OrderByNulls(cdt.Col("bucket"), v1.AscDirection, v1.NullsLast).GetRaw(ctx)
+			require.NoError(t, err)
+			got, err = v1.ScanRowsTo[groupRow](ctx, rows)
+			require.NoError(t, err)
+			assert.Equal(t, []groupRow{{101, 2}, {102, 1}}, got)
 		})
 	}
 }

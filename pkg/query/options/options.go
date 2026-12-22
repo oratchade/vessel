@@ -56,6 +56,13 @@ type OrderBy struct {
 	// Direction specifies the sort direction: "ASC" or "DESC".
 	// Defaults to "ASC" if empty.
 	Direction string
+
+	// Nulls places NULLs "FIRST" or "LAST" (case-insensitive) on every
+	// database. Empty keeps the database's own placement, which differs:
+	// PostgreSQL sorts NULL as larger than any value, MySQL, SQLite and MSSQL
+	// as smaller. MySQL and MSSQL have no NULLS clause, so a CASE sort key on
+	// the same expression is rendered before it.
+	Nulls string
 }
 
 // QueryOptions holds optional parameters for SQL queries.

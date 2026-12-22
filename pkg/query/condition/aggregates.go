@@ -125,18 +125,11 @@ func (s StringAggExpr) orderBy(dialect SQLDialect, paramBase int) (string, []any
 	if s.order == nil {
 		return "", nil, nil
 	}
-	direction := strings.ToUpper(strings.TrimSpace(s.direction))
-	if direction == "" {
-		direction = "ASC"
-	}
-	if direction != "ASC" && direction != "DESC" {
-		return "", nil, fmt.Errorf("string agg: order direction %q is not ASC or DESC", s.direction)
-	}
-	sql, args, err := standaloneParam(dialect, s.order).ToSQL(dialect, paramBase)
+	sql, args, err := orderEntry(dialect, s.order, s.direction, paramBase)
 	if err != nil {
 		return "", nil, fmt.Errorf("string agg: order: %w", err)
 	}
-	return " ORDER BY " + sql + " " + orderDirection(dialect, direction), args, nil
+	return " ORDER BY " + sql, args, nil
 }
 
 // PostgreSQL alone sorts NULL above all non-NULL values.
