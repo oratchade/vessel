@@ -52,6 +52,24 @@ func TestJoinTypes(t *testing.T) {
 	}
 }
 
+// Pairs naming the same column on both sides join on every database.
+func TestJoinOnTheSameColumnName(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {
+		fillRoutes(t, db)
+		got := read(t, v1.NewFluentDB(db).Select("vessel_routes", "vessel_routes.id", "s.points").
+			Join(cdt.Join{
+				Type: "INNER", Table: "vessel_stops", Alias: "s",
+				Conditions: cdt.JoinCdts{{Left: "id", Right: "id"}, {Left: "status", Right: "status"}},
+			}).OrderByAsc("vessel_routes.id"), "id", "points")
+		assert.Empty(t, got)
+		got = read(t, v1.NewFluentDB(db).Select("vessel_routes", "s.points").
+			Join(cdt.Join{
+				Type: "INNER", Table: "vessel_stops", Alias: "s", Conditions: cdt.JoinCdts{{Left: "id", Right: "id"}},
+			}).OrderByAsc("s.points"), "points")
+		assert.Equal(t, []string{"1", "5", "7", "9"}, got)
+	})
+}
+
 // FULL joins run where the database has them; MySQL does not, and says so
 // when the query is built.
 func TestFullJoin(t *testing.T) {

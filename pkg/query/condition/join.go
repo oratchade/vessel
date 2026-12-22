@@ -28,7 +28,8 @@ func (j JoinCdts) on(table string, joinTable string, dialect SQLDialect) string 
 		columns = append(columns, dialect.QuoteIdentifier(cdt.Left))
 	}
 
-	if similar {
+	// MSSQL has no USING and spells the columns out below.
+	if similar && dialect.Name() != DialectMSSQL {
 		return fmt.Sprintf("%s (%s)", dialect.Operator(operator.Using), strings.Join(columns, ", "))
 	}
 
