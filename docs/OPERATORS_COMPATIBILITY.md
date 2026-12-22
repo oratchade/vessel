@@ -246,13 +246,19 @@ same, refuses, or cannot help.
 - **Parameter types on PostgreSQL.** Vessel supplies types for numeric,
   boolean and time parameters in conditional expressions. Use `Cast` to
   specify a different type explicitly.
+- **Integer casts.** `Cast` to `TypeInteger` or `TypeBigInt` rounds a fraction
+  on PostgreSQL and MySQL and truncates it on SQLite and MSSQL: `1.9` is 2 or 1.
+  Vessel leaves the cast alone, because truncating first refuses booleans on
+  PostgreSQL and loses digits of large ids on MySQL. Cast whole numbers.
 - **Sum's type.** An integer `Sum` can come back as a decimal on MySQL and
   overflows `INT` on MSSQL past 2^31, where the others widen it. Cast the
   argument to `TypeBigInt` when totals can be large.
 - **NULL ordering.** PostgreSQL sorts NULL as larger than any value, the others
   as smaller. Set `OrderBy.Nulls` and vessel renders the same placement
   everywhere. Window and `StringAgg` keys place NULLs first in ascending
-  order and last in descending order.
+  order and last in descending order. PostgreSQL then cannot read a window's
+  order from a plain index, even on a `NOT NULL` column, and sorts instead: for
+  a large table, create the index with the same placement, `(t NULLS FIRST)`.
 - **JSON on MSSQL.** `JSONText` reads scalars including strings longer than
   4000 characters. Its `OPENJSON` subquery requires a separate projection
   before grouping or aggregation. Vessel returns `ErrUnsupportedFeature`
@@ -260,7 +266,9 @@ same, refuses, or cannot help.
 - **GROUP BY with bound values.** A GROUP BY entry repeating a select-list
   expression that binds values reuses its placeholders on PostgreSQL and MSSQL,
   is accepted on SQLite and refused on MySQL with `ErrUnsupportedFeature`
-  ([FLUENTDB.md](./FLUENTDB.md#projections-group-by-and-having)).
+  ([FLUENTDB.md](./FLUENTDB.md#projections-group-by-and-having)). ORDER BY may
+  repeat it too. HAVING may not: PostgreSQL and MSSQL see new placeholders and
+  fail the query. Filter the rows with `Where` instead when you can.
 - **Floating-point overflow.** SQLite yields infinity where the others fail
   the query. Cannot help.
 - **Quoted literals on MySQL.** The few places vessel writes a literal (a
