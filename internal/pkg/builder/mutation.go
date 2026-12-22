@@ -249,9 +249,21 @@ func (m mutation) condition(paramBase int) (string, []any, error) {
 	return strings.Join(predicates, " AND "), args, nil
 }
 
+// validateChangeOptions refuses, on a statement that changes a table, options
+// only a SELECT has.
+func validateChangeOptions(opts *options.QueryOptions) error {
+	if len(withOf(opts)) > 0 {
+		return fmt.Errorf("%s belongs on a SELECT: %w", "With", cdt.ErrUnsupportedFeature)
+	}
+	return nil
+}
+
 func (m mutation) validate() error {
 	if m.opts == nil {
 		return nil
+	}
+	if err := validateChangeOptions(m.opts); err != nil {
+		return err
 	}
 	if m.opts.Offset != nil {
 		return fmt.Errorf("%s does not support Offset", m.kind)

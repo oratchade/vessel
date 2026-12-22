@@ -265,6 +265,41 @@ func (s *SelectBuilder) As(alias string) *SelectBuilder {
 	return s
 }
 
+// With names a query the SELECT can read like a table, in Select itself or in a
+// join. A later With can read an earlier one.
+//
+//	open := fdb.Select("routes", "id", "asset_id").Where(isOpen).Subquery()
+//	fdb.Select("open").With("open", open)
+func (s *SelectBuilder) With(name string, q cdt.Query) *SelectBuilder {
+	return s.withCTE(options.CTE{Name: name, Query: q})
+}
+
+// WithRecursive adds a recursive query built by Recursive.
+func (s *SelectBuilder) WithRecursive(cte options.CTE) *SelectBuilder { return s.withCTE(cte) }
+
+func (s *SelectBuilder) withCTE(cte options.CTE) *SelectBuilder {
+	ensureQueryOptions(&s.opts)
+	s.opts.With = append(s.opts.With, cte)
+	return s
+}
+
+// Recursive is a query over rows that point to each other, such as a tree:
+// anchor returns the first rows, and step, which reads the query by its name,
+// the rows next to those of the round before, until it finds none.
+//
+//	up := v1.Recursive("up", []string{"id", "parent_id"},
+//	    fdb.Select("places", "id", "parent_id").Where(isStart).Subquery(),
+//	    fdb.Select("places", "p.id", "p.parent_id").As("p").
+//	        InnerJoinOn("up", "u", cdt.Compare(cdt.Col("p.id"), "=", cdt.Col("u.parent_id"))).Subquery())
+//	fdb.Select("up", "id").WithRecursive(up)
+//
+// Rows that point in a circle never end: MySQL and MSSQL stop with an error
+// after 1000 rounds, PostgreSQL and SQLite do not stop. Count the rounds in a
+// column and compare it in step when the data can hold a circle.
+func Recursive(name string, columns []string, anchor, step cdt.Query) options.CTE {
+	return options.CTE{Name: name, Columns: columns, Query: anchor, Step: step}
+}
+
 // Where adds a WHERE condition to the SELECT query.
 // Conditions are combined with any existing conditions using AND logic.
 //
@@ -589,6 +624,7 @@ func (s *SelectBuilder) Subquery() cdt.Query {
 		frozen := *s.opts
 		frozen.GroupBy = slices.Clone(frozen.GroupBy)
 		frozen.OrderBy = slices.Clone(frozen.OrderBy)
+		frozen.With = slices.Clone(frozen.With)
 		opts = &frozen
 	}
 	return subquery{builder.Select{
@@ -752,10 +788,10 @@ func (s *SelectBuilder) CountQuery(alias ...string) (string, []any, error) {
 
 // countOptions keeps the options that say which rows there are to count.
 func (s *SelectBuilder) countOptions() *options.QueryOptions {
-	if s.opts == nil || s.opts.Alias == "" {
+	if s.opts == nil || (s.opts.Alias == "" && len(s.opts.With) == 0) {
 		return nil
 	}
-	return &options.QueryOptions{Alias: s.opts.Alias}
+	return &options.QueryOptions{Alias: s.opts.Alias, With: s.opts.With}
 }
 
 func countProjection(alias ...string) cdt.Expression {

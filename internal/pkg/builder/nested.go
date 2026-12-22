@@ -16,17 +16,13 @@ const nestedAlias = "vessel_rows"
 // Nested renders the SELECT inside another statement, without parentheses.
 func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
 	outer := cdt.ScopeOf(dialect)
-	if outer.NoSubqueries {
-		return "", nil, fmt.Errorf(
-			"%s subquery in an aggregate or GROUP BY: %w", dialect.Name(), cdt.ErrUnsupportedFeature,
-		)
+	if err := q.nestable(dialect, outer); err != nil {
+		return "", nil, err
 	}
-	if isMSSQLDialect(dialect) {
-		q.Opts = withoutPointlessOrder(q.Opts)
-	}
+	q.Opts = withoutPointlessOrder(dialect, q.Opts)
 	used := &references{own: q.names()}
 	inner := cdt.WithScope(dialect, func(s *scope.Scope) {
-		s.InList, s.Copy = false, ""
+		s.InList, s.UnionMember, s.RecursiveStep, s.Copy = false, false, false, ""
 		s.Column, s.Raw = used.column, used.raw
 	})
 	sql, args, err := q.sql(inner, paramBase)
@@ -38,9 +34,39 @@ func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, er
 		outer.TargetRead(used.mayReachOut(outer.Joined))
 	}
 	if isMySQLDialect(dialect) {
-		return q.mysqlNested(inner, outer, used, sql, args, paramBase)
+		if sql, args, err = q.mysqlNested(inner, outer, used, sql, args, paramBase); err != nil {
+			return "", nil, err
+		}
 	}
-	return sql, args, nil
+	return q.asMember(dialect, outer, sql), args, nil
+}
+
+// asMember wraps a member of a union whose own clauses would otherwise belong
+// to the whole union.
+func (q Select) asMember(dialect cdt.SQLDialect, outer scope.Scope, sql string) string {
+	if !outer.UnionMember || (!q.ordersOrLimits() && len(withOf(q.Opts)) == 0) {
+		return sql
+	}
+	return "SELECT * FROM (" + sql + ") AS " + dialect.QuoteIdentifier(nestedAlias)
+}
+
+// nestable refuses a query its place does not allow.
+func (q Select) nestable(dialect cdt.SQLDialect, outer scope.Scope) error {
+	switch {
+	case outer.NoSubqueries:
+		return fmt.Errorf("%s subquery in an aggregate or GROUP BY: %w", dialect.Name(), cdt.ErrUnsupportedFeature)
+	case isMSSQLDialect(dialect) && len(withOf(q.Opts)) > 0:
+		return fmt.Errorf(
+			"mssql With inside a nested query; put it on the outermost statement: %w", cdt.ErrUnsupportedFeature,
+		)
+	case outer.RecursiveStep && q.ordersOrLimits():
+		return fmt.Errorf("OrderBy, Limit or Offset in a recursive step: %w", cdt.ErrUnsupportedFeature)
+	}
+	return nil
+}
+
+func (q Select) ordersOrLimits() bool {
+	return q.Opts != nil && (len(q.Opts.OrderBy) > 0 || q.Opts.Limit != nil || q.Opts.Offset != nil)
 }
 
 // mysqlNested rewrites the rendered query where MySQL refuses it as it is.
@@ -76,8 +102,8 @@ func mysqlDerived(dialect cdt.SQLDialect, sql string) string {
 
 // withoutPointlessOrder drops an ORDER BY that picks no rows: it has no effect
 // inside another statement, and MSSQL refuses it there.
-func withoutPointlessOrder(opts *options.QueryOptions) *options.QueryOptions {
-	if opts == nil || len(opts.OrderBy) == 0 || opts.Limit != nil || opts.Offset != nil {
+func withoutPointlessOrder(dialect cdt.SQLDialect, opts *options.QueryOptions) *options.QueryOptions {
+	if !isMSSQLDialect(dialect) || opts == nil || len(opts.OrderBy) == 0 || opts.Limit != nil || opts.Offset != nil {
 		return opts
 	}
 	unordered := *opts

@@ -291,5 +291,5 @@ func validateInsertOptions(opts *options.QueryOptions) error {
 	if aliasOf(opts) != "" {
 		return fmt.Errorf("INSERT does not support Alias")
 	}
-	return nil
+	return validateChangeOptions(opts)
 }

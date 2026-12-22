@@ -47,7 +47,7 @@ func (b *SQLBuilder) Select(
 	if err != nil {
 		return "", nil, fmt.Errorf("select %s Builder: error building select query: %w", b.dialect.Name(), err)
 	}
-	return q + ";", v, nil
+	return q + recursionLimit(b.dialect, withOf(opts)) + ";", v, nil
 }
 
 // Insert implements the QueryBuilder interface.

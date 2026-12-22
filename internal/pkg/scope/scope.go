@@ -12,6 +12,10 @@ type Scope struct {
 	Upsert bool
 	// InList marks a query directly inside IN (...).
 	InList bool
+	// UnionMember marks a query between UNION ALLs, and RecursiveStep the one
+	// that refers to its own recursive WITH.
+	UnionMember   bool
+	RecursiveStep bool
 	// Target is the table the statement changes; Joined says others are joined
 	// to it.
 	Target string

@@ -97,6 +97,8 @@ func (w *writer) done() (string, []any, error) {
 // from paramBase, so it can stand alone or inside another statement.
 func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
 	w := newWriter(paramBase)
+	w.part("", func(n int) (string, []any, error) { return withSQL(dialect, withOf(q.Opts), n) })
+	first := w.next()
 	w.part("SELECT ", func(n int) (string, []any, error) { return selectList(dialect, q.Columns, n) })
 	main := tableRef{q.Table, aliasOf(q.Opts)}
 	w.text(" FROM ", main.sql(dialect))
@@ -107,7 +109,7 @@ func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error
 		w.part(" WHERE ", func(n int) (string, []any, error) { return q.Where.ToSQL(dialect, n) })
 	}
 	w.part(" ", func(n int) (string, []any, error) {
-		opts, err := groupBySelected(dialect, q.Columns, nullsOnAlias(dialect, q.Columns, q.Opts), paramBase)
+		opts, err := groupBySelected(dialect, q.Columns, nullsOnAlias(dialect, q.Columns, q.Opts), first)
 		if err != nil {
 			return "", nil, err
 		}

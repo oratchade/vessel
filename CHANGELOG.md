@@ -108,6 +108,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`With` and `WithRecursive`** (#57) name queries the SELECT reads like tables,
+  such as a window function to filter on (#60) or, through `Recursive`, a tree.
+  MSSQL recurses 1000 levels, as MySQL does, instead of 100, and takes them only
+  on the outermost statement.
 - **Subqueries** (#54). `SelectBuilder.Subquery()` freezes a SELECT for use inside
   another statement: `condition.Exists` and `NotExists`, `In` and `NotIn` over a
   query, or as a value or a selected column. It can refer to the row around it by

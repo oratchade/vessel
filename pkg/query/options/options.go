@@ -65,6 +65,20 @@ type OrderBy struct {
 	Nulls string
 }
 
+// CTE is one named query of a WITH clause.
+type CTE struct {
+	Name string
+
+	// Columns renames the query's columns. Required when Step is set.
+	Columns []string
+
+	Query condition.Query
+
+	// Step makes the CTE recursive: it reads the CTE by name and runs, adding
+	// its rows, until it returns none.
+	Step condition.Query
+}
+
 // QueryOptions holds optional parameters for SQL queries.
 // Each field is documented with its intended usage and applicable query types.
 //
@@ -86,6 +100,10 @@ type QueryOptions struct {
 	// of a join and Returning then use it instead of the table's name.
 	// Applies to: SELECT, UPDATE, DELETE.
 	Alias string
+
+	// With names queries ahead of the statement, which reads them like tables.
+	// Applies to: SELECT.
+	With []CTE
 
 	// Limit specifies the maximum number of rows to return.
 	// Applies to: SELECT, UPDATE, DELETE.
