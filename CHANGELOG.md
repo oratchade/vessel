@@ -116,6 +116,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Named locks** (#61). `Tx.LockNamed` waits for a name of your choosing and holds it
+  until the transaction ends, and `TryLockNamed` does not wait. **Breaking** for a
+  type of your own that implements `Tx`: it needs the two methods.
 - **Row locks** (#56). `ForUpdate` and `ForShare` keep the rows a SELECT reads from
   other transactions, `SkipLocked` leaves out rows others hold and `NoWait` fails
   with the new `dberror.ErrLockNotAvailable`. They need `WithTx`, or a place in a

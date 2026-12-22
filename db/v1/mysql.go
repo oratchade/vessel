@@ -107,13 +107,14 @@ type MySQL struct {
 	queryBuilder builder.QueryBuilder // Query builder for constructing SQL queries
 	safeLogger   *SafeLogger          // Nil-safe logger wrapper (created once, reused)
 	errorMapper  dberror.ErrorMapper  // Error mapper for standardizing database errors
+	namedLock    bool                 // This transaction may hold a named lock
 }
 
 // newMySQL initializes a new MySQL connection using the provided config.
 func newMySQL(cfg MysqlConfig, logger Logger) (*MySQL, error) {
 	dsn := cfg.DSN()
 
-	db, err := sql.Open("mysql", dsn)
+	db, err := openMySQL(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open MySQL connection: %w", err)
 	}
@@ -983,8 +984,6 @@ func (m *MySQL) Close() error {
 }
 
 // Commit implements the Tx interface method to commit the transaction.
-//
-//nolint:dupl
 func (m *MySQL) Commit(ctx context.Context) error {
 	startTime := time.Now()
 	_, span := oh.UseTracer(ctx, "mysql.Commit",
@@ -1002,6 +1001,14 @@ func (m *MySQL) Commit(ctx context.Context) error {
 		m.safeLogger.QueryError(ctx, "mysql", "commit", "", 0, err)
 		return err
 	}
+	if err := m.endLocked(ctx, sqlTX, "COMMIT"); err != nil {
+		_ = sqlTX.Rollback()
+		err := fmt.Errorf("mysql.Commit: failed to commit transaction: %w", err)
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		m.safeLogger.QueryError(ctx, "mysql", "commit", "", time.Since(startTime), err)
+		return err
+	}
 	if err := sqlTX.Commit(); err != nil {
 		duration := time.Since(startTime)
 		err := fmt.Errorf("mysql.Commit: failed to commit transaction: %w", err)
@@ -1017,8 +1024,6 @@ func (m *MySQL) Commit(ctx context.Context) error {
 }
 
 // Rollback implements the Tx interface method to rollback the transaction.
-//
-//nolint:dupl
 func (m *MySQL) Rollback(ctx context.Context) error {
 	startTime := time.Now()
 	_, span := oh.UseTracer(ctx, "mysql.Rollback",
@@ -1036,6 +1041,7 @@ func (m *MySQL) Rollback(ctx context.Context) error {
 		m.safeLogger.QueryError(ctx, "mysql", "rollback", "", 0, err)
 		return err
 	}
+	_ = m.endLocked(ctx, sqlTX, "ROLLBACK") // a failure is Rollback's to report
 	if err := sqlTX.Rollback(); err != nil {
 		duration := time.Since(startTime)
 		err := fmt.Errorf("mysql.Rollback: failed to rollback transaction: %w", err)
