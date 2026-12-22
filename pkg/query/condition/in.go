@@ -19,12 +19,13 @@ func NewIn() *InCondition {
 	}
 }
 
-// In creates a column IN (...) condition.
+// In creates a column IN (...) condition, over values or over one Query.
 func In(column string, values ...any) Condition {
 	return NewIn().Column(column).Values(values...)
 }
 
-// NotIn creates a column NOT IN (...) condition.
+// NotIn creates a column NOT IN (...) condition, over values or over one
+// Query. It holds for no row when one of them is NULL; see NotExists.
 func NotIn(column string, values ...any) Condition {
 	return (&InCondition{operator: "NOT IN"}).Column(column).Values(values...)
 }
@@ -50,16 +51,9 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 		return "", nil, fmt.Errorf("invalid expression")
 	}
 
-	placeholder := make([]string, len(i.values))
-	var args []any
-	for n, value := range i.values {
-		sql, valueArgs, err := renderValue(dialect, value, paramBase)
-		if err != nil {
-			return "", nil, err
-		}
-		placeholder[n] = sql
-		args = append(args, valueArgs...)
-		paramBase += len(valueArgs)
+	list, args, err := i.list(dialect, paramBase)
+	if err != nil {
+		return "", nil, err
 	}
 
 	op, err := requireOperator(dialect, i.operator)
@@ -71,7 +65,23 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 	if err != nil {
 		return "", nil, err
 	}
-	sql := fmt.Sprintf("%s %s (%s)", column, op, strings.Join(placeholder, ", "))
+	return fmt.Sprintf("%s %s (%s)", column, op, list), args, nil
+}
 
-	return sql, args, nil
+func (i *InCondition) list(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if q, ok := i.values[0].(Query); ok && len(i.values) == 1 {
+		return inQuery(dialect, q, paramBase)
+	}
+	placeholder := make([]string, len(i.values))
+	var args []any
+	for n, value := range i.values {
+		sql, valueArgs, err := renderValue(dialect, value, paramBase)
+		if err != nil {
+			return "", nil, err
+		}
+		placeholder[n] = sql
+		args = append(args, valueArgs...)
+		paramBase += len(valueArgs)
+	}
+	return strings.Join(placeholder, ", "), args, nil
 }

@@ -3,8 +3,10 @@ package v1
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
+	"tounilab.com/vessel/internal/pkg/builder"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -569,6 +571,29 @@ func (s *SelectBuilder) Get(ctx context.Context) ([]map[string]any, error) {
 		return nil, fmt.Errorf("SelectBuilder.Get: failed to get rows: %w", err)
 	}
 	return rows, nil
+}
+
+// Subquery returns the SELECT for use inside another statement: with
+// cdt.Exists or cdt.In, as a value in Set or Values, compared to a column, or
+// in the select list with ColumnExpr. It is a copy: the builder may go on
+// changing afterwards. An invalid SELECT fails when the statement around it is
+// built.
+//
+//	latest := fdb.Select("fixes", "f.speed").As("f").
+//	    Where(cdt.Compare(cdt.Col("f.asset_id"), "=", cdt.Col("a.id"))).
+//	    OrderByDesc("f.fixed_at").Limit(1).Subquery()
+//	fdb.Select("assets", "a.id").As("a").ColumnExpr(latest, "speed")
+func (s *SelectBuilder) Subquery() cdt.Query {
+	var opts *options.QueryOptions
+	if s.opts != nil {
+		frozen := *s.opts
+		frozen.GroupBy = slices.Clone(frozen.GroupBy)
+		frozen.OrderBy = slices.Clone(frozen.OrderBy)
+		opts = &frozen
+	}
+	return subquery{builder.Select{
+		Table: s.table, Columns: slices.Clone(s.columns), Joins: slices.Clone(s.joins), Where: s.conditions, Opts: opts,
+	}}
 }
 
 // GetRaw executes the SELECT query and returns a RowsAdapter for streaming access.

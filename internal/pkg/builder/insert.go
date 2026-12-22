@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -44,13 +45,7 @@ func (i insertion) sql() (string, []any, error) {
 	if isMSSQLDialect(i.dialect) {
 		w.part(" ", returning)
 	}
-	w.text(" VALUES ")
-	for n, row := range i.rows {
-		if n > 0 {
-			w.text(", ")
-		}
-		w.part("", func(n int) (string, []any, error) { return rowValues(i.dialect, row, columns, n) })
-	}
+	w.part(" VALUES ", func(n int) (string, []any, error) { return i.values(columns, n) })
 	if i.upsert != nil {
 		w.part(" ", i.conflict)
 	}
@@ -58,6 +53,28 @@ func (i insertion) sql() (string, []any, error) {
 		w.part(" ", returning)
 	}
 	w.text(";")
+	return w.done()
+}
+
+// values renders the rows of VALUES.
+func (i insertion) values(columns []string, paramBase int) (string, []any, error) {
+	var refused error
+	dialect := changing(i.dialect, i.table, false, func(bool) {
+		// MySQL inserts each row before it computes the next.
+		if isMySQLDialect(i.dialect) && len(i.rows) > 1 {
+			refused = fmt.Errorf(
+				"mysql bulk INSERT with a subquery on the same table: %w", cdt.ErrUnsupportedFeature,
+			)
+		}
+	})
+	w := newWriter(paramBase)
+	for n, row := range i.rows {
+		if n > 0 {
+			w.text(", ")
+		}
+		w.part("", func(n int) (string, []any, error) { return rowValues(dialect, row, columns, n) })
+	}
+	w.fail(refused)
 	return w.done()
 }
 
@@ -123,13 +140,18 @@ func validateUpsertPredicates(dialect cdt.SQLDialect, up *options.UpsertOptions)
 
 // conflict renders the clause that handles an existing row.
 func (i insertion) conflict(paramBase int) (string, []any, error) {
+	var refused error
 	updating := i
-	updating.dialect = cdt.WithScope(i.dialect, func(s *scope.Scope) { s.Upsert = true })
+	updating.dialect = cdt.WithScope(i.dialect, func(s *scope.Scope) {
+		s.Upsert, s.Target = true, i.table
+		s.TargetRead = func(correlated bool) { refused = errors.Join(refused, i.updateReadsTarget(correlated)) }
+	})
 	updates := i.upsert.Action == options.UpsertDoUpdate
 	w := newWriter(paramBase)
 	if isMySQLDialect(i.dialect) {
 		if updates {
 			w.part("ON DUPLICATE KEY UPDATE ", updating.conflictUpdates)
+			w.fail(refused)
 			return w.done()
 		}
 		// Assigning a column to itself is MySQL's DO NOTHING.
@@ -148,7 +170,21 @@ func (i insertion) conflict(paramBase int) (string, []any, error) {
 	w.part("", func(n int) (string, []any, error) {
 		return conflictPredicate(updating.dialect, i.upsert.UpdateWhere, n)
 	})
+	w.fail(refused)
 	return w.done()
+}
+
+// updateReadsTarget refuses an upsert whose update has a subquery on the same
+// table where that could see rows the statement has already written, which
+// PostgreSQL never does, or where MySQL has no way to run it.
+func (i insertion) updateReadsTarget(correlated bool) error {
+	if isPostgresDialect(i.dialect) || (len(i.rows) == 1 && (!correlated || isSQLiteDialect(i.dialect))) {
+		return nil
+	}
+	return fmt.Errorf(
+		"%s upsert of several rows, or with a subquery that refers to the row, on the same table: %w",
+		i.dialect.Name(), cdt.ErrUnsupportedFeature,
+	)
 }
 
 func (i insertion) conflictUpdates(paramBase int) (string, []any, error) {

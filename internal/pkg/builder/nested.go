@@ -1,0 +1,150 @@
+package builder
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"tounilab.com/vessel/internal/pkg/scope"
+	cdt "tounilab.com/vessel/pkg/query/condition"
+	"tounilab.com/vessel/pkg/query/options"
+)
+
+// nestedAlias names the derived tables vessel wraps around a query.
+const nestedAlias = "vessel_rows"
+
+// Nested renders the SELECT inside another statement, without parentheses.
+func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
+	outer := cdt.ScopeOf(dialect)
+	if outer.NoSubqueries {
+		return "", nil, fmt.Errorf(
+			"%s subquery in an aggregate or GROUP BY: %w", dialect.Name(), cdt.ErrUnsupportedFeature,
+		)
+	}
+	if isMSSQLDialect(dialect) {
+		q.Opts = withoutPointlessOrder(q.Opts)
+	}
+	used := &references{own: q.names()}
+	inner := cdt.WithScope(dialect, func(s *scope.Scope) {
+		s.InList, s.Copy = false, ""
+		s.Column, s.Raw = used.column, used.raw
+	})
+	sql, args, err := q.sql(inner, paramBase)
+	if err != nil {
+		return "", nil, err
+	}
+	used.report(outer)
+	if q.reads(outer.Target) && outer.TargetRead != nil {
+		outer.TargetRead(used.mayReachOut(outer.Joined))
+	}
+	if isMySQLDialect(dialect) {
+		return q.mysqlNested(inner, outer, used, sql, args, paramBase)
+	}
+	return sql, args, nil
+}
+
+// mysqlNested rewrites the rendered query where MySQL refuses it as it is.
+func (q Select) mysqlNested(
+	dialect cdt.SQLDialect, outer scope.Scope, used *references, sql string, args []any, paramBase int,
+) (string, []any, error) {
+	limited := q.Opts != nil && (q.Opts.Limit != nil || q.Opts.Offset != nil)
+	if q.reads(outer.Target) {
+		if !used.mayReachOut(outer.Joined) && !q.repeatsNames() {
+			return mysqlDerived(dialect, sql), args, nil
+		}
+		var err error
+		copied := cdt.WithScope(dialect, func(s *scope.Scope) { s.Copy = outer.Target })
+		if sql, args, err = q.sql(copied, paramBase); err != nil {
+			return "", nil, err
+		}
+	}
+	if outer.InList && limited { // MySQL has no LIMIT directly inside IN (...)
+		sql = mysqlDerived(dialect, sql)
+	}
+	return sql, args, nil
+}
+
+// mysqlDerived puts a query in a derived table MySQL must run on its own. MySQL
+// refuses a subquery that reads the table the statement changes (error 1093)
+// unless its rows are computed first. A query that refers to the statement
+// around it must not be wrapped this way for that purpose: MySQL then picks
+// wrong rows without an error, so it reads a copy of the table instead.
+func mysqlDerived(dialect cdt.SQLDialect, sql string) string {
+	name := dialect.QuoteIdentifier(nestedAlias)
+	return "SELECT /*+ NO_MERGE(" + name + ") */ * FROM (" + sql + ") AS " + name
+}
+
+// withoutPointlessOrder drops an ORDER BY that picks no rows: it has no effect
+// inside another statement, and MSSQL refuses it there.
+func withoutPointlessOrder(opts *options.QueryOptions) *options.QueryOptions {
+	if opts == nil || len(opts.OrderBy) == 0 || opts.Limit != nil || opts.Offset != nil {
+		return opts
+	}
+	unordered := *opts
+	unordered.OrderBy = nil
+	return &unordered
+}
+
+// names lists what the query's own columns can be qualified with.
+func (q Select) names() []string {
+	names := make([]string, 0, 1+len(q.Joins))
+	names = append(names, tableRef{q.Table, aliasOf(q.Opts)}.name())
+	for _, j := range q.Joins {
+		names = append(names, tableRef{j.Table, j.Alias}.name())
+	}
+	return names
+}
+
+func (q Select) reads(table string) bool {
+	return table != "" && (strings.EqualFold(q.Table, table) ||
+		slices.ContainsFunc(q.Joins, func(j cdt.Join) bool { return strings.EqualFold(j.Table, table) }))
+}
+
+// repeatsNames reports whether two result columns may share a name, which a
+// derived table does not allow.
+func (q Select) repeatsNames() bool {
+	return len(q.Joins) > 0 && slices.Contains(q.Columns, cdt.Expression(cdt.Col("*")))
+}
+
+// references notes the columns a nested query mentions.
+type references struct {
+	own       []string
+	free      []string // qualified with a name of the statement around it
+	bare      []string // without a qualifier
+	fragments []string // raw SQL
+}
+
+func (r *references) column(name string) {
+	dot := strings.LastIndex(name, ".")
+	switch {
+	case dot < 0:
+		r.bare = append(r.bare, name)
+	case !slices.ContainsFunc(r.own, func(own string) bool { return strings.EqualFold(own, name[:dot]) }):
+		r.free = append(r.free, name)
+	}
+}
+
+func (r *references) raw(sql string) { r.fragments = append(r.fragments, sql) }
+
+// report passes what the query takes from the statement around it to that
+// statement's own notes.
+func (r *references) report(outer scope.Scope) {
+	if outer.Column != nil {
+		for _, name := range slices.Concat(r.free, r.bare) {
+			outer.Column(name)
+		}
+	}
+	if outer.Raw != nil {
+		for _, sql := range r.fragments {
+			outer.Raw(sql)
+		}
+	}
+}
+
+// mayReachOut reports whether the query, which reads the changed table, may
+// refer to the statement around it. A bare name means the query's own table,
+// unless the statement joins other tables it could belong to.
+func (r *references) mayReachOut(joined bool) bool {
+	return len(r.free) > 0 || (joined && len(r.bare) > 0) ||
+		slices.ContainsFunc(r.fragments, func(sql string) bool { return strings.Contains(sql, ".") })
+}

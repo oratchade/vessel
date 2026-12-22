@@ -32,12 +32,7 @@ func (t tableRef) name() string {
 	return t.table
 }
 
-func (t tableRef) sql(dialect cdt.SQLDialect) string {
-	if t.alias == "" {
-		return dialect.QuoteIdentifier(t.table)
-	}
-	return dialect.QuoteIdentifier(t.table) + " AS " + dialect.QuoteIdentifier(t.alias)
-}
+func (t tableRef) sql(dialect cdt.SQLDialect) string { return cdt.TableSQL(dialect, t.table, t.alias) }
 
 func aliasOf(opts *options.QueryOptions) string {
 	if opts == nil {
@@ -81,6 +76,13 @@ func (w *writer) part(prefix string, render func(paramBase int) (string, []any, 
 	if sql != "" {
 		w.text(prefix, sql)
 		w.args = append(w.args, args...)
+	}
+}
+
+// fail makes done report err, if any.
+func (w *writer) fail(err error) {
+	if w.err == nil {
+		w.err = err
 	}
 }
 

@@ -8,10 +8,21 @@ type Scope struct {
 	// NoSubqueries marks a position where MSSQL accepts no subquery: inside an
 	// aggregate or a grouping key.
 	NoSubqueries bool
-
 	// Upsert marks the part of an upsert that sees the incoming row.
 	Upsert bool
+	// InList marks a query directly inside IN (...).
+	InList bool
+	// Target is the table the statement changes; Joined says others are joined
+	// to it.
+	Target string
+	Joined bool
+	// TargetRead, when set, is told that a subquery reads Target, and whether it
+	// may also refer to the statement around it.
+	TargetRead func(correlated bool)
+	// Copy is a table to read through a derived copy of itself.
+	Copy string
 	// Column, when set, is told the name of every column rendered, as the
-	// caller wrote it.
+	// caller wrote it, and Raw every raw fragment.
 	Column func(name string)
+	Raw    func(sql string)
 }

@@ -14,10 +14,13 @@ type RawExpr string
 
 // ToSQL renders the fragment as written, with no arguments. An empty or
 // blank fragment is an error.
-func (r RawExpr) ToSQL(SQLDialect, int) (string, []any, error) {
+func (r RawExpr) ToSQL(dialect SQLDialect, _ int) (string, []any, error) {
 	sql := strings.TrimSpace(string(r))
 	if sql == "" {
 		return "", nil, fmt.Errorf("raw expression cannot be empty")
+	}
+	if record := ScopeOf(dialect).Raw; record != nil {
+		record(sql)
 	}
 	return sql, nil, nil
 }

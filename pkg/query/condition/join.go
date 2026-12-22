@@ -87,10 +87,9 @@ func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (s
 	if err != nil {
 		return "", nil, err
 	}
-	jn := joinType + " JOIN " + dialect.QuoteIdentifier(j.Table)
+	jn := joinType + " JOIN " + TableSQL(dialect, j.Table, j.Alias)
 	joinTable := j.Table
 	if j.Alias != "" {
-		jn += " AS " + dialect.QuoteIdentifier(j.Alias)
 		joinTable = j.Alias
 	}
 	if len(j.Conditions) > 0 && j.On == nil {

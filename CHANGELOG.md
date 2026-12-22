@@ -108,6 +108,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Subqueries** (#54). `SelectBuilder.Subquery()` freezes a SELECT for use inside
+  another statement: `condition.Exists` and `NotExists`, `In` and `NotIn` over a
+  query, or as a value or a selected column. It can refer to the row around it by
+  alias. In an UPDATE, DELETE, INSERT or upsert it can read the table being
+  changed, and always sees the rows as they were: vessel writes the statement so
+  that MySQL accepts it (error 1093) and so that MySQL and SQLite read before they
+  change anything. Where they cannot, such as a bulk upsert, it is
+  `ErrUnsupportedFeature`.
 - **`condition.Incoming(col)`** (#112) is the row an upsert tried to insert, for
   `DoUpdateSet` and `UpdateWhere`: add to a counter, keep the newer value, or
   take over an expired lease without raw SQL. It is an error anywhere else.

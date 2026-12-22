@@ -27,6 +27,9 @@ func (i incoming) ToSQL(dialect SQLDialect, _ int) (string, []any, error) {
 	if strings.ContainsAny(string(i), ".*") {
 		return "", nil, fmt.Errorf("incoming column %q must be a plain column name", string(i))
 	}
+	if record := ScopeOf(dialect).Column; record != nil {
+		record("excluded." + string(i)) // a subquery holding it refers to the row
+	}
 	quoted := dialect.QuoteIdentifier(string(i))
 	if dialect.Name() == DialectMySQL {
 		return "VALUES(" + quoted + ")", nil, nil
