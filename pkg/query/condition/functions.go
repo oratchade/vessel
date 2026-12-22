@@ -1,6 +1,7 @@
 package condition
 
 import (
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"slices"
@@ -301,11 +302,17 @@ func Selected(dialect SQLDialect, expr Expression) Expression {
 	return expr
 }
 
+// parameterType is the type of what the driver sends for value, which can be of
+// a named type, a pointer or a driver.Valuer.
 func parameterType(value any) SQLType {
-	switch value.(type) {
-	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+	sent, err := driver.DefaultParameterConverter.ConvertValue(value)
+	if err != nil {
+		return TypeText
+	}
+	switch sent.(type) {
+	case int64:
 		return TypeBigInt
-	case float32, float64:
+	case float64:
 		return TypeFloat
 	case bool:
 		return TypeBoolean

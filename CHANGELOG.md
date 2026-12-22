@@ -14,7 +14,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `ExecReturning` on MySQL and SQLite did not.
 
 - **A bare `cdt.Param` in the select list keeps its type on PostgreSQL**, which read a
-  number as text and refused it.
+  number as text and refused it. There and in functions, a number, boolean or
+  time of a named Go type, behind a pointer or in a `driver.Valuer` does too.
 - **An MSSQL transaction whose context ends is rolled back.** The driver gave up on
   its rollback, and the pool kept the connection with the transaction open and
   its locks held until something used that connection again.
