@@ -246,6 +246,10 @@ same, refuses, or cannot help.
 - **Parameter types on PostgreSQL.** Vessel supplies types for numeric,
   boolean and time parameters in conditional expressions. Use `Cast` to
   specify a different type explicitly.
+- **Floats beside decimals.** A Go `float64` binds as a float, so
+  `Coalesce(cdt.Col("price"), 0.5)`, or a `Case` mixing the two, returns a float
+  and keeps about 15 digits of a decimal column. Bind the value as text to keep
+  the decimal: `Coalesce(cdt.Col("price"), "0.5")`. SQLite has no exact decimal.
 - **Integer casts.** `Cast` to `TypeInteger` or `TypeBigInt` rounds a fraction
   on PostgreSQL and MySQL and truncates it on SQLite and MSSQL: `1.9` is 2 or 1.
   Vessel leaves the cast alone, because truncating first refuses booleans on
