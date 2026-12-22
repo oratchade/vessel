@@ -2,6 +2,7 @@ package condition
 
 import (
 	"cmp"
+	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -278,8 +279,11 @@ func conditionalValue(dialect SQLDialect, value any) any {
 	}
 	// Inspect the payload for typing, but preserve the explicit Param wrapper.
 	bound := value
-	if p, ok := value.(param); ok {
-		bound = p.value
+	switch v := value.(type) {
+	case param:
+		bound = v.value
+	case Expression: // whatever its Go type, it brings its own
+		return value
 	}
 	if typ := parameterType(bound); typ != TypeText {
 		return Cast(Param(bound), typ)
@@ -297,6 +301,12 @@ func Selected(dialect SQLDialect, expr Expression) Expression {
 		}
 		return a
 	}
+	if p, ok := expr.(param); ok && p.typ != 0 {
+		if dialect.Name() == DialectPostgres && ScopeOf(dialect).Nested {
+			return Cast(p, p.typ) // for the statement around it to compare with; a result stays text
+		}
+		return expr
+	}
 	if typed, ok := conditionalValue(dialect, expr).(Expression); ok {
 		return typed
 	}
@@ -307,8 +317,13 @@ func Selected(dialect SQLDialect, expr Expression) Expression {
 func parameterType(value any) SQLType { return cmp.Or(sentType(value), TypeText) }
 
 // sentType is parameterType with zero for nil. The value can be of a named
-// type, a pointer or a driver.Valuer.
+// type, a pointer or a driver.Valuer. A duration, which PostgreSQL gets as an
+// interval, counts as text: it is not cast.
 func sentType(value any) SQLType {
+	switch value.(type) {
+	case time.Duration, *time.Duration:
+		return TypeText
+	}
 	sent, err := driver.DefaultParameterConverter.ConvertValue(value)
 	if err != nil {
 		return TypeText
@@ -323,7 +338,11 @@ func sentType(value any) SQLType {
 	case bool:
 		return TypeBoolean
 	case time.Time:
-		return TypeTimestamp
+		switch value.(type) {
+		case time.Time, *time.Time, sql.NullTime, *sql.NullTime, sql.Null[time.Time], *sql.Null[time.Time]:
+			return TypeTimestamp
+		}
+		return TypeText // another type can be a day, which as an instant may be the day before
 	default:
 		return TypeText
 	}

@@ -19,7 +19,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - **A bare `cdt.Param` in the select list keeps its type on PostgreSQL**, which read a
   number as text and refused it. There and in functions, a number, boolean or
-  time of a named Go type, behind a pointer or in a `driver.Valuer` does too.
+  time of a named Go type, behind a pointer or in a `driver.Valuer` does too. A
+  `time.Duration`, and a type of its own that yields a time, such as `pgtype.Date`,
+  get no type: with nothing but parameters around it, name the one you mean with
+  `cdt.Cast`. `cdt.UUID` selected by a nested query is a UUID.
 - **An MSSQL transaction whose context ends is rolled back.** The driver gave up on
   its rollback, and the pool kept the connection with the transaction open and
   its locks held until something used that connection again.
