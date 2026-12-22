@@ -90,3 +90,36 @@ func TestOuterJoinInAMutation(t *testing.T) {
 		}
 	})
 }
+
+// Values bound in a join's ON arrive in the right place next to those of SET
+// and WHERE, which come before or after it depending on the database.
+func TestJoinOnBoundValues(t *testing.T) {
+	on := cdt.NewOr().Conditions(
+		cdt.NewAnd().Conditions(cdt.Compare(cdt.Col("s.route_id"), "=", cdt.Col("vessel_routes.id")),
+			cdt.Compare(cdt.Col("s.points"), "<", 6)),
+		cdt.NewAnd().Conditions(cdt.Compare(cdt.Col("s.id"), "=", 4),
+			cdt.Compare(cdt.Col("vessel_routes.id"), "=", 2)),
+	)
+	join := cdt.Join{Table: "vessel_stops", Alias: "s", On: on}
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		ctx := context.Background()
+		assert.Equal(t, []string{"1|1|x", "2|4|x"}, read(t, fdb.Select("vessel_routes").
+			ColumnAs("vessel_routes.id", "route").ColumnAs("s.id", "stop").ColumnExpr(cdt.Param("x"), "mark").
+			Join(join).Where(cdt.Compare(cdt.Col("vessel_routes.total"), "<", 25)).
+			OrderByAsc("vessel_routes.id"), "route", "stop", "mark"))
+
+		_, err := fdb.Update("vessel_routes").Set("status", "hit").Set("total", 7).Join(join).
+			Where(cdt.Compare(cdt.Col("vessel_routes.total"), "<", 15)).Exec(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|hit|7", "2|open|20", "3|done|30", "4|done|40"}, routes(t, db))
+		if driver == "sqlite" {
+			return
+		}
+		_, err = fdb.Delete().From("vessel_routes").Join(join).
+			Where(cdt.Compare(cdt.Col("vessel_routes.total"), "=", 20)).Exec(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|hit|7", "3|done|30", "4|done|40"}, routes(t, db))
+	})
+}

@@ -66,17 +66,18 @@ func TestSelectRawProjectionJoinOnAndPagination(t *testing.T) {
 	assert.Equal(t, []any{true, 10, 20}, args)
 }
 
-func TestJoinOnRejectsValuePredicates(t *testing.T) {
+func TestJoinOnBindsValues(t *testing.T) {
 	b := builder.NewMySQLQueryBuilder(sqldialect.MySQLDialect{})
-	_, _, err := b.Select(
+	query, args, err := b.Select(
 		"employees",
 		cdt.Cols("id"),
 		[]cdt.Join{{Type: "LEFT", Table: "team_users", Alias: "tu", On: cdt.NewExpr().Column("tu.kind").Op("=").Value("owner")}},
 		nil,
-		nil,
+		cdt.NewExpr().Column("id").Op("=").Value(7),
 	)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "join ON condition values are not supported")
+	require.NoError(t, err)
+	assert.Equal(t, "SELECT `id` FROM `employees` LEFT JOIN `team_users` AS `tu` ON `tu`.`kind` = ? WHERE `id` = ?;", query)
+	assert.Equal(t, []any{"owner", 7}, args)
 }
 
 func TestPostgresUpsertDoUpdate(t *testing.T) {

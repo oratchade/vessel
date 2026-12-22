@@ -226,27 +226,30 @@ func (m mutation) oneRow() string {
 // condition renders the WHERE clause: the caller's condition, behind the join
 // predicates where the joined tables are listed in FROM or USING.
 func (m mutation) condition(paramBase int) (string, []any, error) {
-	var predicates []string
+	w := newWriter(paramBase)
 	if m.joinsInWhere() {
-		var err error
-		if predicates, err = joinPredicates(m.dialect, m.target.name(), m.joins); err != nil {
-			return "", nil, err
+		for i, join := range m.joins {
+			if i > 0 {
+				w.text(" AND ")
+			}
+			w.part("", func(n int) (string, []any, error) { return m.joinPredicate(join, n) })
 		}
 	}
 	if m.where == nil {
-		return strings.Join(predicates, " AND "), nil, nil
+		return w.done()
 	}
-	sql, args, err := m.where.ToSQL(m.dialect, paramBase)
+	where := newWriter(w.next())
+	where.part("", func(n int) (string, []any, error) { return m.where.ToSQL(m.dialect, n) })
+	sql, args, err := where.done()
 	if err != nil {
 		return "", nil, fmt.Errorf("condition: %w", err)
 	}
-	if len(predicates) > 0 && sql != "" {
-		sql = "(" + sql + ")" // an OR in the caller's condition must not escape the join
+	if m.joinsInWhere() && sql != "" {
+		sql = " AND (" + sql + ")" // an OR in the caller's condition must not escape the join
 	}
-	if sql != "" {
-		predicates = append(predicates, sql)
-	}
-	return strings.Join(predicates, " AND "), args, nil
+	w.text(sql)
+	w.args = append(w.args, args...)
+	return w.done()
 }
 
 // validateChangeOptions refuses, on a statement that changes a table, options
@@ -343,43 +346,25 @@ func joinTableRefs(dialect cdt.SQLDialect, joins []cdt.Join) []string {
 	return refs
 }
 
-func joinPredicates(dialect cdt.SQLDialect, table string, joins []cdt.Join) ([]string, error) {
-	predicates := make([]string, 0)
-	for _, join := range joins {
-		keyword, err := join.Keyword(dialect)
-		if err != nil {
-			return nil, fmt.Errorf("join: %w", err)
-		}
-		if keyword != "INNER" {
-			return nil, fmt.Errorf(
-				"%s joins a mutation's tables in FROM or USING, which has no %s JOIN: %w",
-				dialect.Name(), keyword, cdt.ErrUnsupportedFeature,
-			)
-		}
-		rightTable := join.Table
-		if join.Alias != "" {
-			rightTable = join.Alias
-		}
-		for _, pair := range join.Conditions {
-			predicates = append(predicates, fmt.Sprintf(
-				"%s.%s = %s.%s",
-				dialect.QuoteIdentifier(table), dialect.QuoteIdentifier(pair.Left),
-				dialect.QuoteIdentifier(rightTable), dialect.QuoteIdentifier(pair.Right),
-			))
-		}
-		if join.On != nil {
-			onSQL, onArgs, err := join.On.ToSQL(dialect, 1)
-			if err != nil {
-				return nil, fmt.Errorf("join ON condition: %w", err)
-			}
-			if len(onArgs) > 0 {
-				return nil, fmt.Errorf("join ON condition values are not supported")
-			}
-			predicates = append(predicates, "("+onSQL+")")
-		}
+// joinPredicate renders one join for the WHERE of a statement that lists its
+// joined tables in FROM or USING.
+func (m mutation) joinPredicate(join cdt.Join, paramBase int) (string, []any, error) {
+	keyword, err := join.Keyword(m.dialect)
+	if err != nil {
+		return "", nil, fmt.Errorf("join: %w", err)
 	}
-	if len(predicates) == 0 {
-		return nil, fmt.Errorf("joined mutation requires conditions or ON condition")
+	if keyword != "INNER" {
+		return "", nil, fmt.Errorf(
+			"%s joins a mutation's tables in FROM or USING, which has no %s JOIN: %w",
+			m.dialect.Name(), keyword, cdt.ErrUnsupportedFeature,
+		)
 	}
-	return predicates, nil
+	sql, args, err := join.Predicate(m.target.name(), m.dialect, paramBase)
+	if err != nil {
+		return "", nil, err //nolint:wrapcheck // names the join itself
+	}
+	if len(join.Conditions) == 0 {
+		sql = "(" + sql + ")" // an OR must not escape the join
+	}
+	return sql, args, nil
 }

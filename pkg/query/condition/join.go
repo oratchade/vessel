@@ -1,6 +1,7 @@
 package condition
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -79,40 +80,45 @@ func (j *Join) ToSQL(table string, dialect SQLDialect) string {
 	return sql
 }
 
-// ToSQLWithArgs converts this Join to a SQL JOIN clause and returns ON-clause
-// arguments. Join predicates with values are not supported by the current
-// builder contract and return a clear error.
+// ToSQLWithArgs converts this Join to a SQL JOIN clause and returns the
+// arguments of its ON.
 func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (string, []any, error) {
 	joinType, err := j.Keyword(dialect)
 	if err != nil {
 		return "", nil, err
 	}
 	jn := joinType + " JOIN " + TableSQL(dialect, j.Table, j.Alias)
-	joinTable := j.Table
-	if j.Alias != "" {
-		joinTable = j.Alias
-	}
 	if len(j.Conditions) > 0 && j.On == nil {
-		return jn + " " + j.Conditions.on(table, joinTable, dialect), nil, nil
+		return jn + " " + j.Conditions.on(table, cmp.Or(j.Alias, j.Table), dialect), nil, nil
 	}
-	parts := j.Conditions.equalities(table, joinTable, dialect)
-	if j.On != nil {
-		onSQL, onArgs, err := j.On.ToSQL(dialect, paramBase)
-		if err != nil {
-			return "", nil, fmt.Errorf("join ON condition: %w", err)
-		}
-		if len(onArgs) > 0 {
-			return "", nil, fmt.Errorf("join ON condition values are not supported")
-		}
-		if len(parts) > 0 {
-			onSQL = "(" + onSQL + ")" // an OR must not escape the pairs
-		}
-		parts = append(parts, onSQL)
+	predicate, args, err := j.Predicate(table, dialect, paramBase)
+	if err != nil {
+		return "", nil, err
 	}
-	if len(parts) == 0 {
-		return "", nil, fmt.Errorf("join requires conditions or ON condition")
+	return jn + " ON " + predicate, args, nil
+}
+
+// Predicate renders what pairs the rows of table with the joined ones, for an
+// ON or for the WHERE of a statement that lists its joined tables.
+func (j *Join) Predicate(table string, dialect SQLDialect, paramBase int) (string, []any, error) {
+	parts := j.Conditions.equalities(table, cmp.Or(j.Alias, j.Table), dialect)
+	if j.On == nil {
+		if len(parts) == 0 {
+			return "", nil, fmt.Errorf("join requires conditions or ON condition")
+		}
+		return strings.Join(parts, " AND "), nil, nil
 	}
-	return jn + " ON " + strings.Join(parts, " AND "), nil, nil
+	sql, args, err := j.On.ToSQL(dialect, paramBase)
+	if err != nil {
+		return "", nil, fmt.Errorf("join ON condition: %w", err)
+	}
+	if sql == "" {
+		return "", nil, fmt.Errorf("join ON condition is empty")
+	}
+	if len(parts) > 0 {
+		sql = "(" + sql + ")" // an OR must not escape the pairs
+	}
+	return strings.Join(append(parts, sql), " AND "), args, nil
 }
 
 // Keyword returns the join's type as SQL, such as LEFT, refusing one the
