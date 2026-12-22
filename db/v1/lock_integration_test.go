@@ -253,8 +253,34 @@ func TestLockNeedsATransaction(t *testing.T) {
 		require.ErrorContains(t, err, "need a transaction")
 		_, err = locked().One(ctx)
 		require.ErrorContains(t, err, "need a transaction")
-		row, err := locked().WithTx(begin(t, db)).One(ctx)
+		tx := begin(t, db)
+		row, err := locked().WithTx(tx).One(ctx)
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, row["id"])
+		require.NoError(t, tx.Rollback(ctx))
+
+		// Inside another query too, but not in a statement that changes rows: the
+		// lock then lasts as long as it is of use.
+		fdb := v1.NewFluentDB(db)
+		one := locked().Limit(1)
+		for name, q := range map[string]*v1.SelectBuilder{
+			"from":  fdb.SelectFrom(one.Subquery(), "j"),
+			"with":  fdb.Select("j").With("j", one.Subquery()),
+			"join":  fdb.Select("vessel_jobs", "vessel_jobs.id").JoinSubquery(one.Subquery(), "j", same("j.id", "vessel_jobs.id")),
+			"in":    fdb.Select("vessel_jobs", "id").Where(cdt.In("id", one.Subquery())),
+			"union": v1.UnionAll(one, fdb.Select("vessel_jobs", "id")),
+		} {
+			_, err := q.Get(ctx)
+			require.ErrorContains(t, err, "need a transaction", name)
+			_, _, err = q.Query() // to look at, or to run in a transaction
+			require.NoError(t, err, name)
+			tx := begin(t, db)
+			_, err = q.WithTx(tx).Get(ctx)
+			require.NoError(t, err, name)
+			require.NoError(t, tx.Rollback(ctx))
+		}
+		result, err := fdb.Delete().From("vessel_jobs").Where(cdt.In("id", one.Subquery())).Exec(ctx)
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, result.RowsAffected)
 	})
 }

@@ -3,6 +3,7 @@ package builder
 import (
 	"fmt"
 
+	"tounilab.com/vessel/internal/pkg/scope"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -34,6 +35,17 @@ func NewPostgresQueryBuilder(dialect cdt.SQLDialect) *PostgresQueryBuilder {
 
 // NewSQLiteQueryBuilder returns a builder of SQLite statements.
 func NewSQLiteQueryBuilder(dialect cdt.SQLDialect) *SQLiteQueryBuilder { return &SQLBuilder{dialect} }
+
+// WithoutLocks returns b refusing every SELECT with a lock in it, for one that
+// runs outside a transaction: the lock would end with the statement and protect
+// nothing.
+func WithoutLocks(b QueryBuilder) QueryBuilder {
+	own, ok := b.(*SQLBuilder)
+	if !ok {
+		return b
+	}
+	return &SQLBuilder{cdt.WithScope(own.dialect, func(s *scope.Scope) { s.NoLocks = true })}
+}
 
 // Select implements the QueryBuilder interface.
 func (b *SQLBuilder) Select(

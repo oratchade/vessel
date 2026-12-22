@@ -322,14 +322,7 @@ func (pg *Postgres) Get(
 			semconv.DBCollectionName(table),
 		))
 	defer span.End()
-	if err := rejectLockOutsideTransaction(pg.querier, opts); err != nil {
-		err = fmt.Errorf("postgres.Get: %w", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		pg.safeLogger.QueryError(c, "postgres", "select", table, 0, err)
-		return nil, err
-	}
-	query, args, err := pg.queryBuilder.Select(table, columns, joins, opts, conditions)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, columns, joins, opts, conditions)
 	if err != nil {
 		err := fmt.Errorf("postgres.Get: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -388,14 +381,7 @@ func (pg *Postgres) GetRaw(
 			semconv.DBCollectionName(table),
 		))
 	defer span.End()
-	if err := rejectLockOutsideTransaction(pg.querier, opts); err != nil {
-		err = fmt.Errorf("postgres.GetRaw: %w", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		pg.safeLogger.QueryError(c, "postgres", "select", table, 0, err)
-		return nil, err
-	}
-	query, args, err := pg.queryBuilder.Select(table, columns, joins, opts, conditions)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, columns, joins, opts, conditions)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetRaw: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -465,14 +451,7 @@ func (pg *Postgres) GetByID(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	if err := rejectLockOutsideTransaction(pg.querier, opts); err != nil {
-		err = fmt.Errorf("postgres.GetByID: %w", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		pg.safeLogger.QueryError(c, "postgres", "select", table, 0, err)
-		return nil, err
-	}
-	query, args, err := pg.queryBuilder.Select(table, allColumns(), joins, opts, cdt)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetByID: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -534,14 +513,7 @@ func (pg *Postgres) GetByIDRaw(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	if err := rejectLockOutsideTransaction(pg.querier, opts); err != nil {
-		err = fmt.Errorf("postgres.GetByIDRaw: %w", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		pg.safeLogger.QueryError(c, "postgres", "select", table, 0, err)
-		return nil, err
-	}
-	query, args, err := pg.queryBuilder.Select(table, allColumns(), joins, opts, cdt)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetByIDRaw: failed to build select query: %w", err)
 		span.RecordError(err)

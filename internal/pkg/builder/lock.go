@@ -17,6 +17,21 @@ func lockOf(opts *options.QueryOptions) *options.Lock {
 	return opts.Lock
 }
 
+// checkLock refuses, on every database, a lock that one of them would refuse.
+func (q Select) checkLock(dialect cdt.SQLDialect, lock *options.Lock) error {
+	switch {
+	case cdt.ScopeOf(dialect).NoLocks:
+		return fmt.Errorf("ForUpdate and ForShare need a transaction: use WithTx")
+	case lock.Mode != options.LockUpdate && lock.Mode != options.LockShare:
+		return fmt.Errorf("SkipLocked and NoWait need ForUpdate or ForShare")
+	case lock.SkipLocked && lock.NoWait:
+		return fmt.Errorf("SkipLocked and NoWait exclude each other")
+	case len(q.Opts.GroupBy) > 0 || q.Opts.HavingCondition != nil:
+		return lockRefused("a grouped query")
+	}
+	return nil
+}
+
 // lockScope checks the lock and returns the dialect to render its SELECT with.
 // It refuses, on every database, what one of them would refuse or, worse, run
 // without locking a row.
@@ -25,13 +40,8 @@ func (q Select) lockScope(dialect cdt.SQLDialect, refused *error) (cdt.SQLDialec
 	if lock == nil {
 		return dialect, nil
 	}
-	switch {
-	case lock.Mode != options.LockUpdate && lock.Mode != options.LockShare:
-		return nil, fmt.Errorf("SkipLocked and NoWait need ForUpdate or ForShare")
-	case lock.SkipLocked && lock.NoWait:
-		return nil, fmt.Errorf("SkipLocked and NoWait exclude each other")
-	case len(q.Opts.GroupBy) > 0 || q.Opts.HavingCondition != nil:
-		return nil, lockRefused("a grouped query")
+	if err := q.checkLock(dialect, lock); err != nil {
+		return nil, err
 	}
 	tables, err := q.lockedTables(dialect)
 	if err != nil {

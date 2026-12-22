@@ -80,20 +80,17 @@ func (d dbOpts) mapError(err error) error {
 	return fmt.Errorf("mapped database error: %w", d.errorMapper.MapError(err))
 }
 
-// rejectLockOutsideTransaction refuses a locking read on a connection pool: the
-// lock would end with the statement and protect nothing.
-func rejectLockOutsideTransaction(querier any, opts *options.QueryOptions) error {
-	if opts == nil || opts.Lock == nil {
-		return nil
-	}
+// readBuilder returns the builder of the SELECTs querier runs: a connection
+// pool runs them outside a transaction, where a lock is refused.
+func readBuilder(querier any, b builder.QueryBuilder) builder.QueryBuilder {
 	if wrapped, ok := querier.(utcQuerier); ok {
 		querier = wrapped.q
 	}
 	switch querier.(type) {
 	case *sql.DB, *pgxpool.Pool:
-		return fmt.Errorf("ForUpdate and ForShare need a transaction: use WithTx")
+		return builder.WithoutLocks(b)
 	default:
-		return nil
+		return b
 	}
 }
 
@@ -118,9 +115,7 @@ func get(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) ([]map[string]any, error) {
-	if err := rejectLockOutsideTransaction(dbOpts.querier, opts); err != nil {
-		return nil, fmt.Errorf("get: %w", err)
-	}
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getQuery(table, columns, joins, conditions, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("get: build query: %w", err)
@@ -157,9 +152,7 @@ func getRaw(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) (*RowsAdapter, error) {
-	if err := rejectLockOutsideTransaction(dbOpts.querier, opts); err != nil {
-		return nil, fmt.Errorf("getRaw: %w", err)
-	}
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getQuery(table, columns, joins, conditions, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("getRaw: build query: %w", err)
@@ -204,9 +197,7 @@ func getByID(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) ([]map[string]any, error) {
-	if err := rejectLockOutsideTransaction(dbOpts.querier, opts); err != nil {
-		return nil, fmt.Errorf("getByID: %w", err)
-	}
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getByIDQuery(table, id, joins, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("getByID: build query: %w", err)
@@ -242,9 +233,7 @@ func getByIDRaw(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) (*RowsAdapter, error) {
-	if err := rejectLockOutsideTransaction(dbOpts.querier, opts); err != nil {
-		return nil, fmt.Errorf("getByIDRaw: %w", err)
-	}
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getByIDQuery(table, id, joins, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("getByIDRaw: build query: %w", err)
