@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A column in `Returning` is the changed table's when the statement joins others.
+  PostgreSQL refused it as ambiguous when a joined table had one of that name.
+  **Breaking:** qualify a joined table's column there, as in `s.points`.
+
 - Every refusal of what a database cannot do matches `condition.ErrUnsupportedFeature`:
   an MSSQL upsert, `ORDER BY`/`LIMIT` on a mutation, conflict predicates and
   `ExecReturning` on MySQL and SQLite did not.
@@ -128,7 +132,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **`v1.UnionAll` and `v1.Union`** (#59) combine SELECTs into one that is filtered,
   ordered and limited as a whole.
 - **A query as a table** (#67): `SelectFrom(q, alias)`, `JoinSubquery` and
-  `LeftJoinSubquery`, and `cdt.Join{Query: q}` in an `UPDATE` or `DELETE`.
+  `LeftJoinSubquery`, also in an `UPDATE` or `DELETE`.
+- A joined `DELETE` runs on SQLite (#67), which refused it.
 - The `On` of a join can compare with a bound value, in a `SELECT`, `UPDATE` or
   `DELETE` (#67). It was refused.
 - **`INSERT ... SELECT`** (#58): `Insert().Into(t).Columns(...).FromSelect(q)`, with

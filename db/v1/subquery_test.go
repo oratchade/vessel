@@ -129,8 +129,7 @@ func TestSubqueryOnTheChangedTableRefused(t *testing.T) {
 			switch {
 			case tc.refused[database]:
 				require.ErrorIs(t, err, cdt.ErrUnsupportedFeature, "%s on %s", tc.name, database)
-			case database == "mssql" || (database != "mysql" && tc.name == "limited update") ||
-				(database == "sqlite" && tc.name == "joined delete"):
+			case database == "mssql" || (database != "mysql" && tc.name == "limited update"):
 				// refused for what it is, before the subquery matters
 			default:
 				require.NoError(t, err, "%s on %s", tc.name, database)

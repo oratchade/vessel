@@ -44,9 +44,6 @@ func TestOrStaysInsideTheJoin(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"1|open|99", "2|open|20", "3|done|99", "4|done|40"}, routes(t, db))
 
-		if driver == "sqlite" {
-			return
-		}
 		_, err = fdb.Delete().From("vessel_routes").Join(stopsOfRoute).Where(either).Exec(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"2|open|20", "4|done|40"}, routes(t, db))
@@ -82,9 +79,10 @@ func TestOuterJoinInAMutation(t *testing.T) {
 			assert.Equal(t, []string{"1|open|10", "2|open|0", "3|done|30", "4|done|0"}, routes(t, db))
 		}
 		_, err = fdb.Delete().From("vessel_routes").Join(outer).Where(unmatched).Exec(ctx)
-		if driver == "postgres" {
+		switch driver {
+		case "postgres":
 			require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
-		} else if driver != "sqlite" {
+		default:
 			require.NoError(t, err)
 			assert.Equal(t, []string{"1|open|10", "3|done|30"}, routes(t, db))
 		}
@@ -114,12 +112,40 @@ func TestJoinOnBoundValues(t *testing.T) {
 			Where(cdt.Compare(cdt.Col("vessel_routes.total"), "<", 15)).Exec(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"1|hit|7", "2|open|20", "3|done|30", "4|done|40"}, routes(t, db))
-		if driver == "sqlite" {
-			return
-		}
 		_, err = fdb.Delete().From("vessel_routes").Join(join).
 			Where(cdt.Compare(cdt.Col("vessel_routes.total"), "=", 20)).Exec(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"1|hit|7", "3|done|30", "4|done|40"}, routes(t, db))
+	})
+}
+
+// Without a qualifier, a returned column is the changed table's, also when a
+// joined one has a column of that name.
+func TestJoinedReturning(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "postgres" && driver != "sqlserver" {
+			t.Skip("no RETURNING")
+		}
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		ctx := context.Background()
+		type route struct {
+			ID     int    `db:"id"`
+			Status string `db:"status"`
+		}
+		onStop := cdt.Join{Table: "vessel_stops", Alias: "s", On: cdt.NewAnd().Conditions(
+			cdt.Compare(cdt.Col("s.route_id"), "=", cdt.Col("r.id")), cdt.Compare(cdt.Col("s.points"), "=", 9))}
+		updated, err := fdb.Update("vessel_routes").As("r").Set("status", "seen").Join(onStop).
+			Where(cdt.Compare(cdt.Col("r.total"), ">", 1)).Returning("id", "status").ExecReturning(ctx)
+		require.NoError(t, err)
+		rows, err := v1.ScanAll[route](ctx, updated)
+		require.NoError(t, err)
+		assert.Equal(t, []route{{3, "seen"}}, rows)
+		deleted, err := fdb.Delete().From("vessel_routes").As("r").Join(onStop).
+			Where(cdt.Compare(cdt.Col("r.total"), ">", 1)).Returning("id", "r.status").ExecReturning(ctx)
+		require.NoError(t, err)
+		rows, err = v1.ScanAll[route](ctx, deleted)
+		require.NoError(t, err)
+		assert.Equal(t, []route{{3, "seen"}}, rows)
 	})
 }

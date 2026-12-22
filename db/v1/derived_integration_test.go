@@ -71,8 +71,8 @@ func TestQueryInACorrelatedSubquery(t *testing.T) {
 
 // The joined query may read the changed table: its rows are from before the
 // change.
-func TestUpdateJoinsAQuery(t *testing.T) {
-	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+func TestChangeJoinsAQuery(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {
 		fillRoutes(t, db)
 		fdb := v1.NewFluentDB(db)
 		ctx := context.Background()
@@ -86,22 +86,17 @@ func TestUpdateJoinsAQuery(t *testing.T) {
 		top := fdb.Select("vessel_routes", "status").ColumnExpr(cdt.Max(cdt.Col("total")), "total").
 			GroupBy("status").Subquery()
 		_, err = fdb.Update("vessel_routes").As("r").Set("total", cdt.Compare(cdt.Col("top.total"), "+", cdt.Col("r.total"))).
-			Join(cdt.Join{Query: top, Alias: "top", On: cdt.Compare(cdt.Col("top.status"), "=", cdt.Col("r.status"))}).
+			JoinSubquery(top, "top", cdt.Compare(cdt.Col("top.status"), "=", cdt.Col("r.status"))).
 			Where(cmpr("r.id", ">", 0)).Exec(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"1|open|214", "2|open|127", "3|done|70", "4|done|80"}, routes(t, db))
 
-		if driver == "sqlite" {
-			return
-		}
 		// Keep the lowest id of each status.
 		first := fdb.Select("vessel_routes", "status").ColumnExpr(cdt.Min(cdt.Col("id")), "id").
 			GroupBy("status").Subquery()
-		_, err = fdb.Delete().From("vessel_routes").As("r").Join(cdt.Join{
-			Query: first, Alias: "f", On: cdt.NewAnd().Conditions(
-				cdt.Compare(cdt.Col("f.status"), "=", cdt.Col("r.status")),
-				cdt.Compare(cdt.Col("f.id"), "<", cdt.Col("r.id"))),
-		}).Where(cmpr("r.total", ">", 0)).Exec(ctx)
+		_, err = fdb.Delete().From("vessel_routes").As("r").JoinSubquery(first, "f", cdt.NewAnd().Conditions(
+			cdt.Compare(cdt.Col("f.status"), "=", cdt.Col("r.status")),
+			cdt.Compare(cdt.Col("f.id"), "<", cdt.Col("r.id")))).Where(cmpr("r.total", ">", 0)).Exec(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"1|open|214", "3|done|70"}, routes(t, db))
 	})

@@ -72,7 +72,6 @@ func (m mutation) writeUpdate(w *writer, data map[string]any) {
 
 // delete builds a DELETE query for the given table, joins, and conditions.
 // The joins parameter is optional and may be nil or empty.
-// Note: SQLite does not support DELETE with JOINs and will return an error.
 func delete(
 	dialect cdt.SQLDialect,
 	table string,
@@ -80,9 +79,6 @@ func delete(
 	cond cdt.Condition,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	if len(joins) > 0 && isSQLiteDialect(dialect) {
-		return "", nil, fmt.Errorf("DELETE with JOINs is not supported in SQLite")
-	}
 	m := mutation{
 		dialect: dialect, kind: definition.QueryTypeDelete, target: tableRef{table, aliasOf(opts)},
 		joins: joins, where: cond, opts: opts,
@@ -98,9 +94,17 @@ func (m mutation) writeDelete(w *writer) {
 	case isMySQLDialect(m.dialect) && len(m.joins) > 0:
 		w.text("DELETE ", target, " FROM ", m.target.sql(m.dialect))
 		m.writeJoins(w)
+	case m.deletesByRowID():
+		w.text("DELETE FROM ", m.dialect.QuoteIdentifier(m.target.table))
 	default:
 		w.text("DELETE FROM ", m.target.sql(m.dialect))
 	}
+}
+
+// deletesByRowID reports whether the rows come from a subquery that joins:
+// SQLite's DELETE has neither JOIN nor USING.
+func (m mutation) deletesByRowID() bool {
+	return len(m.joins) > 0 && isSQLiteDialect(m.dialect) && m.kind == definition.QueryTypeDelete
 }
 
 // render writes the statement, its head by writeHead. When a subquery reads
@@ -169,6 +173,9 @@ func (m mutation) finish(w *writer) (string, []any, error) {
 	}
 	m.writeFrom(w)
 	w.part(" WHERE ", m.condition)
+	if m.deletesByRowID() {
+		w.text(")")
+	}
 	if !isMSSQLDialect(m.dialect) {
 		w.part(" ", returning)
 	}
@@ -189,12 +196,17 @@ func (m mutation) finish(w *writer) (string, []any, error) {
 // joinsInWhere reports whether the joined tables are listed in FROM or USING,
 // with what joins them in WHERE.
 func (m mutation) joinsInWhere() bool {
-	return len(m.joins) > 0 && (isPostgresDialect(m.dialect) || isSQLiteDialect(m.dialect))
+	return len(m.joins) > 0 && !m.deletesByRowID() &&
+		(isPostgresDialect(m.dialect) || isSQLiteDialect(m.dialect))
 }
 
 // writeFrom writes the FROM or USING clause that follows the changed table.
 func (m mutation) writeFrom(w *writer) {
 	switch {
+	case m.deletesByRowID():
+		w.text(" WHERE _rowid_ IN (SELECT ", m.dialect.QuoteIdentifier(m.target.name()), "._rowid_ FROM ",
+			m.target.sql(m.dialect))
+		m.writeJoins(w)
 	case isMSSQLDialect(m.dialect) && m.hasFrom():
 		w.text(" FROM ", m.target.sql(m.dialect))
 		m.writeJoins(w)
@@ -303,6 +315,8 @@ func (m mutation) validate() error {
 
 // returning returns the options holding only the Returning columns. MSSQL names
 // them after inserted or deleted, where the table's own name has no place.
+// PostgreSQL also looks for them in the joined tables, so there they get the
+// changed table's name.
 func (m mutation) returning() *options.QueryOptions {
 	if m.opts == nil || len(m.opts.Returning) == 0 {
 		return nil
@@ -310,11 +324,15 @@ func (m mutation) returning() *options.QueryOptions {
 	columns := slices.Clone(m.opts.Returning)
 	for i, expr := range columns {
 		column, ok := expr.(cdt.Column)
-		if !ok || !isMSSQLDialect(m.dialect) {
+		if !ok {
 			continue
 		}
-		if name, own := strings.CutPrefix(column.Name(), m.target.name()+"."); own {
+		name, own := strings.CutPrefix(column.Name(), m.target.name()+".")
+		switch {
+		case own && isMSSQLDialect(m.dialect):
 			columns[i] = cdt.Col(name)
+		case !strings.Contains(name, ".") && isPostgresDialect(m.dialect) && len(m.joins) > 0:
+			columns[i] = cdt.Col(m.target.name() + "." + name)
 		}
 	}
 	return &options.QueryOptions{Returning: columns}

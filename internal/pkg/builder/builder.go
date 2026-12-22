@@ -99,7 +99,7 @@ type QueryBuilder interface {
 	// Parameters:
 	//   table: Name of the table to delete from.
 	//   joins: Slice of Join structs describing SQL JOIN clauses (optional, may be nil or empty).
-	//          Note: SQLite does not support DELETE with JOINs and will return an error if joins are provided.
+	//          Note: SQLite finds the rows by _rowid_, which a WITHOUT ROWID table lacks.
 	//   cond: Query conditions to select rows to delete.
 	//
 	// Returns:

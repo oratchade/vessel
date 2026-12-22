@@ -1560,6 +1560,12 @@ func (u *UpdateBuilder) Joins(joins []cdt.Join) *UpdateBuilder {
 	return u
 }
 
+// JoinSubquery updates the rows that match one a query returns. The query may read
+// the changed table, and lock what it reads with ForUpdate.
+func (u *UpdateBuilder) JoinSubquery(q cdt.Query, alias string, on cdt.Condition) *UpdateBuilder {
+	return u.Join(cdt.Join{Query: q, Alias: alias, On: on})
+}
+
 // OrderBy adds an ORDER BY clause to the UPDATE query.
 // Can be called multiple times to order by multiple columns.
 //
@@ -1829,7 +1835,7 @@ func (d *DeleteBuilder) Where(cond cdt.Condition) *DeleteBuilder {
 }
 
 // Join adds a single JOIN clause to the DELETE query.
-// Note: SQLite does not support DELETE with JOINs.
+// Note: SQLite finds the rows by _rowid_, which a WITHOUT ROWID table lacks.
 //
 // Parameters:
 //
@@ -1864,6 +1870,12 @@ func (d *DeleteBuilder) Joins(joins []cdt.Join) *DeleteBuilder {
 	}
 	d.joins = append(d.joins, joins...)
 	return d
+}
+
+// JoinSubquery deletes the rows that match one a query returns. The query may read
+// the changed table, and lock what it reads with ForUpdate.
+func (d *DeleteBuilder) JoinSubquery(q cdt.Query, alias string, on cdt.Condition) *DeleteBuilder {
+	return d.Join(cdt.Join{Query: q, Alias: alias, On: on})
 }
 
 // OrderBy adds an ORDER BY clause to the DELETE query.

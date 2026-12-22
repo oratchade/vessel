@@ -919,8 +919,8 @@ func TestSQLiteUpdateWithJoinOnCondition(t *testing.T) {
 	assert.Equal(t, []any{1, 1}, args)
 }
 
-// TestSQLiteDeleteWithJoinReturnsError tests SQLite DELETE with JOINs returns error
-func TestSQLiteDeleteWithJoinReturnsError(t *testing.T) {
+// SQLite's DELETE cannot join, so the rows come from a subquery that does.
+func TestSQLiteDeleteWithJoin(t *testing.T) {
 	dialect := &sqldialect.SQLiteDialect{}
 	qb := builder.NewSQLiteQueryBuilder(dialect)
 
@@ -937,11 +937,10 @@ func TestSQLiteDeleteWithJoinReturnsError(t *testing.T) {
 
 	query, args, err := qb.Delete("users", joins, condition, nil)
 
-	// Should return an error for SQLite
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "DELETE with JOINs is not supported in SQLite")
-	assert.Empty(t, query)
-	assert.Nil(t, args)
+	require.NoError(t, err)
+	assert.Equal(t, "DELETE FROM `users` WHERE _rowid_ IN (SELECT `users`._rowid_ FROM `users` "+
+		"INNER JOIN `archive` ON `users`.`id` = `archive`.`user_id` WHERE `archive`.`status` = ?);", query)
+	assert.Equal(t, []any{"old"}, args)
 }
 
 // TestSQLiteDeleteWithoutJoinWorks tests SQLite DELETE without JOINs still works
