@@ -920,7 +920,7 @@ func TestSQLiteUpdateWithJoinOnCondition(t *testing.T) {
 
 // TestSQLiteDeleteWithJoinReturnsError tests SQLite DELETE with JOINs returns error
 func TestSQLiteDeleteWithJoinReturnsError(t *testing.T) {
-	dialect := &SQLiteTestDialect{MySQLDialect: &sqldialect.MySQLDialect{}}
+	dialect := &sqldialect.SQLiteDialect{}
 	qb := builder.NewSQLiteQueryBuilder(dialect)
 
 	joins := []cdt.Join{

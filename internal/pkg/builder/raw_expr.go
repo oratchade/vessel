@@ -3,31 +3,32 @@ package builder
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	cdt "tounilab.com/vessel/pkg/query/condition"
 )
 
 // setClauses renders "column = value" assignments in sorted column order,
-// numbering placeholders from 1. It returns the next free placeholder index.
-func setClauses(dialect cdt.SQLDialect, data map[string]any) ([]string, []any, int, error) {
+// numbering placeholders from paramBase.
+func setClauses(dialect cdt.SQLDialect, data map[string]any, paramBase int) (string, []any, error) {
 	columns := make([]string, 0, len(data))
 	for col := range data {
 		columns = append(columns, col)
 	}
 	sort.Strings(columns)
 
-	index := 1
+	index := paramBase
 	sets, values := make([]string, 0, len(columns)), make([]any, 0, len(columns))
 	for _, col := range columns {
 		placeholder, args, err := bindValue(dialect, data[col], index)
 		if err != nil {
-			return nil, nil, 0, fmt.Errorf("column %q: %w", col, err)
+			return "", nil, fmt.Errorf("column %q: %w", col, err)
 		}
 		sets = append(sets, fmt.Sprintf("%s = %s", dialect.QuoteIdentifier(col), placeholder))
 		values = append(values, args...)
 		index += len(args)
 	}
-	return sets, values, index, nil
+	return strings.Join(sets, ", "), values, nil
 }
 
 // bindValue renders value as the placeholder at index, or in place when it is
