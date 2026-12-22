@@ -59,7 +59,7 @@ func (b *SQLBuilder) Insert(
 	if len(data) == 0 {
 		return "", nil, fmt.Errorf("insert %s Builder: no data provided for insertion", b.dialect.Name())
 	}
-	q, v, err := insertion{b.dialect, table, []map[string]any{data}, nil, opts}.sql()
+	q, v, err := insertion{dialect: b.dialect, table: table, rows: []map[string]any{data}, opts: opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("insert %s Builder: error building insert query: %w", b.dialect.Name(), err)
 	}
@@ -72,7 +72,7 @@ func (b *SQLBuilder) Inserts(
 	data []map[string]any,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	q, v, err := insertion{b.dialect, table, data, nil, opts}.sql()
+	q, v, err := insertion{dialect: b.dialect, table: table, rows: data, opts: opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("inserts %s Builder: error building insert query: %w", b.dialect.Name(), err)
 	}
@@ -92,7 +92,9 @@ func (b *SQLBuilder) Upsert(
 	if err := validateUpsert(b.dialect, upsertOpts); err != nil {
 		return "", nil, fmt.Errorf("upsert %s Builder: %w", b.dialect.Name(), err)
 	}
-	q, v, err := insertion{b.dialect, table, []map[string]any{data}, upsertOpts, opts}.sql()
+	q, v, err := insertion{
+		dialect: b.dialect, table: table, rows: []map[string]any{data}, upsert: upsertOpts, opts: opts,
+	}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("upsert %s Builder: error building upsert query: %w", b.dialect.Name(), err)
 	}
@@ -109,7 +111,7 @@ func (b *SQLBuilder) Upserts(
 	if err := validateUpsert(b.dialect, upsertOpts); err != nil {
 		return "", nil, fmt.Errorf("upserts %s Builder: %w", b.dialect.Name(), err)
 	}
-	q, v, err := insertion{b.dialect, table, data, upsertOpts, opts}.sql()
+	q, v, err := insertion{dialect: b.dialect, table: table, rows: data, upsert: upsertOpts, opts: opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("upserts %s Builder: error building upsert query: %w", b.dialect.Name(), err)
 	}

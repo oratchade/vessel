@@ -982,6 +982,45 @@ func (i *InsertBuilder) SetMap(data map[string]any) *InsertBuilder {
 	return i
 }
 
+// Columns names the columns FromSelect fills, in the order of its select list.
+func (i *InsertBuilder) Columns(columns ...string) *InsertBuilder {
+	i.fromSelect().Columns = slices.Clone(columns)
+	return i
+}
+
+// FromSelect inserts the rows a query returns, instead of Values. It works with
+// OnConflict and Returning.
+//
+//	fdb.Insert().Into("member_tags").Columns("member_id", "tag_id").
+//	    FromSelect(fdb.Select("invited_tags").ColumnExpr(cdt.Param(member), "").Column("tag_id").
+//	        Where(isInvitation).Subquery()).
+//	    OnConflict("member_id", "tag_id").DoNothing().Exec(ctx)
+//
+// The query may read the table it fills: it sees the rows from before.
+func (i *InsertBuilder) FromSelect(q cdt.Query) *InsertBuilder {
+	i.fromSelect().Query = q
+	return i
+}
+
+func (i *InsertBuilder) fromSelect() *options.InsertSelect {
+	ensureQueryOptions(&i.opts)
+	if i.opts.Select == nil {
+		i.opts.Select = &options.InsertSelect{}
+	}
+	return i.opts.Select
+}
+
+// manyRows returns the rows of ValuesBulk, and whether the statement may insert
+// several: those, or what a query returns. Rows of Values given beside a query
+// are returned too, for the query builder to refuse.
+func (i *InsertBuilder) manyRows() ([]map[string]any, bool) {
+	selects := i.opts != nil && i.opts.Select != nil
+	if selects && len(i.data) > 0 {
+		return []map[string]any{i.data}, true
+	}
+	return i.bulk, selects || len(i.bulk) > 0
+}
+
 // Returning requests mutation RETURNING/OUTPUT columns.
 //
 // Returning is rendered on PostgreSQL and MSSQL. ExecReturning executes the
@@ -1090,13 +1129,14 @@ func (i *InsertBuilder) InsertsQuery() (string, []any, error) {
 	if i.table == "" {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: table not specified")
 	}
-	if len(i.bulk) == 0 {
+	rows, many := i.manyRows()
+	if !many {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: no bulk data provided")
 	}
 	if err := validateQueryOptions(i.opts); err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: invalid query options: %w", err)
 	}
-	query, args, err := i.db.InsertsQuery(i.table, i.bulk, i.opts)
+	query, args, err := i.db.InsertsQuery(i.table, rows, i.opts)
 	if err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: failed to build query: %w", err)
 	}
@@ -1129,7 +1169,8 @@ func (i *InsertBuilder) UpsertsQuery() (string, []any, error) {
 	if i.table == "" {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: table not specified")
 	}
-	if len(i.bulk) == 0 {
+	rows, many := i.manyRows()
+	if !many {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: no bulk data provided")
 	}
 	if i.upsertOpts == nil {
@@ -1138,7 +1179,7 @@ func (i *InsertBuilder) UpsertsQuery() (string, []any, error) {
 	if err := validateQueryOptions(i.opts); err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: invalid query options: %w", err)
 	}
-	query, args, err := i.db.UpsertsQuery(i.table, i.bulk, i.upsertOpts, i.opts)
+	query, args, err := i.db.UpsertsQuery(i.table, rows, i.upsertOpts, i.opts)
 	if err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: failed to build query: %w", err)
 	}
@@ -1146,15 +1187,16 @@ func (i *InsertBuilder) UpsertsQuery() (string, []any, error) {
 }
 
 // Query returns the generated INSERT SQL and arguments without executing it.
-// It uses bulk insert SQL when ValuesBulk was called, otherwise single insert SQL.
+// It uses bulk insert SQL when ValuesBulk or FromSelect was called, otherwise single insert SQL.
 func (i *InsertBuilder) Query() (string, []any, error) {
+	_, many := i.manyRows()
 	if i.upsertOpts != nil {
-		if len(i.bulk) > 0 {
+		if many {
 			return i.UpsertsQuery()
 		}
 		return i.UpsertQuery()
 	}
-	if len(i.bulk) > 0 {
+	if many {
 		return i.InsertsQuery()
 	}
 	return i.InsertQuery()
@@ -1181,8 +1223,9 @@ func (i *InsertBuilder) Exec(ctx context.Context) (*ExecResult, error) {
 		return nil, fmt.Errorf("InsertBuilder.Exec: table not specified")
 	}
 
+	rows, many := i.manyRows()
 	if i.upsertOpts != nil {
-		if len(i.bulk) > 0 {
+		if many {
 			result, err := i.Upserts(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("InsertBuilder.Exec: failed to upsert bulk data: %w", err)
@@ -1196,9 +1239,9 @@ func (i *InsertBuilder) Exec(ctx context.Context) (*ExecResult, error) {
 		return result, nil
 	}
 
-	// Use bulk insert if data was provided via ValuesBulk
-	if len(i.bulk) > 0 {
-		result, err := i.db.Inserts(ctx, i.table, i.bulk, i.opts)
+	// Use bulk insert if data was provided via ValuesBulk or FromSelect
+	if many {
+		result, err := i.db.Inserts(ctx, i.table, rows, i.opts)
 		if err != nil {
 			return nil, fmt.Errorf("InsertBuilder.Exec: failed to insert bulk data: %w", err)
 		}
@@ -1221,7 +1264,7 @@ func (i *InsertBuilder) Upsert(ctx context.Context) (*ExecResult, error) {
 	if i.table == "" {
 		return nil, fmt.Errorf("InsertBuilder.Upsert: table not specified")
 	}
-	if len(i.bulk) > 0 {
+	if _, many := i.manyRows(); many {
 		return nil, fmt.Errorf("InsertBuilder.Upsert: bulk upserts are not supported")
 	}
 	if len(i.data) == 0 {
@@ -1242,13 +1285,14 @@ func (i *InsertBuilder) Upserts(ctx context.Context) (*ExecResult, error) {
 	if i.table == "" {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: table not specified")
 	}
-	if len(i.bulk) == 0 {
+	rows, many := i.manyRows()
+	if !many {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: no bulk data provided")
 	}
 	if i.upsertOpts == nil {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: upsert options not specified")
 	}
-	result, err := i.db.Upserts(ctx, i.table, i.bulk, i.upsertOpts, i.opts)
+	result, err := i.db.Upserts(ctx, i.table, rows, i.upsertOpts, i.opts)
 	if err != nil {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: failed to execute upserts: %w", err)
 	}

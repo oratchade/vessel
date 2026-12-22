@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"tounilab.com/vessel/internal/pkg/scope"
 	"tounilab.com/vessel/internal/pkg/sqldialect"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
@@ -96,14 +97,24 @@ func (w *writer) done() (string, []any, error) {
 // sql renders the SELECT without a final semicolon, its placeholders numbered
 // from paramBase, so it can stand alone or inside another statement.
 func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
+	if q.Opts != nil && q.Opts.Select != nil {
+		return "", nil, fmt.Errorf("builder.selectQ: options.Select belongs on an INSERT")
+	}
+	source := cdt.ScopeOf(dialect).Insert
+	dialect = cdt.WithScope(dialect, func(s *scope.Scope) { s.Insert = nil })
 	w := newWriter(paramBase)
 	w.part("", func(n int) (string, []any, error) { return withSQL(dialect, withOf(q.Opts), n) })
+	if source != nil && isMSSQLDialect(dialect) {
+		// Its arguments still come first: nothing before the query has any.
+		source.With, source.Option = w.sql.String(), recursionLimit(dialect, withOf(q.Opts))
+		w.sql.Reset()
+	}
 	var refused error
 	dialect, err := q.lockScope(withNames(dialect, withOf(q.Opts)), &refused)
 	if err != nil {
 		return "", nil, fmt.Errorf("builder.selectQ: %w", err)
 	}
-	w.part("", func(n int) (string, []any, error) { return q.body(dialect, n) })
+	w.part("", func(n int) (string, []any, error) { return q.body(dialect, source != nil, n) })
 	w.fail(refused)
 	w.part("", func(int) (string, []any, error) {
 		clause, err := q.lockClause(dialect)
@@ -116,10 +127,18 @@ func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error
 	return sql, args, nil
 }
 
-// body renders the SELECT from its columns to its limit.
-func (q Select) body(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
+// body renders the SELECT from its columns to its limit. A bare parameter that
+// is inserted gets its type from the column it goes to.
+func (q Select) body(dialect cdt.SQLDialect, inserted bool, paramBase int) (string, []any, error) {
 	w := newWriter(paramBase)
-	w.part("SELECT ", func(n int) (string, []any, error) { return selectList(dialect, q.Columns, n) })
+	columns := q.Columns
+	if !inserted {
+		columns = make([]cdt.Expression, len(q.Columns))
+		for i, column := range q.Columns {
+			columns[i] = cdt.Selected(dialect, column)
+		}
+	}
+	w.part("SELECT ", func(n int) (string, []any, error) { return selectList(dialect, columns, n) })
 	main := tableRef{q.Table, aliasOf(q.Opts)}
 	w.text(" FROM ", main.sql(dialect))
 	for _, j := range q.Joins {
@@ -150,7 +169,7 @@ func selectList(dialect cdt.SQLDialect, columns []cdt.Expression, paramBase int)
 		if i > 0 {
 			w.text(", ")
 		}
-		w.part("", func(n int) (string, []any, error) { return cdt.Selected(dialect, col).ToSQL(dialect, n) })
+		w.part("", func(n int) (string, []any, error) { return col.ToSQL(dialect, n) })
 	}
 	sql, args, err := w.done()
 	if err != nil {

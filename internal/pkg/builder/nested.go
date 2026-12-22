@@ -56,7 +56,7 @@ func (q Select) nestable(dialect cdt.SQLDialect, outer scope.Scope) error {
 	switch {
 	case outer.NoSubqueries:
 		return fmt.Errorf("%s subquery in an aggregate or GROUP BY: %w", dialect.Name(), cdt.ErrUnsupportedFeature)
-	case isMSSQLDialect(dialect) && len(withOf(q.Opts)) > 0:
+	case isMSSQLDialect(dialect) && len(withOf(q.Opts)) > 0 && outer.Insert == nil:
 		return fmt.Errorf(
 			"mssql With inside a nested query; put it on the outermost statement: %w", cdt.ErrUnsupportedFeature,
 		)

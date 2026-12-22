@@ -22,21 +22,28 @@ type insertion struct {
 	rows    []map[string]any
 	upsert  *options.UpsertOptions
 	opts    *options.QueryOptions
+	columns []string // set by sql
 }
 
 func (i insertion) sql() (string, []any, error) {
-	if len(i.rows) == 0 {
-		return "", nil, fmt.Errorf("no data provided for insertion")
-	}
 	if err := validateInsertOptions(i.opts); err != nil {
 		return "", nil, err
 	}
-	// The first row names the columns, sorted for a deterministic statement.
-	columns := slices.Sorted(maps.Keys(i.rows[0]))
-	quoted := make([]string, len(columns))
-	for n, col := range columns {
+	query, err := i.source()
+	if err != nil {
+		return "", nil, err
+	}
+	if query != nil {
+		i.columns = i.opts.Select.Columns
+	} else {
+		// The first row names the columns, sorted for a deterministic statement.
+		i.columns = slices.Sorted(maps.Keys(i.rows[0]))
+	}
+	quoted := make([]string, len(i.columns))
+	for n, col := range i.columns {
 		quoted[n] = i.dialect.QuoteIdentifier(col)
 	}
+	around := &scope.InsertSource{}
 	returning := func(n int) (string, []any, error) {
 		return sqldialect.SupportedOptions(i.dialect, definition.QueryTypeInsert, i.opts, n)
 	}
@@ -45,19 +52,64 @@ func (i insertion) sql() (string, []any, error) {
 	if isMSSQLDialect(i.dialect) {
 		w.part(" ", returning)
 	}
-	w.part(" VALUES ", func(n int) (string, []any, error) { return i.values(columns, n) })
+	if query != nil {
+		w.part(" ", func(n int) (string, []any, error) { return i.selected(query, around, n) })
+	} else {
+		w.part(" VALUES ", i.values)
+	}
 	if i.upsert != nil {
 		w.part(" ", i.conflict)
 	}
 	if !isMSSQLDialect(i.dialect) {
 		w.part(" ", returning)
 	}
-	w.text(";")
-	return w.done()
+	sql, args, err := w.done()
+	if err != nil {
+		return "", nil, err
+	}
+	return around.With + sql + around.Option + ";", args, nil
+}
+
+// source returns the query the rows come from, nil when they are given.
+func (i insertion) source() (cdt.Query, error) {
+	if i.opts == nil || i.opts.Select == nil {
+		if len(i.rows) == 0 {
+			return nil, fmt.Errorf("no data provided for insertion")
+		}
+		return nil, nil
+	}
+	from := i.opts.Select
+	switch {
+	case len(i.rows) > 0:
+		return nil, fmt.Errorf("an INSERT takes its rows from values or from a query, not both")
+	case from.Query == nil || len(from.Columns) == 0:
+		return nil, fmt.Errorf("an INSERT from a query needs the query and the columns it fills")
+	}
+	return from.Query, nil
+}
+
+// selected renders the query the rows come from. What handles a conflict could
+// be read as part of that query on SQLite, and as naming its columns on MySQL,
+// so there the query goes into a derived table.
+func (i insertion) selected(query cdt.Query, around *scope.InsertSource, paramBase int) (string, []any, error) {
+	dialect := cdt.WithScope(i.dialect, func(s *scope.Scope) { s.Insert = around })
+	sql, args, err := query.QuerySQL(dialect, paramBase)
+	if err != nil || i.upsert == nil || isPostgresDialect(i.dialect) {
+		return sql, args, err //nolint:wrapcheck // the query names itself
+	}
+	sql = "SELECT * FROM (" + sql + ") AS " + i.dialect.QuoteIdentifier(nestedAlias)
+	if isSQLiteDialect(i.dialect) {
+		return sql + " WHERE 1 = 1", args, nil
+	}
+	names := make([]string, len(i.columns))
+	for n := range names {
+		names[n] = i.dialect.QuoteIdentifier(fmt.Sprintf("vessel_%d", n+1))
+	}
+	return sql + " (" + strings.Join(names, ", ") + ")", args, nil
 }
 
 // values renders the rows of VALUES.
-func (i insertion) values(columns []string, paramBase int) (string, []any, error) {
+func (i insertion) values(paramBase int) (string, []any, error) {
 	var refused error
 	dialect := changing(i.dialect, i.table, false, func(bool) {
 		// MySQL inserts each row before it computes the next.
@@ -72,7 +124,7 @@ func (i insertion) values(columns []string, paramBase int) (string, []any, error
 		if n > 0 {
 			w.text(", ")
 		}
-		w.part("", func(n int) (string, []any, error) { return rowValues(dialect, row, columns, n) })
+		w.part("", func(n int) (string, []any, error) { return rowValues(dialect, row, i.columns, n) })
 	}
 	w.fail(refused)
 	return w.done()
@@ -191,7 +243,7 @@ func (i insertion) updateReadsTarget(correlated bool) error {
 }
 
 func (i insertion) conflictUpdates(paramBase int) (string, []any, error) {
-	return upsertUpdateFragment(i.dialect, i.table, i.rows[0], i.upsert, paramBase)
+	return upsertUpdateFragment(i.dialect, i.table, i.columns, i.upsert, paramBase)
 }
 
 // conflictTarget renders "(cols)" plus the optional TargetWhere predicate starting at paramBase.
@@ -234,11 +286,11 @@ func conflictPredicate(dialect cdt.SQLDialect, cond cdt.Condition, paramBase int
 func upsertUpdateFragment(
 	dialect cdt.SQLDialect,
 	table string,
-	data map[string]any,
+	inserted []string,
 	upsertOpts *options.UpsertOptions,
 	startIndex int,
 ) (string, []any, error) {
-	columns, err := upsertUpdateColumns(data, upsertOpts)
+	columns, err := upsertUpdateColumns(inserted, upsertOpts)
 	if err != nil {
 		return "", nil, err
 	}
@@ -263,18 +315,13 @@ func upsertUpdateFragment(
 	return sets.sql()
 }
 
-func upsertUpdateColumns(data map[string]any, upsertOpts *options.UpsertOptions) ([]string, error) {
+func upsertUpdateColumns(inserted []string, upsertOpts *options.UpsertOptions) ([]string, error) {
 	columns := append([]string(nil), upsertOpts.UpdateColumns...)
 	if len(columns) == 0 {
-		conflict := make(map[string]struct{}, len(upsertOpts.ConflictColumns))
-		for _, col := range upsertOpts.ConflictColumns {
-			conflict[col] = struct{}{}
-		}
-		for col := range data {
-			if _, ok := conflict[col]; ok {
-				continue
+		for _, col := range inserted {
+			if !slices.Contains(upsertOpts.ConflictColumns, col) {
+				columns = append(columns, col)
 			}
-			columns = append(columns, col)
 		}
 	}
 	sort.Strings(columns)
@@ -282,7 +329,7 @@ func upsertUpdateColumns(data map[string]any, upsertOpts *options.UpsertOptions)
 		if col == "" {
 			return nil, fmt.Errorf("update column cannot be empty")
 		}
-		if _, ok := data[col]; !ok {
+		if !slices.Contains(inserted, col) {
 			return nil, fmt.Errorf("update column %q is not present in insert data", col)
 		}
 	}

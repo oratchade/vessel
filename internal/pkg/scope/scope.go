@@ -23,6 +23,8 @@ type Scope struct {
 	// TargetRead, when set, is told that a subquery reads Target, and whether it
 	// may also refer to the statement around it.
 	TargetRead func(correlated bool)
+	// Insert is set on the query an INSERT takes its rows from.
+	Insert *InsertSource
 	// Copy is a table to read through a derived copy of itself.
 	Copy string
 	// WithNames lists the queries named by the WITH clauses in reach.
@@ -37,3 +39,7 @@ type Scope struct {
 	Column func(name string)
 	Raw    func(sql string)
 }
+
+// InsertSource takes the parts of a query that MSSQL wants around the whole
+// INSERT: its WITH clause, which goes first, and its OPTION, which goes last.
+type InsertSource struct{ With, Option string }

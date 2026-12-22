@@ -268,6 +268,9 @@ func (m mutation) validate() error {
 	if err := validateChangeOptions(m.opts); err != nil {
 		return err
 	}
+	if m.opts.Select != nil {
+		return fmt.Errorf("%s does not support Select", m.kind)
+	}
 	if m.opts.Offset != nil {
 		return fmt.Errorf("%s does not support Offset", m.kind)
 	}

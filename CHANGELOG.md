@@ -122,6 +122,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`INSERT ... SELECT`** (#58): `Insert().Into(t).Columns(...).FromSelect(q)`, with
+  `OnConflict` and `Returning` where the database has them.
 - **Named locks** (#61). `Tx.LockNamed` waits for a name of your choosing and holds it
   until the transaction ends, and `TryLockNamed` does not wait. **Breaking** for a
   type of your own that implements `Tx`: it needs the two methods.

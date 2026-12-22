@@ -65,6 +65,13 @@ type OrderBy struct {
 	Nulls string
 }
 
+// InsertSelect is the query an INSERT takes its rows from. Its result columns
+// fill Columns in order.
+type InsertSelect struct {
+	Columns []string
+	Query   condition.Query
+}
+
 // CTE is one named query of a WITH clause.
 type CTE struct {
 	Name string
@@ -131,6 +138,10 @@ type QueryOptions struct {
 	// Lock keeps the rows read from other transactions until this one ends.
 	// Applies to: SELECT, inside a transaction.
 	Lock *Lock
+
+	// Select takes the rows to insert from a query.
+	// Applies to: INSERT, without values.
+	Select *InsertSelect
 
 	// Limit specifies the maximum number of rows to return.
 	// Applies to: SELECT, UPDATE, DELETE.
