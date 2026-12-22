@@ -30,7 +30,7 @@ const (
 
 // startIntegrationManager starts a DBManager with a single readwrite entry pointing at testDB.
 // It also returns a direct connection for setup and verification outside the manager.
-func startIntegrationManager(t *testing.T, testDB TestDB) (*manager.DBManager, v1.DB) {
+func startIntegrationManager(t *testing.T, testDB TestDB, configure ...func(*config.ConfigEntry)) (*manager.DBManager, v1.DB) {
 	t.Helper()
 
 	raw := connectIntegrationDB(t, testDB)
@@ -53,6 +53,10 @@ func startIntegrationManager(t *testing.T, testDB TestDB) (*manager.DBManager, v
 		entry.MSSQL = &cfg
 	default:
 		t.Fatalf("unsupported integration config %T", testDB.config)
+	}
+
+	for _, set := range configure {
+		set(&entry)
 	}
 
 	data, err := json.Marshal(config.ManagerConfig{Entries: []config.ConfigEntry{entry}})
