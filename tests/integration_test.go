@@ -98,7 +98,6 @@ var testDatabases = []TestDB{
 			Database:        getEnv("DB_MYSQL_DATABASE", "test_db"),
 			Charset:         "utf8mb4",
 			ParseTime:       true,
-			Loc:             "Local",
 			Timeout:         10 * time.Second,
 			ReadTimeout:     10 * time.Second,
 			WriteTimeout:    10 * time.Second,

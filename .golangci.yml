@@ -77,6 +77,11 @@ linters:
         text: line-length-limit
       - path: _test\.go$
         linters: [dupl]
+      # utcQuerier passes the driver's error through: it already names the
+      # driver, and wrapping it repeated "mssql:".
+      - path: db/v1/mssql\.go$
+        linters: [wrapcheck]
+        text: sqlQuerier\)\.(ExecContext|QueryContext)
     paths:
       - third_party$
       - builtin$

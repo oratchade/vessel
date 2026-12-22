@@ -9,9 +9,30 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- AddInterval types bound instants before arithmetic.
+
+- UUID rejects mismatched delimiters.
+
 - Wrapped dialects keep their mutation syntax.
 
 - AND, OR and NOT reject a missing child during SQL generation.
+
+- **A PostgreSQL `uuid` scans into a field with its own `Scan` method**
+  (`uuid.UUID`, `uuid.NullUUID`, `pgtype.UUID`), and a `uuid[]` into a slice of
+  them. It failed with "invalid UUID length: 59".
+- **An MSSQL `UNIQUEIDENTIFIER` reads as the UUID it holds**, in `ScanRowsTo` and a
+  direct `Scan`: lowercase text in a string, the right value in a `uuid.UUID`. A
+  string got SQL Server's 16 raw bytes and a `uuid.UUID` a byte-swapped UUID, both
+  without an error.
+- **A time stored as text scans into a `time.Time` field**, as it already did into
+  `sql.NullTime`: RFC 3339 or SQLite's stored layout. SQLite returns a computed
+  time (a cast, a date function) as text, which failed with a JSON error.
+- **MSSQL stores a `time.Time` as its instant** in a `DATETIME2` or `DATETIME`
+  column. go-mssqldb sends it as `DATETIMEOFFSET`, and SQL Server drops the offset
+  on storing, so 11:00 in Paris was stored as 11:00 UTC. Times are now sent in UTC,
+  as a `time.Time`, a pointer, a `sql.NullTime`, a `sql.Null[time.Time]` or inside
+  `sql.Named`. A `driver.Valuer` of your own that yields a time is not seen: send
+  it in UTC.
 
 ### Added
 
@@ -25,6 +46,22 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and a condition's `ColumnRaw` puts raw SQL on its left side. Arguments are bound
   in statement order: select list, joins, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.
 - **`ErrUnsupportedFeature`**, for an expression a dialect cannot express.
+- **`condition.UUID(s)`** (#66) binds a UUID as canonical lowercase text, whatever
+  case it arrives in. A malformed one fails with `ErrInvalidUUID` when the query is
+  built, without repeating the value, so a handler can answer 400 or 404 instead of
+  the database's type error.
+- **`condition.Cast(expr, type)`** (#66) renders `CAST(expr AS <type>)` in each
+  database's own name for text, integer, bigint, float, boolean, timestamp and uuid.
+  A type a database has no cast target for is `ErrUnsupportedFeature`, never an
+  approximation: boolean on MySQL and SQLite, which would turn `'true'` into 0.
+  Cast the parameter, not the column, so the column's index still serves. A
+  timestamp is the instant in UTC everywhere: text or a value carrying an offset is
+  moved to UTC, never read as wall clock; SQLite keeps milliseconds.
+- **`condition.Now()` and `condition.AddInterval(expr, d)`** (#63): the database's
+  clock in UTC, and a time moved by a whole number of seconds, bound. A day is 24
+  hours everywhere. On SQLite both render the stored text layout, to millisecond
+  precision, so `Compare(Col("expires_at"), ">", Now())` works on all four
+  databases. On PostgreSQL `now()` is the transaction's start time.
 
 ### Changed (breaking)
 
@@ -51,6 +88,23 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **`HavingRaw` adds to HAVING** like `Having`: each part is parenthesised and
   ANDed in call order. A second `HavingRaw` used to replace the first, and a raw
   `a OR b` bound its `OR` to the condition after it.
+- **SQLite stores a `time.Time` as UTC text**, `2026-12-20 10:00:00.5+00:00`: the
+  DSN always sets `_time_format=sqlite` and `_timezone=UTC`, and times read back
+  are in UTC. The driver's default, `time.Time.String()`, carried the value's zone
+  and Go's monotonic reading (`… -0500 EST m=+0.01`), so stored times compared as
+  text out of time order. Rows written before keep the old text: rewrite them, for
+  example by reading and writing each time column back through vessel.
+- **PostgreSQL and MySQL sessions run in UTC**, whatever the server or host is set
+  to: the PostgreSQL DSN sets `timezone=UTC`, the MySQL DSN `loc=UTC` and
+  `time_zone='+00:00'`. `MysqlConfig.Loc` is removed. With `loc=Local` or a
+  `SYSTEM` session zone, Go's times and the database's clock (`NOW()`,
+  `CURRENT_TIMESTAMP`) disagreed by the zone's offset; a `DATETIME` column written
+  with `loc=Local` holds local wall-clock times, to rewrite in UTC.
+- **Bind a date as midnight UTC.** With times sent in UTC on MySQL, MSSQL and
+  SQLite, a `DATE` column takes the UTC calendar day: midnight in a zone east of UTC
+  (`time.Date(2026, 12, 20, 0, 0, 0, 0, time.Local)` in Paris) is 23:00 UTC the day
+  before, and lands there. Pass `time.Date(y, m, d, 0, 0, 0, 0, time.UTC)`.
+  PostgreSQL takes the value's own calendar day either way.
 
 ### Changed
 

@@ -297,6 +297,31 @@ func TestCallerExpressionsStayBare(t *testing.T) {
 	assert.Equal(t, `"ok" = ("name" LIKE $1)`, sql)
 }
 
+func TestUUIDBindsCanonicalLowercase(t *testing.T) {
+	for _, in := range []string{
+		"6F9619FF-8B86-D011-B42D-00C04FC964FF",
+		" 6f9619ff-8b86-d011-b42d-00c04fc964ff ",
+		"{6f9619ff-8b86-d011-b42d-00c04fc964ff}",
+	} {
+		sql, args, err := UUID(in).ToSQL(numbered{}, 3)
+		require.NoError(t, err, in)
+		assert.Equal(t, "$3", sql)
+		assert.Equal(t, []any{"6f9619ff-8b86-d011-b42d-00c04fc964ff"}, args)
+	}
+}
+
+// A malformed UUID fails when the query is built, before any database sees
+// it, and the error never repeats the value: it may be a client's input.
+func TestUUIDRefusesMalformedWithoutEchoingIt(t *testing.T) {
+	for _, in := range []string{"", "abc", "6f9619ff-8b86-d011-b42d-00c04fc964fg", "secret-token-value", "[6f9619ff-8b86-d011-b42d-00c04fc964ff]"} {
+		_, _, err := Compare(Col("id"), "=", UUID(in)).ToSQL(numbered{}, 1)
+		require.ErrorIs(t, err, ErrInvalidUUID, in)
+		if in != "" {
+			assert.NotContains(t, err.Error(), in)
+		}
+	}
+}
+
 func TestMissingNestedCondition(t *testing.T) {
 	for name, expr := range map[string]Expression{
 		"not": NewNot(),

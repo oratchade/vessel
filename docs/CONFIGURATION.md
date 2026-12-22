@@ -77,7 +77,7 @@ Notes:
 - MySQL has no native upsert in the form vessel exposes through
   `OnConflict/DoUpdate`. vessel renders `INSERT ... ON DUPLICATE KEY UPDATE`
   when those builder methods are used.
-- Use `Charset`, `ParseTime`, `Loc`, `Timeout`, `ReadTimeout`, and
+- Use `Charset`, `ParseTime`, `Timeout`, `ReadTimeout`, and
   `WriteTimeout` when those DSN options are required.
 
 ## PostgreSQL

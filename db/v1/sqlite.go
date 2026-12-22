@@ -48,13 +48,19 @@ func (cfg SQLiteConfig) Driver() string {
 // DSN returns the Data Source Name (DSN) for connecting to the SQLITE database.
 // The DSN includes the following options:
 //
-// * file: the path to the SQLITE database file
-// * cache: the cache mode (e.g., shared, private)
-// * mode: the access mode (e.g., ro, rw, rwc, memory)
-// * _pragma=foreign_keys(1): enables foreign key constraints
-// * _pragma=busy_timeout(ms): sets the busy timeout duration in milliseconds
+//   - file: the path to the SQLITE database file
+//   - cache: the cache mode (e.g., shared, private)
+//   - mode: the access mode (e.g., ro, rw, rwc, memory)
+//   - _pragma=foreign_keys(1): enables foreign key constraints
+//   - _pragma=busy_timeout(ms): sets the busy timeout duration in milliseconds
+//   - _time_format=sqlite and _timezone=UTC, always: a time.Time is written as
+//     "2006-01-02 15:04:05.999999999+00:00" in UTC. The driver's default is
+//     time.Time.String(), which carries the value's zone and Go's monotonic clock
+//     reading, so stored times compared as text out of time order.
 func (cfg SQLiteConfig) DSN() string {
 	values := url.Values{}
+	values.Set("_time_format", "sqlite")
+	values.Set("_timezone", "UTC")
 	if cfg.CacheMode != "" {
 		values.Set("cache", cfg.CacheMode)
 	}
@@ -319,7 +325,6 @@ func (m *SQLITE) GetByIDQuery(
 	return getByIDQuery(table, id, joins, opts, o)
 }
 
-//nolint:dupl
 func (m *SQLITE) GetByID(
 	ctx context.Context,
 	table string,
@@ -729,7 +734,6 @@ func (m *SQLITE) Delete(
 	return result, nil
 }
 
-//nolint:dupl
 func (m *SQLITE) Query(
 	ctx context.Context,
 	query string,

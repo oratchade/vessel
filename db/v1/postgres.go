@@ -87,6 +87,9 @@ func (cfg PostgresConfig) DSN() string {
 	}
 
 	q := url.Values{}
+	// Every session runs in UTC whatever the server's default, so date parts,
+	// truncation and timestamp-without-zone columns agree across databases.
+	q.Set("timezone", "UTC")
 	if cfg.SSLMode != "" {
 		q.Set("sslmode", cfg.SSLMode)
 	}

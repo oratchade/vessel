@@ -305,7 +305,7 @@ func (m *MSSQL) GetQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return getQuery(table, columns, joins, conditions, opts, o)
@@ -330,7 +330,7 @@ func (m *MSSQL) Get(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	results, err := get(c, table, columns, joins, conditions, opts, o)
@@ -367,7 +367,7 @@ func (m *MSSQL) GetRaw(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	results, err := getRaw(c, table, columns, joins, conditions, opts, o)
@@ -393,13 +393,12 @@ func (m *MSSQL) GetByIDQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return getByIDQuery(table, id, joins, opts, o)
 }
 
-//nolint:dupl
 func (m *MSSQL) GetByID(
 	ctx context.Context,
 	table string,
@@ -418,7 +417,7 @@ func (m *MSSQL) GetByID(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	results, err := getByID(c, table, id, joins, opts, o)
@@ -454,7 +453,7 @@ func (m *MSSQL) GetByIDRaw(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	results, err := getByIDRaw(c, table, id, joins, opts, o)
@@ -478,7 +477,7 @@ func (m *MSSQL) InsertQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return insertQuery(table, data, opts, o)
@@ -502,7 +501,7 @@ func (m *MSSQL) Insert(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	result, err := insert(c, table, data, opts, o)
@@ -532,7 +531,7 @@ func (m *MSSQL) InsertsQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return insertsQuery(table, data, opts, o)
@@ -556,7 +555,7 @@ func (m *MSSQL) Inserts(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	result, err := inserts(c, table, data, opts, o)
@@ -588,7 +587,7 @@ func (m *MSSQL) UpsertQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return upsertQuery(table, data, upsertOpts, opts, o)
@@ -603,7 +602,7 @@ func (m *MSSQL) UpsertsQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return upsertsQuery(table, data, upsertOpts, opts, o)
@@ -630,7 +629,7 @@ func (m *MSSQL) Upsert(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	result, err := upsert(c, table, data, upsertOpts, opts, o)
@@ -671,7 +670,7 @@ func (m *MSSQL) Upserts(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	result, err := upserts(c, table, data, upsertOpts, opts, o)
@@ -700,7 +699,7 @@ func (m *MSSQL) UpdateQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return updateQuery(table, data, joins, conditions, opts, o)
@@ -725,7 +724,7 @@ func (m *MSSQL) Update(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	result, err := update(c, table, data, joins, conditions, opts, o)
@@ -756,7 +755,7 @@ func (m *MSSQL) DeleteQuery(
 ) (string, []any, error) {
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	return deleteQuery(table, joins, conditions, opts, o)
@@ -781,7 +780,7 @@ func (m *MSSQL) Delete(
 	defer span.End()
 	o := dbOpts{
 		builder:     m.queryBuilder,
-		querier:     m.querier,
+		querier:     utcQuerier{m.querier},
 		errorMapper: m.errorMapper,
 	}
 	result, err := delete(c, table, joins, conditions, opts, o)
@@ -804,7 +803,6 @@ func (m *MSSQL) Delete(
 	return result, nil
 }
 
-//nolint:dupl
 func (m *MSSQL) Query(
 	ctx context.Context,
 	query string,
@@ -818,7 +816,7 @@ func (m *MSSQL) Query(
 			semconv.DBOperationName("query"),
 		))
 	defer span.End()
-	rows, err := m.querier.QueryContext(c, query, args...)
+	rows, err := m.querier.QueryContext(c, query, utcTimes(args)...)
 	if err != nil {
 		err := fmt.Errorf("mssql.Query: failed to execute query: %w", m.errorMapper.MapError(err))
 		span.RecordError(err)
@@ -856,7 +854,6 @@ func (m *MSSQL) Query(
 	return results, nil
 }
 
-//nolint:dupl
 func (m *MSSQL) QueryRaw(ctx context.Context, query string, args ...any) (*RowsAdapter, error) {
 	startTime := time.Now()
 	c, span := oh.UseTracer(ctx, "mssql.QueryRaw",
@@ -866,7 +863,7 @@ func (m *MSSQL) QueryRaw(ctx context.Context, query string, args ...any) (*RowsA
 			semconv.DBOperationName("query"),
 		))
 	defer span.End()
-	rows, err := m.querier.QueryContext(c, query, args...)
+	rows, err := m.querier.QueryContext(c, query, utcTimes(args)...)
 	if err != nil {
 		err := fmt.Errorf("mssql.QueryRaw: failed to execute query: %w", m.errorMapper.MapError(err))
 		span.RecordError(err)
@@ -903,7 +900,7 @@ func (m *MSSQL) Exec(
 			semconv.DBOperationName("exec"),
 		))
 	defer span.End()
-	result, err := m.querier.ExecContext(c, query, values...)
+	result, err := m.querier.ExecContext(c, query, utcTimes(values)...)
 	if err != nil {
 		err := fmt.Errorf("mssql.Exec: failed to execute query: %w", m.errorMapper.MapError(err))
 		span.RecordError(err)
@@ -1092,4 +1089,85 @@ func (m *MSSQL) RollbackToSavepoint(ctx context.Context, name string) error {
 // does not support releasing savepoints.
 func (m *MSSQL) ReleaseSavepoint(ctx context.Context, name string) error {
 	return releaseSavepoint(ctx, m, name, true)
+}
+
+// utcQuerier sends every time.Time argument in UTC, for the shared builders
+// MSSQL hands its querier to; see utcTimes.
+type utcQuerier struct{ q sqlQuerier }
+
+// The driver's errors pass through as they are: they already name it, and
+// the callers wrap them with their own context.
+func (u utcQuerier) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return u.q.ExecContext(ctx, query, utcTimes(args)...)
+}
+
+func (u utcQuerier) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return u.q.QueryContext(ctx, query, utcTimes(args)...)
+}
+
+func (u utcQuerier) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return u.q.QueryRowContext(ctx, query, utcTimes(args)...)
+}
+
+// utcTimes returns args with every time.Time in UTC. go-mssqldb sends a
+// time.Time as DATETIMEOFFSET, and SQL Server drops the offset when it stores
+// that in a DATETIME2 or DATETIME column, keeping the wall clock: 11:00 Paris
+// was stored as 11:00 UTC. In UTC the dropped offset is +00:00, so the column
+// holds the instant, as SYSUTCDATETIME() does.
+func utcTimes(args []any) []any {
+	var out []any
+	for i, a := range args {
+		utc, ok := utcTime(a)
+		if !ok {
+			continue
+		}
+		if out == nil {
+			out = append([]any(nil), args...)
+		}
+		out[i] = utc
+	}
+	if out == nil {
+		return args
+	}
+	return out
+}
+
+// utcTime is a in UTC when a holds a time, through a pointer, a named
+// argument and the nullable forms; ok is false for anything else. A
+// driver.Valuer wrapping a time is not seen: it is the caller's to send in UTC.
+func utcTime(a any) (any, bool) {
+	switch v := a.(type) {
+	case *time.Time:
+		if v != nil {
+			return utcTime(*v)
+		}
+	case *sql.NullTime:
+		if v != nil {
+			return utcTime(*v)
+		}
+	case sql.NamedArg:
+		if utc, ok := utcTime(v.Value); ok {
+			v.Value = utc
+			return v, true
+		}
+	default:
+		return utcValue(a)
+	}
+	return nil, false
+}
+
+func utcValue(a any) (any, bool) {
+	switch v := a.(type) {
+	case time.Time:
+		return v.UTC(), true
+	case sql.NullTime:
+		if v.Valid {
+			return sql.NullTime{Time: v.Time.UTC(), Valid: true}, true
+		}
+	case sql.Null[time.Time]:
+		if v.Valid {
+			return sql.Null[time.Time]{V: v.V.UTC(), Valid: true}, true
+		}
+	}
+	return nil, false
 }

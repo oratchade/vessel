@@ -373,15 +373,33 @@ func setSQLNullByteField(cv any) (sql.NullByte, error) {
 	}
 }
 
-// parseRFC3339 tries RFC3339Nano then RFC3339 layouts.
+// sqliteTimeLayout is how the SQLite DSN has the driver write a time.Time.
+const sqliteTimeLayout = "2006-01-02 15:04:05.999999999-07:00"
+
+// parseTimeText tries RFC 3339 then SQLite's stored layout.
 // Returns the parsed time and true on success, or zero value and false on failure.
-func parseRFC3339(s string) (time.Time, bool) {
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+func parseTimeText(s string) (time.Time, bool) {
+	for _, layout := range []string{time.RFC3339Nano, sqliteTimeLayout} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, true
 		}
 	}
 	return time.Time{}, false
+}
+
+// setTimeFromText fills a time.Time field from text, which is how SQLite, with
+// no time type, returns a computed time. Returns (true, err) if handled.
+func setTimeFromText(f reflect.Value, cv any) (bool, error) {
+	s, ok := cv.(string)
+	if !ok || f.Type() != reflect.TypeFor[time.Time]() {
+		return false, nil
+	}
+	t, ok := parseTimeText(s)
+	if !ok {
+		return true, fmt.Errorf("setFieldFromValue: cannot parse %q as time.Time (expected RFC3339)", s)
+	}
+	f.Set(reflect.ValueOf(t))
+	return true, nil
 }
 
 // setSQLNullTimeField converts a DB driver value to sql.NullTime.
@@ -397,13 +415,13 @@ func setSQLNullTimeField(cv any) (sql.NullTime, error) {
 	case sql.NullTime:
 		return v, nil
 	case string:
-		// RFC3339Nano first to preserve sub-second precision; fall back to RFC3339.
-		if t, ok := parseRFC3339(v); ok {
+		// RFC 3339, or the layout the SQLite DSN has the driver write.
+		if t, ok := parseTimeText(v); ok {
 			return sql.NullTime{Time: t, Valid: true}, nil
 		}
 		return sql.NullTime{}, fmt.Errorf("setSQLNullTimeField: cannot parse %q as time.Time (expected RFC3339)", v)
 	case []byte:
-		if t, ok := parseRFC3339(string(v)); ok {
+		if t, ok := parseTimeText(string(v)); ok {
 			return sql.NullTime{Time: t, Valid: true}, nil
 		}
 		return sql.NullTime{}, fmt.Errorf(
@@ -544,6 +562,15 @@ func tryScanner(f reflect.Value, cv any) (bool, error) {
 	if !ok {
 		return false, nil
 	}
+	// A pgx UUID reaches a Scanner as its canonical text, the form every UUID
+	// Scanner accepts (pgtype.UUID takes no []byte); JSON-encoding it would
+	// hand over a numeric array.
+	if arr, ok := cv.([16]byte); ok {
+		if err := scanner.Scan(uuidString(arr)); err != nil {
+			return true, fmt.Errorf("setFieldFromValue: sql.Scanner.Scan: %w", err)
+		}
+		return true, nil
+	}
 	scanVal, err := toScannerBytes(cv)
 	if err != nil {
 		return true, fmt.Errorf("setFieldFromValue: normalizing value for sql.Scanner: %w", err)
@@ -559,11 +586,16 @@ func tryScanner(f reflect.Value, cv any) (bool, error) {
 // only reformat to UUID string when the destination is a string field.
 func setStringField(f reflect.Value, cv any, s string) error {
 	if arr, ok := cv.([16]byte); ok {
-		f.SetString(fmt.Sprintf("%x-%x-%x-%x-%x", arr[0:4], arr[4:6], arr[6:8], arr[8:10], arr[10:16]))
+		f.SetString(uuidString(arr))
 		return nil
 	}
 	f.SetString(s)
 	return nil
+}
+
+// uuidString formats 16 bytes in network order as a canonical lowercase UUID.
+func uuidString(b [16]byte) string {
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 func setIntField(f reflect.Value, s string) error {
@@ -699,6 +731,9 @@ func setFieldByKind(f reflect.Value, cv any) error {
 	case reflect.Slice:
 		return setSliceField(f, cv)
 	default:
+		if handled, err := setTimeFromText(f, cv); handled {
+			return err
+		}
 		return setFieldByJSON(f, cv)
 	}
 }
