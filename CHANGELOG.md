@@ -123,6 +123,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`cdt.ValuesTable`** (#114) turns lists of values into rows to join, insert or select
+  from, in place of PostgreSQL's `unnest`.
 - **`v1.UnionAll` and `v1.Union`** (#59) combine SELECTs into one that is filtered,
   ordered and limited as a whole.
 - **A query as a table** (#67): `SelectFrom(q, alias)`, `JoinSubquery` and

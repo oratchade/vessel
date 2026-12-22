@@ -1,6 +1,7 @@
 package condition
 
 import (
+	"cmp"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -302,14 +303,19 @@ func Selected(dialect SQLDialect, expr Expression) Expression {
 	return expr
 }
 
-// parameterType is the type of what the driver sends for value, which can be of
-// a named type, a pointer or a driver.Valuer.
-func parameterType(value any) SQLType {
+// parameterType is the type of what the driver sends for value, TypeText for nil.
+func parameterType(value any) SQLType { return cmp.Or(sentType(value), TypeText) }
+
+// sentType is parameterType with zero for nil. The value can be of a named
+// type, a pointer or a driver.Valuer.
+func sentType(value any) SQLType {
 	sent, err := driver.DefaultParameterConverter.ConvertValue(value)
 	if err != nil {
 		return TypeText
 	}
 	switch sent.(type) {
+	case nil:
+		return 0
 	case int64:
 		return TypeBigInt
 	case float64:
