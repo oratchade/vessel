@@ -262,7 +262,7 @@ worker's context and no single caller cancels it.
 rows, err := dm.Get(
     ctx,
     "users",
-    []string{"id", "email"},
+    cdt.Cols("id", "email"),
     nil,
     cdt.NewExpr().Column("active").Op("=").Value(true),
     nil,
@@ -343,7 +343,7 @@ routes, err := db.ScanAll[Route](ctx, rows)
 Async methods return a response channel and an immediate enqueue error:
 
 ```go
-respCh, err := dm.GetAsync(ctx, "users", []string{"id", "email"}, nil, nil, nil)
+respCh, err := dm.GetAsync(ctx, "users", cdt.Cols("id", "email"), nil, nil, nil)
 if err != nil {
     return err
 }

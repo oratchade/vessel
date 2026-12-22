@@ -89,7 +89,7 @@ func (m *Mockreader) EXPECT() *MockreaderMockRecorder {
 }
 
 // Get mocks base method.
-func (m *Mockreader) Get(ctx context.Context, table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) ([]map[string]any, error) {
+func (m *Mockreader) Get(ctx context.Context, table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) ([]map[string]any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Get", ctx, table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].([]map[string]any)
@@ -134,7 +134,7 @@ func (mr *MockreaderMockRecorder) GetByIDRaw(ctx, table, id, joins, opts interfa
 }
 
 // GetRaw mocks base method.
-func (m *Mockreader) GetRaw(ctx context.Context, table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*RowsAdapter, error) {
+func (m *Mockreader) GetRaw(ctx context.Context, table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*RowsAdapter, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetRaw", ctx, table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].(*RowsAdapter)
@@ -452,7 +452,7 @@ func (mr *MockintrospectorMockRecorder) GetByIDQuery(table, id, joins, opts inte
 }
 
 // GetQuery mocks base method.
-func (m *Mockintrospector) GetQuery(table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (string, []any, error) {
+func (m *Mockintrospector) GetQuery(table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (string, []any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetQuery", table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].(string)
@@ -860,7 +860,7 @@ func (mr *MockDBMockRecorder) Explain(ctx, query interface{}, args ...interface{
 }
 
 // Get mocks base method.
-func (m *MockDB) Get(ctx context.Context, table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) ([]map[string]any, error) {
+func (m *MockDB) Get(ctx context.Context, table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) ([]map[string]any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Get", ctx, table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].([]map[string]any)
@@ -921,7 +921,7 @@ func (mr *MockDBMockRecorder) GetByIDRaw(ctx, table, id, joins, opts interface{}
 }
 
 // GetQuery mocks base method.
-func (m *MockDB) GetQuery(table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (string, []any, error) {
+func (m *MockDB) GetQuery(table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (string, []any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetQuery", table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].(string)
@@ -937,7 +937,7 @@ func (mr *MockDBMockRecorder) GetQuery(table, columns, joins, conditions, opts i
 }
 
 // GetRaw mocks base method.
-func (m *MockDB) GetRaw(ctx context.Context, table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*RowsAdapter, error) {
+func (m *MockDB) GetRaw(ctx context.Context, table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*RowsAdapter, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetRaw", ctx, table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].(*RowsAdapter)
@@ -1303,7 +1303,7 @@ func (mr *MockTxMockRecorder) Explain(ctx, query interface{}, args ...interface{
 }
 
 // Get mocks base method.
-func (m *MockTx) Get(ctx context.Context, table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) ([]map[string]any, error) {
+func (m *MockTx) Get(ctx context.Context, table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) ([]map[string]any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Get", ctx, table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].([]map[string]any)
@@ -1364,7 +1364,7 @@ func (mr *MockTxMockRecorder) GetByIDRaw(ctx, table, id, joins, opts interface{}
 }
 
 // GetQuery mocks base method.
-func (m *MockTx) GetQuery(table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (string, []any, error) {
+func (m *MockTx) GetQuery(table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (string, []any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetQuery", table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].(string)
@@ -1380,7 +1380,7 @@ func (mr *MockTxMockRecorder) GetQuery(table, columns, joins, conditions, opts i
 }
 
 // GetRaw mocks base method.
-func (m *MockTx) GetRaw(ctx context.Context, table string, columns []string, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*RowsAdapter, error) {
+func (m *MockTx) GetRaw(ctx context.Context, table string, columns []condition.Expression, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*RowsAdapter, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetRaw", ctx, table, columns, joins, conditions, opts)
 	ret0, _ := ret[0].(*RowsAdapter)

@@ -57,8 +57,9 @@ goroutines. Create a new builder per query.
 5. Results are returned as `[]map[string]any`, `*RowsAdapter`, or `ExecResult`.
 
 Raw SQL remains caller-owned. `QueryRaw`, `Exec`, `ColumnRaw`, `ColumnRawAs`,
-and `HavingRaw` do not parse or sanitize SQL fragments; use them only with
-trusted or allowlisted SQL.
+`HavingRaw` and `condition.RawExpr` do not parse or sanitize SQL fragments; use
+them only with trusted or allowlisted SQL. Everything else that yields or
+compares a value is a `condition.Expression` rendered by the dialect.
 
 ## Dialects
 

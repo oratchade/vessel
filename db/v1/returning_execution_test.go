@@ -17,7 +17,7 @@ import (
 )
 
 func TestMutationExecutionRejectsReturning(t *testing.T) {
-	opts := &options.QueryOptions{Returning: []string{"id"}}
+	opts := &options.QueryOptions{Returning: cdt.Cols("id")}
 
 	for _, operation := range []string{"Insert", "Inserts", "Update", "Delete"} {
 		t.Run(operation, func(t *testing.T) {
@@ -65,7 +65,7 @@ func TestMutationBuildersExecReturning(t *testing.T) {
 	const query = "MUTATION RETURNING"
 	ctx := context.Background()
 	args := []any{"Ada"}
-	returningID := &options.QueryOptions{Returning: []string{"id"}}
+	returningID := &options.QueryOptions{Returning: cdt.Cols("id")}
 	byID := cdt.NewExpr().Column("id").Op("=").Value(1)
 
 	tests := []struct {

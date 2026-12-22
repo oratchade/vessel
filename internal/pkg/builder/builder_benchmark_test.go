@@ -17,11 +17,11 @@ func BenchmarkPostgresSelectBuild(b *testing.B) {
 	for b.Loop() {
 		_, _, _ = qb.Select(
 			"users",
-			[]string{"id", "email", "name"},
+			cdt.Cols("id", "email", "name"),
 			nil,
 			&options.QueryOptions{
 				Limit:   &limit,
-				OrderBy: []options.OrderBy{{Column: "created_at", Direction: "DESC"}},
+				OrderBy: []options.OrderBy{{Expr: cdt.Col("created_at"), Direction: "DESC"}},
 			},
 			cdt.NewExpr().Column("active").Op("=").Value(true),
 		)

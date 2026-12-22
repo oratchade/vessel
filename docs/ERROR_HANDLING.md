@@ -67,7 +67,7 @@ at the boundary where the query is meaningful:
 rows, err := database.Get(
     ctx,
     "users",
-    []string{"id", "email"},
+    cdt.Cols("id", "email"),
     nil,
     cdt.NewExpr().Column("active").Op("=").Value(true),
     nil,

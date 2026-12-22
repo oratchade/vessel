@@ -114,7 +114,7 @@ func waitForExecResult(ctx context.Context, responseCh <-chan *QueryResponse) (*
 //
 //	ctx: Context for cancellation and deadlines. If no deadline, 30s default is applied.
 //	table: Name of the table to query.
-//	columns: List of columns to retrieve. Use []string{"*"} for all columns.
+//	columns: List of columns to retrieve. Use condition.Cols("*") for all columns.
 //	joins: Optional join conditions.
 //	cond: Optional where conditions.
 //	opts: Optional query options (pagination, sorting).
@@ -126,7 +126,7 @@ func waitForExecResult(ctx context.Context, responseCh <-chan *QueryResponse) (*
 //
 // Example:
 //
-//	rows, err := dbManager.Get(ctx, "users", []string{"id", "name"}, nil, nil, nil)
+//	rows, err := dbManager.Get(ctx, "users", condition.Cols("id", "name"), nil, nil, nil)
 //	if err != nil {
 //	  return err
 //	}
@@ -136,7 +136,7 @@ func waitForExecResult(ctx context.Context, responseCh <-chan *QueryResponse) (*
 func (dm *DBManager) Get(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []condition.Expression,
 	joins []condition.Join,
 	cond condition.Condition,
 	opts *options.QueryOptions,
@@ -173,7 +173,7 @@ func (dm *DBManager) Get(
 //
 // Example:
 //
-//	rows, err := dbManager.GetRaw(ctx, "users", []string{"*"}, nil, nil, nil)
+//	rows, err := dbManager.GetRaw(ctx, "users", condition.Cols("*"), nil, nil, nil)
 //	if err != nil {
 //	  return err
 //	}
@@ -183,7 +183,7 @@ func (dm *DBManager) Get(
 func (dm *DBManager) GetRaw(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []condition.Expression,
 	joins []condition.Join,
 	cond condition.Condition,
 	opts *options.QueryOptions,

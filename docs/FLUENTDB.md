@@ -132,25 +132,54 @@ join syntax, use `DB.QueryRaw` at the DB layer.
 
 ## Projections, GROUP BY, and HAVING
 
-Use `Column`, `ColumnAs`, `ColumnRaw`, and `ColumnRawAs` to add projections
-after the builder is created.
+Column names passed to `Select`, `Column`, `ColumnAs`, `GroupBy`, `OrderBy`,
+`Returning` and the conditions' `Column` are identifiers: `name`,
+`table.name` or `table.*`, quoted part by part. Text holding whitespace,
+parentheses, commas or semicolons is refused with an error, never passed
+through as SQL. Anything else is an expression:
+
+| Need | Use |
+| --- | --- |
+| A column | `cdt.Col("orders.total")` (what the string methods build) |
+| A bound value | `cdt.Param(v)` |
+| An operator over expressions | `cdt.Compare(left, op, right)`: a right side that is not an expression is bound, and a compound side is parenthesised |
+| An alias | `cdt.As(expr, "alias")` |
+| Trusted raw SQL | `cdt.RawExpr("COUNT(*)")` |
+
+`ColumnExpr`, `GroupByExpr` and `OrderByExpr` take any expression; its
+arguments are bound in statement order (select list, joins, WHERE, GROUP BY,
+HAVING, ORDER BY, LIMIT).
+
+Keep grouped keys free of arguments. Each use of an expression gets its own
+placeholder, so `date_trunc(?, created_at)` in the select list and in
+`GroupByExpr` renders as `$1` and `$3` on PostgreSQL, which does not know they
+hold the same value: it treats them as different expressions and refuses the
+query ("must appear in the GROUP BY clause"), where other databases may accept
+it. Write a fixed part such as the unit into the SQL (`cdt.RawExpr` from an
+allowlist) or group by a column.
 
 ```go
 rows, err := fdb.
     Select("orders").
     Column("user_id").
     ColumnRawAs("COUNT(*)", "order_count").
+    ColumnExpr(cdt.Compare(cdt.Col("total"), "*", cdt.Param(1.2)), "gross").
     GroupBy("user_id").
-    Having(cdt.NewExpr().Column("COUNT(*)").Op(">").Value(5)).
+    Having(cdt.NewExpr().ColumnRaw("COUNT(*)").Op(">").Value(5)).
+    OrderByExpr(cdt.RawExpr("MAX(total)"), "DESC").
     Get(ctx)
 ```
 
-`ColumnRaw` and `ColumnRawAs` are trusted-raw escape hatches. Only pass
-allowlisted SQL fragments controlled by the application. User values should
-still go through parameterized conditions.
+`ColumnRaw`, `ColumnRawAs`, `RawExpr` and a condition's `ColumnRaw` are
+trusted-raw escape hatches. Only pass allowlisted SQL fragments controlled by
+the application. User values should still go through `cdt.Param` or
+parameterized conditions.
 
-If a HAVING clause cannot be represented by the condition DSL, use
-`HavingRaw`, but treat it as an audited raw SQL boundary.
+`Having` and `HavingRaw` both add to HAVING: each part is parenthesised and
+ANDed in call order. Treat `HavingRaw` as an audited raw SQL boundary.
+
+A RETURNING entry cannot carry arguments, and MSSQL's OUTPUT takes plain
+columns only (another expression is `ErrUnsupportedFeature`).
 
 ## Count Helpers
 
@@ -426,8 +455,8 @@ not call `Commit` or `Rollback` manually inside the callback.
 - Put timeouts or deadlines on contexts passed to fluent terminal methods.
 - Use `GetRaw` plus typed scanning for larger result sets so cleanup is explicit
   and memory use is bounded.
-- Treat `ColumnRaw`, `ColumnRawAs`, `HavingRaw`, `DB.QueryRaw`, and `DB.Exec` as
-  review-required raw SQL boundaries.
+- Treat `ColumnRaw`, `ColumnRawAs`, `HavingRaw`, `cdt.RawExpr`, `DB.QueryRaw`,
+  and `DB.Exec` as review-required raw SQL boundaries.
 - Prefer `WithTransaction` for request-scoped writes. Use manual `Begin` only
   when a transaction must cross function boundaries.
 - Use `Query()`/`InsertQuery()`/`UpdateQuery()`/`DeleteQuery()` in tests to lock

@@ -43,15 +43,23 @@ func (i *InCondition) Values(vals ...any) *InCondition {
 
 // ToSQL converts this In condition to a parameterized SQL fragment.
 func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if i == nil {
+		return "", nil, errNilCondition
+	}
 	if i.column == "" || i.operator == "" || len(i.values) == 0 {
 		return "", nil, fmt.Errorf("invalid expression")
 	}
 
-	placeholder := []string{}
-
-	for range i.values {
-		placeholder = append(placeholder, dialect.Placeholder(paramBase))
-		paramBase++
+	placeholder := make([]string, len(i.values))
+	var args []any
+	for n, value := range i.values {
+		sql, valueArgs, err := renderValue(dialect, value, paramBase)
+		if err != nil {
+			return "", nil, err
+		}
+		placeholder[n] = sql
+		args = append(args, valueArgs...)
+		paramBase += len(valueArgs)
 	}
 
 	op, err := requireOperator(dialect, i.operator)
@@ -59,10 +67,11 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 		return "", nil, err
 	}
 
-	sql := fmt.Sprintf(
-		"%s %s (%s)",
-		quoteColumn(dialect, i.column), op, strings.Join(placeholder, ", "),
-	)
+	column, err := quoteColumn(dialect, i.column)
+	if err != nil {
+		return "", nil, err
+	}
+	sql := fmt.Sprintf("%s %s (%s)", column, op, strings.Join(placeholder, ", "))
 
-	return sql, i.values, nil
+	return sql, args, nil
 }

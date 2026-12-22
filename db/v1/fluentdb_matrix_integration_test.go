@@ -58,6 +58,16 @@ func TestFluentDBDialectMatrix(t *testing.T) {
 				Exec(ctx)
 			require.NoError(t, err)
 
+			// Expressions with arguments in the select list, WHERE and ORDER
+			// BY return the same rows on every database.
+			computed, err := fluent.Select(fluentMatrixUsersTable, "name").
+				ColumnExpr(cdt.Compare(cdt.Col("age"), "+", cdt.Param(1)), "next_age").
+				Where(cdt.Compare(cdt.Col("age"), ">", cdt.Param(20))).
+				OrderByExpr(cdt.Compare(cdt.Col("age"), "*", cdt.Param(-1)), "ASC").
+				Get(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, [][2]string{{"Bob", "43"}, {"Alice", "32"}}, fluentMatrixPairs(computed, "name", "next_age"))
+
 			singleUpsert, err := fluent.Insert().
 				Into(fluentMatrixUsersTable).
 				Set("name", "Alice Updated").
@@ -160,16 +170,18 @@ func TestFluentDBDialectMatrix(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, joinRows, 1)
 
-			query, _, err := fluent.Select(fluentMatrixUsersTable, "status", "COUNT(*) AS total").
+			query, _, err := fluent.Select(fluentMatrixUsersTable, "status").
+				ColumnRawAs("COUNT(*)", "total").
 				Where(cdt.NewExpr().Column("age").Op(">").Value(20)).
 				GroupBy("status").
-				Having(cdt.NewExpr().Column("COUNT(*)").Op(">").Value(0)).
+				Having(cdt.NewExpr().ColumnRaw("COUNT(*)").Op(">").Value(0)).
 				OrderByAsc("status").
 				Query()
 			require.NoError(t, err)
 			assert.NotEmpty(t, query)
 
-			grouped, err := fluent.Select(fluentMatrixUsersTable, "status", "COUNT(*) AS total").
+			grouped, err := fluent.Select(fluentMatrixUsersTable, "status").
+				ColumnRawAs("COUNT(*)", "total").
 				Where(cdt.NewExpr().Column("age").Op(">").Value(20)).
 				GroupBy("status").
 				HavingRaw("COUNT(*) > 0").
@@ -200,6 +212,22 @@ func TestFluentDBDialectMatrix(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fluentMatrixPairs reads two columns of each row as text, since drivers
+// return integers as int64 or []byte.
+func fluentMatrixPairs(rows []map[string]any, a, b string) [][2]string {
+	text := func(v any) string {
+		if raw, ok := v.([]byte); ok {
+			return string(raw)
+		}
+		return fmt.Sprint(v)
+	}
+	out := make([][2]string, len(rows))
+	for i, row := range rows {
+		out[i] = [2]string{text(row[a]), text(row[b])}
+	}
+	return out
 }
 
 func fluentMatrixDatabases() []fluentMatrixDB {

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	"github.com/stretchr/testify/assert"
 
 	v1 "tounilab.com/vessel/manager/v1"
@@ -20,7 +22,7 @@ func TestQueryData(t *testing.T) {
 	data := &v1.QueryData{
 		Table:    "users",
 		ID:       1,
-		Columns:  []string{"id", "name"},
+		Columns:  cdt.Cols("id", "name"),
 		Data:     map[string]any{"name": "John"},
 		BulkData: []map[string]any{{}, {}},
 		Params:   []any{1, 2},
@@ -188,11 +190,11 @@ func TestQueryDataMultipleTables(t *testing.T) {
 func TestQueryDataColumns(t *testing.T) {
 	tests := []struct {
 		name    string
-		columns []string
+		columns []cdt.Expression
 	}{
-		{"single column", []string{"id"}},
-		{"multiple columns", []string{"id", "name", "email"}},
-		{"all columns", []string{"*"}},
+		{"single column", cdt.Cols("id")},
+		{"multiple columns", cdt.Cols("id", "name", "email")},
+		{"all columns", cdt.Cols("*")},
 	}
 
 	for _, tt := range tests {
@@ -336,7 +338,7 @@ func TestDBManagerGetNoDBs(t *testing.T) {
 	dm := &v1.DBManager{}
 	ctx := context.Background()
 
-	ch, err := dm.GetAsync(ctx, "users", []string{"id", "name"}, nil, nil, nil)
+	ch, err := dm.GetAsync(ctx, "users", cdt.Cols("id", "name"), nil, nil, nil)
 
 	assert.Nil(t, ch)
 	assert.Error(t, err)
@@ -358,7 +360,7 @@ func TestDBManagerGetRawNoDBs(t *testing.T) {
 	dm := &v1.DBManager{}
 	ctx := context.Background()
 
-	ch, err := dm.GetRawAsync(ctx, "users", []string{"id", "name"}, nil, nil, nil)
+	ch, err := dm.GetRawAsync(ctx, "users", cdt.Cols("id", "name"), nil, nil, nil)
 
 	assert.Nil(t, ch)
 	assert.Error(t, err)
@@ -503,7 +505,7 @@ func TestDBManagerContextCancellation(t *testing.T) {
 	cancel()
 
 	// Should handle canceled context without panicking
-	ch, err := dm.GetAsync(ctx, "users", []string{"id"}, nil, nil, nil)
+	ch, err := dm.GetAsync(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 	// With no DBs configured, should immediately return error
 	assert.Nil(t, ch)
 	assert.Error(t, err)
@@ -516,7 +518,7 @@ func TestDBManagerContextTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Millisecond)
 	defer cancel()
 
-	ch, err := dm.GetAsync(ctx, "users", []string{"id"}, nil, nil, nil)
+	ch, err := dm.GetAsync(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 	// With no DBs configured, should immediately return error
 	assert.Nil(t, ch)
 	assert.Error(t, err)
@@ -529,7 +531,7 @@ func TestDBManagerMultipleOperations(t *testing.T) {
 
 	// Execute multiple operations in sequence
 	// With no DBs configured, all should return errors
-	ch1, err1 := dm.GetAsync(ctx, "users", []string{"id"}, nil, nil, nil)
+	ch1, err1 := dm.GetAsync(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 	ch2, err2 := dm.InsertAsync(ctx, "users", map[string]any{}, nil)
 	ch3, err3 := dm.UpsertAsync(ctx, "users", map[string]any{}, nil, nil)
 	ch4, err4 := dm.UpsertsAsync(ctx, "users", []map[string]any{}, nil, nil)
@@ -560,11 +562,11 @@ func TestDBManagerReadOnlyVsReadWrite(t *testing.T) {
 	ctx := context.Background()
 
 	// Read operations - all should return error with no DBs
-	ch1, err1 := dm.GetAsync(ctx, "users", []string{"id"}, nil, nil, nil)
+	ch1, err1 := dm.GetAsync(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 	assert.Nil(t, ch1)
 	assert.Error(t, err1)
 
-	ch2, err2 := dm.GetRawAsync(ctx, "users", []string{"id"}, nil, nil, nil)
+	ch2, err2 := dm.GetRawAsync(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 	assert.Nil(t, ch2)
 	assert.Error(t, err2)
 
@@ -636,7 +638,7 @@ func TestDBManagerChannelNonBlocking(t *testing.T) {
 	ctx := context.Background()
 
 	// These should all return immediately with errors when no DBs are configured
-	ch1, err1 := dm.GetAsync(ctx, "users", []string{"id"}, nil, nil, nil)
+	ch1, err1 := dm.GetAsync(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 	ch2, err2 := dm.InsertAsync(ctx, "users", map[string]any{}, nil)
 	ch3, err3 := dm.QueryAsync(ctx, "SELECT * FROM users")
 

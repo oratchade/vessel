@@ -123,7 +123,7 @@ type reader interface {
 	Get(
 		ctx context.Context,
 		table string,
-		columns []string,
+		columns []cdt.Expression,
 		joins []cdt.Join,
 		conditions cdt.Condition,
 		opts *options.QueryOptions,
@@ -132,7 +132,7 @@ type reader interface {
 	GetRaw(
 		ctx context.Context,
 		table string,
-		columns []string,
+		columns []cdt.Expression,
 		joins []cdt.Join,
 		conditions cdt.Condition,
 		opts *options.QueryOptions,
@@ -334,7 +334,7 @@ type introspector interface {
 	//   error: Error if the query cannot be built.
 	GetQuery(
 		table string,
-		columns []string,
+		columns []cdt.Expression,
 		joins []cdt.Join,
 		conditions cdt.Condition,
 		opts *options.QueryOptions,

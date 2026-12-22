@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	"github.com/stretchr/testify/require"
 
 	db "tounilab.com/vessel/db/v1"
@@ -57,7 +59,7 @@ func TestNewDBEntryPassesLoggerToDriver(t *testing.T) {
 
 	// Trigger a driver-level error; the driver logs it via its SafeLogger only
 	// if a non-nil logger was passed through to db.NewDB.
-	_, err = entry.db.Get(context.Background(), "no_such_table", []string{"*"}, nil, nil, nil)
+	_, err = entry.db.Get(context.Background(), "no_such_table", cdt.Cols("*"), nil, nil, nil)
 	require.Error(t, err)
 
 	driverLogged := false

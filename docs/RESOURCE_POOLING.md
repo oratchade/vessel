@@ -115,7 +115,7 @@ type User struct {
     Email string
 }
 
-rows, err := db.GetRaw(ctx, "users", []string{"*"}, nil, nil, nil)
+rows, err := db.GetRaw(ctx, "users", condition.Cols("*"), nil, nil, nil)
 if err != nil {
     return err
 }
@@ -196,7 +196,7 @@ type User struct {
 rows, err := db.GetRaw(
     ctx,
     "users",
-    []string{"id", "name", "email"},
+    condition.Cols("id", "name", "email"),
     nil,
     nil,
     nil,
@@ -275,7 +275,7 @@ type User struct {
     Name  string
 }
 
-rows, err := db.GetRaw(ctx, "users", []string{"id", "name"}, nil, nil, nil)
+rows, err := db.GetRaw(ctx, "users", condition.Cols("id", "name"), nil, nil, nil)
 if err != nil {
     return err
 }

@@ -110,7 +110,7 @@ type Query struct {
 type QueryData struct {
 	Table      string
 	ID         any
-	Columns    []string
+	Columns    []condition.Expression
 	Data       map[string]any
 	BulkData   []map[string]any
 	UpsertOpts *options.UpsertOptions
@@ -837,7 +837,7 @@ func getEntriesListAndMaxPriority(entries map[string]*DBEntry) ([]*DBEntry, int)
 func (dm *DBManager) GetAsync(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []condition.Expression,
 	joins []condition.Join,
 	cond condition.Condition,
 	opts *options.QueryOptions,
@@ -877,7 +877,7 @@ func (dm *DBManager) GetAsync(
 func (dm *DBManager) GetRawAsync(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []condition.Expression,
 	joins []condition.Join,
 	cond condition.Condition,
 	opts *options.QueryOptions,

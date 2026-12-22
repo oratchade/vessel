@@ -5,6 +5,8 @@ package options_test
 import (
 	"testing"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -48,13 +50,13 @@ func TestOrderByCreation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ob := options.OrderBy{
-				Column: tt.column,
+				Expr: cdt.Col(tt.column),
 			}
 
 			if tt.valid {
-				assert.NotEmpty(t, ob.Column)
+				assert.NotEmpty(t, ob.Expr)
 			} else {
-				assert.Empty(t, ob.Column)
+				assert.Empty(t, ob.Expr)
 			}
 		})
 	}
@@ -65,28 +67,28 @@ func TestQueryOptionsWithOrderBy(t *testing.T) {
 	t.Run("single order by column", func(t *testing.T) {
 		opts := &options.QueryOptions{
 			OrderBy: []options.OrderBy{
-				{Column: "name", Direction: "ASC"},
+				{Expr: cdt.Col("name"), Direction: "ASC"},
 			},
 		}
 
 		require.NotNil(t, opts)
 		assert.Len(t, opts.OrderBy, 1)
-		assert.Equal(t, "name", opts.OrderBy[0].Column)
+		assert.Equal(t, cdt.Col("name"), opts.OrderBy[0].Expr)
 		assert.Equal(t, "ASC", opts.OrderBy[0].Direction)
 	})
 
 	t.Run("multiple order by columns", func(t *testing.T) {
 		opts := &options.QueryOptions{
 			OrderBy: []options.OrderBy{
-				{Column: "department", Direction: "ASC"},
-				{Column: "salary", Direction: "DESC"},
+				{Expr: cdt.Col("department"), Direction: "ASC"},
+				{Expr: cdt.Col("salary"), Direction: "DESC"},
 			},
 		}
 
 		require.NotNil(t, opts)
 		assert.Len(t, opts.OrderBy, 2)
-		assert.Equal(t, "department", opts.OrderBy[0].Column)
-		assert.Equal(t, "salary", opts.OrderBy[1].Column)
+		assert.Equal(t, cdt.Col("department"), opts.OrderBy[0].Expr)
+		assert.Equal(t, cdt.Col("salary"), opts.OrderBy[1].Expr)
 	})
 
 	t.Run("empty order by", func(t *testing.T) {
@@ -141,77 +143,62 @@ func TestQueryOptionsWithLimit(t *testing.T) {
 func TestQueryOptionsWithGroupBy(t *testing.T) {
 	t.Run("single group by column", func(t *testing.T) {
 		opts := &options.QueryOptions{
-			GroupBy: []string{"department"},
+			GroupBy: cdt.Cols("department"),
 		}
 
 		require.NotNil(t, opts)
 		assert.Len(t, opts.GroupBy, 1)
-		assert.Equal(t, "department", opts.GroupBy[0])
+		assert.Equal(t, cdt.Col("department"), opts.GroupBy[0])
 	})
 
 	t.Run("multiple group by columns", func(t *testing.T) {
 		opts := &options.QueryOptions{
-			GroupBy: []string{"department", "location"},
+			GroupBy: cdt.Cols("department", "location"),
 		}
 
 		require.NotNil(t, opts)
 		assert.Len(t, opts.GroupBy, 2)
-		assert.Equal(t, "department", opts.GroupBy[0])
-		assert.Equal(t, "location", opts.GroupBy[1])
+		assert.Equal(t, cdt.Col("department"), opts.GroupBy[0])
+		assert.Equal(t, cdt.Col("location"), opts.GroupBy[1])
 	})
 }
 
-// TestQueryOptionsWithHaving tests QueryOptions with HAVING clause
+// TestQueryOptionsWithHaving tests QueryOptions with a HAVING condition
 func TestQueryOptionsWithHaving(t *testing.T) {
-	t.Run("having with group by", func(t *testing.T) {
-		havingClause := "COUNT(*) > 5"
-		opts := &options.QueryOptions{
-			GroupBy: []string{"department"},
-			Having:  &havingClause,
-		}
-
-		require.NotNil(t, opts)
-		require.NotNil(t, opts.Having)
-		assert.Equal(t, "COUNT(*) > 5", *opts.Having)
-		assert.Len(t, opts.GroupBy, 1)
-	})
-
-	t.Run("nil having", func(t *testing.T) {
-		opts := &options.QueryOptions{
-			Having: nil,
-		}
-
-		require.NotNil(t, opts)
-		assert.Nil(t, opts.Having)
-	})
+	opts := &options.QueryOptions{
+		GroupBy:         cdt.Cols("department"),
+		HavingCondition: cdt.RawExpr("COUNT(*) > 5"),
+	}
+	assert.Equal(t, cdt.RawExpr("COUNT(*) > 5"), opts.HavingCondition)
+	assert.Len(t, opts.GroupBy, 1)
 }
 
 // TestQueryOptionsWithReturning tests QueryOptions with RETURNING clause
 func TestQueryOptionsWithReturning(t *testing.T) {
 	t.Run("single returning column", func(t *testing.T) {
 		opts := &options.QueryOptions{
-			Returning: []string{"id"},
+			Returning: cdt.Cols("id"),
 		}
 
 		require.NotNil(t, opts)
 		assert.Len(t, opts.Returning, 1)
-		assert.Equal(t, "id", opts.Returning[0])
+		assert.Equal(t, cdt.Col("id"), opts.Returning[0])
 	})
 
 	t.Run("multiple returning columns", func(t *testing.T) {
 		opts := &options.QueryOptions{
-			Returning: []string{"id", "created_at", "updated_at"},
+			Returning: cdt.Cols("id", "created_at", "updated_at"),
 		}
 
 		require.NotNil(t, opts)
 		assert.Len(t, opts.Returning, 3)
-		assert.Contains(t, opts.Returning, "id")
-		assert.Contains(t, opts.Returning, "created_at")
+		assert.Contains(t, opts.Returning, cdt.Col("id"))
+		assert.Contains(t, opts.Returning, cdt.Col("created_at"))
 	})
 
 	t.Run("empty returning", func(t *testing.T) {
 		opts := &options.QueryOptions{
-			Returning: []string{},
+			Returning: cdt.Cols(),
 		}
 
 		require.NotNil(t, opts)
@@ -227,14 +214,14 @@ func TestComplexQueryOptions(t *testing.T) {
 
 	opts := &options.QueryOptions{
 		OrderBy: []options.OrderBy{
-			{Column: "department", Direction: "ASC"},
-			{Column: "salary", Direction: "DESC"},
+			{Expr: cdt.Col("department"), Direction: "ASC"},
+			{Expr: cdt.Col("salary"), Direction: "DESC"},
 		},
-		Limit:     &limit,
-		Offset:    &offset,
-		GroupBy:   []string{"department"},
-		Having:    &havingClause,
-		Returning: []string{"id", "department", "salary"},
+		Limit:           &limit,
+		Offset:          &offset,
+		GroupBy:         cdt.Cols("department"),
+		HavingCondition: cdt.RawExpr(havingClause),
+		Returning:       cdt.Cols("id", "department", "salary"),
 	}
 
 	require.NotNil(t, opts)
@@ -242,6 +229,6 @@ func TestComplexQueryOptions(t *testing.T) {
 	assert.Equal(t, 25, *opts.Limit)
 	assert.Equal(t, 10, *opts.Offset)
 	assert.Len(t, opts.GroupBy, 1)
-	assert.NotNil(t, opts.Having)
+	assert.NotNil(t, opts.HavingCondition)
 	assert.Len(t, opts.Returning, 3)
 }

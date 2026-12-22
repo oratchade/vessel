@@ -37,6 +37,20 @@ func (m *MockoptionDialect) EXPECT() *MockoptionDialectMockRecorder {
 	return m.recorder
 }
 
+// Name mocks base method.
+func (m *MockoptionDialect) Name() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Name")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// Name indicates an expected call of Name.
+func (mr *MockoptionDialectMockRecorder) Name() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Name", reflect.TypeOf((*MockoptionDialect)(nil).Name))
+}
+
 // Operator mocks base method.
 func (m *MockoptionDialect) Operator(op string) string {
 	m.ctrl.T.Helper()
@@ -181,7 +195,7 @@ func (mr *MockQueryBuilderMockRecorder) Inserts(table, data, opts interface{}) *
 }
 
 // Select mocks base method.
-func (m *MockQueryBuilder) Select(table string, columns []string, joins []condition.Join, opts *options.QueryOptions, cond condition.Condition) (string, []any, error) {
+func (m *MockQueryBuilder) Select(table string, columns []condition.Expression, joins []condition.Join, opts *options.QueryOptions, cond condition.Condition) (string, []any, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Select", table, columns, joins, opts, cond)
 	ret0, _ := ret[0].(string)

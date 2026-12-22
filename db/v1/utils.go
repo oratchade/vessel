@@ -89,7 +89,7 @@ func rejectExecutingReturning(operation string, opts *options.QueryOptions) erro
 func get(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -125,7 +125,7 @@ func get(
 func getRaw(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -152,7 +152,7 @@ func getRaw(
 // getQuery executes a SELECT query and returns the query string and arguments.
 func getQuery(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -238,7 +238,7 @@ func getByIDQuery(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	query, args, err := dbOpts.builder.Select(table, []string{"*"}, joins, opts, cdt)
+	query, args, err := dbOpts.builder.Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		return "", nil, fmt.Errorf("getByIDQuery: build query: %w", err)
 	}
@@ -502,4 +502,9 @@ func deleteQuery(
 	}
 
 	return query, args, nil
+}
+
+// allColumns is the select list `*`, for the by-id reads that return whole rows.
+func allColumns() []cdt.Expression {
+	return []cdt.Expression{cdt.Col("*")}
 }

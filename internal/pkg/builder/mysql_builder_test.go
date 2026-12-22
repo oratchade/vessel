@@ -19,7 +19,7 @@ func TestMysqlQueryBuilderSelect(t *testing.T) {
 	dialect := &sqldialect.MySQLDialect{}
 	qb := builder.NewMySQLQueryBuilder(dialect)
 
-	query, args, err := qb.Select("users", []string{"id", "name", "email"}, nil, nil, nil)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name", "email"), nil, nil, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "SELECT")
@@ -40,7 +40,7 @@ func TestMysqlPlaceholders(t *testing.T) {
 		cdt.NewExpr().Column("status").Op("=").Value("active"),
 	)
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, nil, condition)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, nil, condition)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "?")
@@ -108,7 +108,7 @@ func TestMysqlIdentifierQuoting(t *testing.T) {
 	dialect := &sqldialect.MySQLDialect{}
 	qb := builder.NewMySQLQueryBuilder(dialect)
 
-	query, _, err := qb.Select("users", []string{"user_id", "first_name"}, nil, nil, nil)
+	query, _, err := qb.Select("users", cdt.Cols("user_id", "first_name"), nil, nil, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "`user_id`")
@@ -127,7 +127,7 @@ func TestMysqlSelectWithLimit(t *testing.T) {
 		Limit: &limit,
 	}
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, opts, nil)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, opts, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "LIMIT ?")
@@ -147,7 +147,7 @@ func TestMysqlSelectWithOffset(t *testing.T) {
 		Offset: &offset,
 	}
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, opts, nil)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, opts, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "LIMIT ? OFFSET ?")
@@ -163,12 +163,12 @@ func TestMysqlSelectWithOrderBy(t *testing.T) {
 
 	opts := &options.QueryOptions{
 		OrderBy: []options.OrderBy{
-			{Column: "id", Direction: "DESC"},
-			{Column: "name", Direction: "ASC"},
+			{Expr: cdt.Col("id"), Direction: "DESC"},
+			{Expr: cdt.Col("name"), Direction: "ASC"},
 		},
 	}
 
-	query, _, err := qb.Select("users", []string{"id", "name"}, nil, opts, nil)
+	query, _, err := qb.Select("users", cdt.Cols("id", "name"), nil, opts, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "ORDER BY")
@@ -189,7 +189,7 @@ func TestMysqlComplexCondition(t *testing.T) {
 		),
 	)
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, nil, condition)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, nil, condition)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "WHERE")
@@ -204,7 +204,7 @@ func TestMysqlInCondition(t *testing.T) {
 
 	condition := cdt.NewIn().Column("status").Values("active", "pending", "inactive")
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, nil, condition)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, nil, condition)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "IN")

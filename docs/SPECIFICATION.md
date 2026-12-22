@@ -96,7 +96,11 @@ their own state and are not safe to reuse concurrently.
 
 Values supplied through condition helpers and mutation `Set`/`Values` paths are
 passed as driver arguments. Identifiers are rendered by the dialect where the
-builder owns the SQL shape.
+builder owns the SQL shape. A column name is an identifier (`name`,
+`table.name`, `table.*`): text holding whitespace, parentheses, commas or
+semicolons is refused, never passed through. Select lists, GROUP BY,
+ORDER BY and RETURNING take `condition.Expression` values, which render with
+their own arguments numbered in statement order.
 
 Raw SQL APIs are explicit caller-owned boundaries:
 
@@ -105,6 +109,7 @@ Raw SQL APIs are explicit caller-owned boundaries:
 - `ColumnRaw`
 - `ColumnRawAs`
 - `HavingRaw`
+- `condition.RawExpr`, and a condition's `ColumnRaw`
 
 These APIs must be treated as trusted SQL only. Vessel does not parse or
 sanitize raw fragments.
@@ -121,7 +126,7 @@ production workflow requires returned rows from a mutation.
 Raw read methods return `*RowsAdapter`. Typed helpers consume and close it:
 
 ```go
-rows, err := database.GetRaw(ctx, "users", []string{"id", "email"}, nil, cond, nil)
+rows, err := database.GetRaw(ctx, "users", cdt.Cols("id", "email"), nil, cond, nil)
 if err != nil {
     return err
 }

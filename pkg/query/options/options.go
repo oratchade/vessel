@@ -49,8 +49,9 @@ type UpsertOptions struct {
 // Column is the column name, and Direction is either "ASC" or "DESC".
 // If Direction is empty, it defaults to "ASC".
 type OrderBy struct {
-	// Column specifies the column name to order by.
-	Column string
+	// Expr is the sort key: condition.Col("name") for a column, or any
+	// expression, such as condition.RawExpr("LOWER(name)").
+	Expr condition.Expression
 
 	// Direction specifies the sort direction: "ASC" or "DESC".
 	// Defaults to "ASC" if empty.
@@ -61,8 +62,8 @@ type OrderBy struct {
 // Each field is documented with its intended usage and applicable query types.
 //
 // Mutual Exclusivity & Interactions:
-//   - GroupBy and Having should be used together: Having without GroupBy is
-//     semantically invalid. (Some databases may tolerate this; others will error.
+//   - GroupBy and HavingCondition should be used together: HAVING without
+//     GROUP BY is semantically invalid. (Some databases may tolerate this; others will error.
 //     Always pair them.)
 //   - Limit and Offset can be used independently, but Offset without Limit may
 //     behave unexpectedly on some engines (e.g., MySQL requires Limit to honor
@@ -85,28 +86,27 @@ type QueryOptions struct {
 	// Note: Most engines require Limit when using Offset; refer to your database documentation.
 	Offset *int
 
-	// OrderBy specifies the columns and directions to order the results by.
+	// OrderBy specifies the expressions and directions to order the results by.
 	// Applies to: SELECT, UPDATE, DELETE.
 	// Direction must be "ASC" or "DESC" (enforced at builder level, case-insensitive).
 	OrderBy []OrderBy
 
-	// Having specifies a HAVING clause for grouped queries.
+	// HavingCondition specifies the HAVING condition for grouped queries;
+	// condition.RawExpr for trusted raw SQL.
 	// Applies to: SELECT (with GROUP BY).
-	// IMPORTANT: Should only be used in conjunction with GroupBy; using Having alone is invalid.
-	Having *string
-
-	// HavingCondition specifies a parameterized HAVING condition for grouped queries.
-	// Applies to: SELECT (with GROUP BY). Prefer this for dynamic values.
 	HavingCondition condition.Condition
 
-	// GroupBy specifies the columns to group the results by.
+	// GroupBy specifies the expressions to group the results by:
+	// condition.Cols for columns.
 	// Applies to: SELECT.
-	GroupBy []string
+	GroupBy []condition.Expression
 
 	// Returning specifies columns to return after INSERT, UPDATE, or DELETE.
 	// Supported in generated SQL by: PostgreSQL (RETURNING), MSSQL (OUTPUT).
 	// Ignored in generated SQL by: SQLite, MySQL.
 	// Mutation Exec methods reject Returning because they return ExecResult, not rows;
 	// use the builders' ExecReturning to execute it and read the returned rows.
-	Returning []string
+	// An entry cannot carry arguments, and MSSQL's OUTPUT takes columns
+	// (condition.Col) only.
+	Returning []condition.Expression
 }

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	db "tounilab.com/vessel/db/v1"
 )
 
@@ -74,7 +76,7 @@ func main() {
 		users, err := d.Get(
 			context.Background(),
 			"users",
-			[]string{"id", "name", "email", "age", "status"},
+			cdt.Cols("id", "name", "email", "age", "status"),
 			nil,
 			nil,
 			nil,
@@ -94,7 +96,7 @@ func main() {
 		usersRaw, err := d.GetRaw(
 			context.Background(),
 			"users",
-			[]string{"*"},
+			cdt.Cols("*"),
 			nil,
 			nil,
 			nil,

@@ -24,7 +24,7 @@ func NewMySQLQueryBuilder(dialect optionDialect) *MySQLQueryBuilder {
 // Select implements the QueryBuilder interface for MySQL.
 func (m *MySQLQueryBuilder) Select(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	opts *options.QueryOptions,
 	cond cdt.Condition,

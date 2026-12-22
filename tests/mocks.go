@@ -8,6 +8,10 @@ import (
 
 type MockDialect struct{}
 
+func (m MockDialect) Name() string {
+	return "mock"
+}
+
 func (m MockDialect) Placeholder(_ int) string {
 	return "?"
 }
@@ -17,7 +21,7 @@ func (m MockDialect) Operator(op string) string {
 }
 
 func (m MockDialect) QuoteIdentifier(id string) string {
-	return "`" + id + "`"
+	return "`" + strings.ReplaceAll(id, "`", "``") + "`"
 }
 
 func (m MockDialect) QuoteString(id string) string {

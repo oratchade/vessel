@@ -290,7 +290,7 @@ func postgresAccessMode(readOnly bool) pgx.TxAccessMode {
 
 func (pg *Postgres) GetQuery(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -305,7 +305,7 @@ func (pg *Postgres) GetQuery(
 func (pg *Postgres) Get(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -363,7 +363,7 @@ func (pg *Postgres) Get(
 func (pg *Postgres) GetRaw(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -420,7 +420,7 @@ func (pg *Postgres) GetByIDQuery(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	query, args, err := pg.queryBuilder.Select(table, []string{"*"}, joins, opts, cdt)
+	query, args, err := pg.queryBuilder.Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		return "", nil, fmt.Errorf("postgres.GetByID: failed to build select query: %w", err)
 	}
@@ -447,7 +447,7 @@ func (pg *Postgres) GetByID(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	query, args, err := pg.queryBuilder.Select(table, []string{"*"}, joins, opts, cdt)
+	query, args, err := pg.queryBuilder.Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetByID: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -508,7 +508,7 @@ func (pg *Postgres) GetByIDRaw(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	query, args, err := pg.queryBuilder.Select(table, []string{"*"}, joins, opts, cdt)
+	query, args, err := pg.queryBuilder.Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetByIDRaw: failed to build select query: %w", err)
 		span.RecordError(err)

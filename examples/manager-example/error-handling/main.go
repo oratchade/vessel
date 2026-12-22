@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	dbv1 "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/db/v1/dberror"
 	v1 "tounilab.com/vessel/manager/v1"
@@ -115,7 +117,7 @@ func retryExample(ctx context.Context, dm *v1.DBManager) {
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		log.Printf("Attempt %d: ", attempt)
 
-		data, err := dm.Get(ctx, "users", []string{"id", "name"}, nil, nil, nil)
+		data, err := dm.Get(ctx, "users", cdt.Cols("id", "name"), nil, nil, nil)
 
 		if err == nil {
 			log.Printf("✓ Success on attempt %d\n", attempt)
@@ -153,7 +155,7 @@ func timeoutExample(ctx context.Context, dm *v1.DBManager) {
 	defer cancel()
 
 	log.Println("Sending query with 1-second timeout...")
-	data, err := dm.Get(ctx, "users", []string{"id"}, nil, nil, nil)
+	data, err := dm.Get(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 
 	if err != nil {
 		log.Printf("✗ Query error: %v\n", err)

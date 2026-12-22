@@ -24,7 +24,7 @@ func NewMSSQLQueryBuilder(dialect optionDialect) *MSSQLQueryBuilder {
 // Select implements the QueryBuilder interface for MSSQL.
 func (m *MSSQLQueryBuilder) Select(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	opts *options.QueryOptions,
 	cond cdt.Condition,

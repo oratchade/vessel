@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"tounilab.com/vessel/internal/pkg/helpers"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -38,11 +37,11 @@ func validateQueryOptions(opts *options.QueryOptions) error {
 
 	// Validate OrderBy directions
 	if opts.OrderBy != nil {
-		for _, ob := range opts.OrderBy {
+		for i, ob := range opts.OrderBy {
 			if ob.Direction != AscDirection && ob.Direction != DescDirection {
 				return fmt.Errorf(
-					"OrderBy: invalid direction %q for column %q, must be ASC or DESC",
-					ob.Direction, ob.Column,
+					"OrderBy: invalid direction %q for entry %d, must be ASC or DESC",
+					ob.Direction, i,
 				)
 			}
 		}
@@ -132,7 +131,8 @@ func NewFluentDB(db DBActions) *FluentDB {
 // Parameters:
 //
 //	table: The name of the table to query.
-//	columns: The column names to select (use "*" or omit for all columns).
+//	columns: The column names to select (use "*" or omit for all columns). Each
+//	         must be an identifier; expressions go through ColumnExpr.
 //
 // Returns:
 //
@@ -151,7 +151,7 @@ func (f *FluentDB) Select(table string, columns ...string) *SelectBuilder {
 	return &SelectBuilder{
 		db:      f.db,
 		table:   table,
-		columns: columns,
+		columns: cdt.Cols(columns...),
 	}
 }
 
@@ -224,7 +224,7 @@ func (f *FluentDB) Delete() *DeleteBuilder {
 type SelectBuilder struct {
 	db         DBActions
 	table      string
-	columns    []string
+	columns    []cdt.Expression
 	joins      []cdt.Join
 	conditions cdt.Condition
 	opts       *options.QueryOptions
@@ -326,12 +326,14 @@ func (s *SelectBuilder) InnerJoinOn(table, alias string, on cdt.Condition) *Sele
 	return s.JoinOn("INNER", table, alias, on)
 }
 
-// Column appends a safely quoted projection column.
+// Column appends a safely quoted projection column. The name must be an
+// identifier (`name`, `table.name`, `table.*`); expressions go through
+// ColumnExpr.
 func (s *SelectBuilder) Column(column string) *SelectBuilder {
 	if column == "" {
 		return s
 	}
-	s.appendColumn(column)
+	s.appendColumn(cdt.Col(column))
 	return s
 }
 
@@ -340,10 +342,24 @@ func (s *SelectBuilder) ColumnAs(column, alias string) *SelectBuilder {
 	if column == "" {
 		return s
 	}
-	if alias == "" {
-		return s.Column(column)
+	return s.ColumnExpr(cdt.Col(column), alias)
+}
+
+// ColumnExpr appends an expression to the select list, with an alias unless
+// alias is empty. The expression's arguments are bound ahead of the WHERE
+// clause's, in the order its placeholders appear.
+//
+//	Select("route_stops").
+//	    Column("route_id").
+//	    ColumnExpr(cdt.RawExpr("COUNT(*)"), "stops")
+func (s *SelectBuilder) ColumnExpr(expr cdt.Expression, alias string) *SelectBuilder {
+	if expr == nil {
+		return s
 	}
-	s.appendColumn(column + " AS " + alias)
+	if alias != "" {
+		expr = cdt.As(expr, alias)
+	}
+	s.appendColumn(expr)
 	return s
 }
 
@@ -356,7 +372,7 @@ func (s *SelectBuilder) ColumnRaw(sql string) *SelectBuilder {
 	if sql == "" {
 		return s
 	}
-	s.appendColumn(helpers.RawProjection(sql))
+	s.appendColumn(cdt.RawExpr(sql))
 	return s
 }
 
@@ -368,13 +384,14 @@ func (s *SelectBuilder) ColumnRawAs(sql, alias string) *SelectBuilder {
 	if alias == "" {
 		return s.ColumnRaw(sql)
 	}
-	s.appendColumn(helpers.RawProjection(sql + " AS " + alias))
-	return s
+	return s.ColumnExpr(cdt.RawExpr(sql), alias)
 }
 
-func (s *SelectBuilder) appendColumn(column string) {
-	if len(s.columns) == 1 && s.columns[0] == "*" {
-		s.columns = []string{column}
+// appendColumn adds to the select list, replacing the default `*` that
+// Select puts there when no columns are given.
+func (s *SelectBuilder) appendColumn(column cdt.Expression) {
+	if len(s.columns) == 1 && s.columns[0] == cdt.Col("*") {
+		s.columns = []cdt.Expression{column}
 		return
 	}
 	s.columns = append(s.columns, column)
@@ -395,6 +412,12 @@ func (s *SelectBuilder) appendColumn(column string) {
 //
 // Note: Direction validation is deferred to execution time (Get, GetRaw, etc.).
 func (s *SelectBuilder) OrderBy(column, direction string) *SelectBuilder {
+	return s.OrderByExpr(cdt.Col(column), direction)
+}
+
+// OrderByExpr adds an ORDER BY entry for any expression, such as
+// cdt.RawExpr("LOWER(name)"). Its arguments are bound after HAVING's.
+func (s *SelectBuilder) OrderByExpr(expr cdt.Expression, direction string) *SelectBuilder {
 	ensureQueryOptions(&s.opts)
 	if s.opts.OrderBy == nil {
 		s.opts.OrderBy = make([]options.OrderBy, 0)
@@ -406,7 +429,7 @@ func (s *SelectBuilder) OrderBy(column, direction string) *SelectBuilder {
 		dir = strings.ToUpper(dir)
 	}
 	s.opts.OrderBy = append(s.opts.OrderBy, options.OrderBy{
-		Column:    column,
+		Expr:      expr,
 		Direction: dir,
 	})
 	return s
@@ -458,23 +481,28 @@ func (s *SelectBuilder) Offset(offset int) *SelectBuilder {
 
 // GroupBy adds one or more GROUP BY columns to the SELECT query.
 func (s *SelectBuilder) GroupBy(columns ...string) *SelectBuilder {
-	if len(columns) == 0 {
+	return s.GroupByExpr(cdt.Cols(columns...)...)
+}
+
+// GroupByExpr adds GROUP BY entries for any expressions, such as
+// cdt.RawExpr("DATE(created_at)"). Their arguments are bound after WHERE's.
+func (s *SelectBuilder) GroupByExpr(exprs ...cdt.Expression) *SelectBuilder {
+	if len(exprs) == 0 {
 		return s
 	}
 	ensureQueryOptions(&s.opts)
-	s.opts.GroupBy = append(s.opts.GroupBy, columns...)
+	s.opts.GroupBy = append(s.opts.GroupBy, exprs...)
 	return s
 }
 
-// HavingRaw sets a raw HAVING clause for the SELECT query.
+// HavingRaw adds a raw HAVING condition to the SELECT query, ANDed with any
+// other, as Having does.
 //
 // The SQL fragment is caller-owned and is not quoted or parameterized. Only pass
 // trusted, allowlisted SQL syntax here; values should still be supplied through
 // parameterized conditions where possible.
 func (s *SelectBuilder) HavingRaw(sql string) *SelectBuilder {
-	ensureQueryOptions(&s.opts)
-	s.opts.Having = &sql
-	return s
+	return s.Having(cdt.RawExpr(sql))
 }
 
 // Having adds a parameterized HAVING condition for the SELECT query.
@@ -624,7 +652,7 @@ func (s *SelectBuilder) Count(ctx context.Context) (int64, error) {
 	}
 
 	rows, err := s.db.Get(
-		ctx, s.table, []string{helpers.RawProjection("COUNT(*) AS count")}, s.joins, s.conditions, nil,
+		ctx, s.table, []cdt.Expression{cdt.As(cdt.RawExpr("COUNT(*)"), "count")}, s.joins, s.conditions, nil,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("SelectBuilder.Count: failed to count rows: %w", err)
@@ -652,7 +680,7 @@ func (s *SelectBuilder) CountRaw(ctx context.Context, alias ...string) (*RowsAda
 	if s.table == "" {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: table not specified")
 	}
-	rows, err := s.db.GetRaw(ctx, s.table, []string{countProjection(alias...)}, s.joins, s.conditions, nil)
+	rows, err := s.db.GetRaw(ctx, s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
 	if err != nil {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: failed to count rows: %w", err)
 	}
@@ -664,19 +692,19 @@ func (s *SelectBuilder) CountQuery(alias ...string) (string, []any, error) {
 	if s.table == "" {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: table not specified")
 	}
-	query, args, err := s.db.GetQuery(s.table, []string{countProjection(alias...)}, s.joins, s.conditions, nil)
+	query, args, err := s.db.GetQuery(s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
 	if err != nil {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: failed to build query: %w", err)
 	}
 	return query, args, nil
 }
 
-func countProjection(alias ...string) string {
+func countProjection(alias ...string) cdt.Expression {
 	name := "cnt"
 	if len(alias) > 0 && strings.TrimSpace(alias[0]) != "" {
 		name = strings.TrimSpace(alias[0])
 	}
-	return helpers.RawProjection("COUNT(*) AS " + name)
+	return cdt.As(cdt.RawExpr("COUNT(*)"), name)
 }
 
 // InsertBuilder is a fluent builder for INSERT queries.
@@ -804,7 +832,7 @@ func (i *InsertBuilder) Returning(columns ...string) *InsertBuilder {
 		return i
 	}
 	ensureQueryOptions(&i.opts)
-	i.opts.Returning = append(i.opts.Returning, columns...)
+	i.opts.Returning = append(i.opts.Returning, cdt.Cols(columns...)...)
 	return i
 }
 
@@ -1084,7 +1112,8 @@ func (i *InsertBuilder) InsertAndFetch(
 	if len(columns) == 0 {
 		columns = []string{"*"}
 	}
-	rows, err := i.db.Get(ctx, i.table, columns, nil, cdt.NewExpr().Column(keyColumn).Op("=").Value(keyValue), nil)
+	byKey := cdt.NewExpr().Column(keyColumn).Op("=").Value(keyValue)
+	rows, err := i.db.Get(ctx, i.table, cdt.Cols(columns...), nil, byKey, nil)
 	if err != nil {
 		return nil, fmt.Errorf("InsertBuilder.InsertAndFetch: failed to fetch inserted row: %w", err)
 	}
@@ -1117,9 +1146,11 @@ func (i *InsertBuilder) validateInsertAndFetch(keyColumn string) (any, error) {
 	if !ok {
 		return nil, fmt.Errorf("InsertBuilder.InsertAndFetch: key column %q missing from insert data", keyColumn)
 	}
-	if _, raw := keyValue.(cdt.RawExpr); raw {
+	// The key is read back as a value: an expression computed by the database
+	// (a RawExpr included) has no value to fetch by.
+	if _, expr := keyValue.(cdt.Expression); expr {
 		return nil, fmt.Errorf(
-			"InsertBuilder.InsertAndFetch: key column %q must be a bound value, not a RawExpr", keyColumn,
+			"InsertBuilder.InsertAndFetch: key column %q must be a bound value, not an expression", keyColumn,
 		)
 	}
 	return keyValue, nil
@@ -1308,7 +1339,7 @@ func (u *UpdateBuilder) OrderBy(column, direction string) *UpdateBuilder {
 		dir = strings.ToUpper(dir)
 	}
 	u.opts.OrderBy = append(u.opts.OrderBy, options.OrderBy{
-		Column:    column,
+		Expr:      cdt.Col(column),
 		Direction: dir,
 	})
 	return u
@@ -1351,7 +1382,7 @@ func (u *UpdateBuilder) Returning(columns ...string) *UpdateBuilder {
 		return u
 	}
 	ensureQueryOptions(&u.opts)
-	u.opts.Returning = append(u.opts.Returning, columns...)
+	u.opts.Returning = append(u.opts.Returning, cdt.Cols(columns...)...)
 	return u
 }
 
@@ -1606,7 +1637,7 @@ func (d *DeleteBuilder) OrderBy(column, direction string) *DeleteBuilder {
 		dir = strings.ToUpper(dir)
 	}
 	d.opts.OrderBy = append(d.opts.OrderBy, options.OrderBy{
-		Column:    column,
+		Expr:      cdt.Col(column),
 		Direction: dir,
 	})
 	return d
@@ -1649,7 +1680,7 @@ func (d *DeleteBuilder) Returning(columns ...string) *DeleteBuilder {
 		return d
 	}
 	ensureQueryOptions(&d.opts)
-	d.opts.Returning = append(d.opts.Returning, columns...)
+	d.opts.Returning = append(d.opts.Returning, cdt.Cols(columns...)...)
 	return d
 }
 

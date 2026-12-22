@@ -260,7 +260,7 @@ tx.Commit(ctx)
 **Raw DBActions:**
 
 ```go
-rows, err := db.Get(ctx, "", "users", []string{"id", "name"}, nil,
+rows, err := db.Get(ctx, "", "users", cdt.Cols("id", "name"), nil,
     cdt.NewExpr().Column("active").Op("=").Value(true),
     &options.QueryOptions{Limit: 10})
 ```

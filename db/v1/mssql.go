@@ -298,7 +298,7 @@ func (m *MSSQL) Begin(ctx context.Context, opts ...TransactionOptions) (Tx, erro
 
 func (m *MSSQL) GetQuery(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -314,7 +314,7 @@ func (m *MSSQL) GetQuery(
 func (m *MSSQL) Get(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -351,7 +351,7 @@ func (m *MSSQL) Get(
 func (m *MSSQL) GetRaw(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,

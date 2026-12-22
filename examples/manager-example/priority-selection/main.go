@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	cdt "tounilab.com/vessel/pkg/query/condition"
+
 	dbv1 "tounilab.com/vessel/db/v1"
 	v1 "tounilab.com/vessel/manager/v1"
 )
@@ -86,7 +88,7 @@ func concurrentReadExample(ctx context.Context, dm *v1.DBManager) {
 		go func(idx int) {
 			defer wg.Done()
 
-			data, err := dm.Get(ctx, "users", []string{"id", "name"}, nil, nil, nil)
+			data, err := dm.Get(ctx, "users", cdt.Cols("id", "name"), nil, nil, nil)
 			if err != nil {
 				log.Printf("   Query %d: ERROR - %v\n", idx+1, err)
 				errorCount.Add(1)
@@ -136,7 +138,7 @@ func mixedOperationsExample(ctx context.Context, dm *v1.DBManager) {
 
 			time.Sleep(time.Duration(num*50) * time.Millisecond)
 			log.Printf("   Sending GET #%d (routed via load-balancer to replica-1 or replica-2)...\n", num+1)
-			data, err := dm.Get(ctx, "users", []string{"id", "name"}, nil, nil, nil)
+			data, err := dm.Get(ctx, "users", cdt.Cols("id", "name"), nil, nil, nil)
 
 			if err != nil {
 				log.Printf("   GET #%d error: %v\n", num+1, err)
@@ -159,7 +161,7 @@ func mixedOperationsExample(ctx context.Context, dm *v1.DBManager) {
 /*
 func trackQueryRouting(ctx context.Context, dm *manager.DBManager) {
 	for i := 0; i < 5; i++ {
-		respCh := dm.Get(ctx, "users", []string{"id"}, nil, nil, nil)
+		respCh := dm.Get(ctx, "users", cdt.Cols("id"), nil, nil, nil)
 
 		resp := <-respCh
 		if resp.Error != nil {

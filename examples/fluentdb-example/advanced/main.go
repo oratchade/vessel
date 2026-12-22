@@ -53,7 +53,8 @@ func selectWithJoinExample(conn db.DB, ctx context.Context) {
 	// SELECT with INNER JOIN: Get users and their roles
 	fmt.Println("\n1. Get users with their role details (INNER JOIN):")
 	fdb := db.NewFluentDB(conn)
-	rows, err := fdb.Select("users", "users.id", "users.name", "users.email", "roles.name as role_name").
+	rows, err := fdb.Select("users", "users.id", "users.name", "users.email").
+		ColumnAs("roles.name", "role_name").
 		Join(cdt.Join{
 			Type:  "INNER",
 			Table: "roles",

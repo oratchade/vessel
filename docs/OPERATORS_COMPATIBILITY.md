@@ -121,7 +121,7 @@ cond := cdt.NewAnd().Conditions(
 rows, err := database.GetRaw(
     ctx,
     "users",
-    []string{"id", "email"},
+    cdt.Cols("id", "email"),
     nil,
     cond,
     nil,
@@ -184,6 +184,7 @@ SQL:
 - `ColumnRaw`
 - `ColumnRawAs`
 - `HavingRaw`
+- `condition.RawExpr`, and a condition's `ColumnRaw`
 
 ## See Also
 

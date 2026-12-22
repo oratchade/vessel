@@ -19,7 +19,7 @@ func TestPostgresQueryBuilderSelect(t *testing.T) {
 	dialect := &sqldialect.PostgresDialect{}
 	qb := builder.NewPostgresQueryBuilder(dialect)
 
-	query, args, err := qb.Select("users", []string{"id", "name", "email"}, nil, nil, nil)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name", "email"), nil, nil, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "SELECT")
@@ -40,7 +40,7 @@ func TestPostgresPlaceholders(t *testing.T) {
 		cdt.NewExpr().Column("status").Op("=").Value("active"),
 	)
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, nil, condition)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, nil, condition)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "$1")
@@ -114,7 +114,7 @@ func TestPostgresSelectWithLimit(t *testing.T) {
 		Limit: &limit,
 	}
 
-	query, args, err := qb.Select("users", []string{"id", "name"}, nil, opts, nil)
+	query, args, err := qb.Select("users", cdt.Cols("id", "name"), nil, opts, nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, query, "LIMIT $1")

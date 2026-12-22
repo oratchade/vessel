@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	v1 "tounilab.com/vessel/db/v1"
-	"tounilab.com/vessel/internal/pkg/helpers"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -37,23 +36,27 @@ func TestSelectBuilderQueryPreviewWithHavingRaw(t *testing.T) {
 	fluentDB := v1.NewFluentDB(db)
 
 	db.EXPECT().
-		GetQuery("users", []string{"department", "COUNT(*) AS total"}, nil, nil, gomock.Any()).
+		GetQuery("users", gomock.Any(), nil, nil, gomock.Any()).
 		DoAndReturn(func(
 			table string,
-			columns []string,
+			columns []cdt.Expression,
 			joins []cdt.Join,
 			conditions cdt.Condition,
 			opts *options.QueryOptions,
 		) (string, []any, error) {
+			assert.Equal(t, []string{"`department`", "COUNT(*) AS `total`"}, renderColumns(t, columns))
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"department"}, opts.GroupBy)
-			require.NotNil(t, opts.Having)
-			assert.Equal(t, "COUNT(*) > 1", *opts.Having)
+			assert.Equal(t, cdt.Cols("department"), opts.GroupBy)
+			require.NotNil(t, opts.HavingCondition)
+			having, _, err := opts.HavingCondition.ToSQL(testDialect{}, 1)
+			require.NoError(t, err)
+			assert.Equal(t, "COUNT(*) > 1", having)
 			return `SELECT "department", COUNT(*) AS "total" FROM "users" GROUP BY "department" HAVING COUNT(*) > 1;`, nil, nil
 		})
 
 	query, args, err := fluentDB.
-		Select("users", "department", "COUNT(*) AS total").
+		Select("users", "department").
+		ColumnRawAs("COUNT(*)", "total").
 		GroupBy("department").
 		HavingRaw("COUNT(*) > 1").
 		SelectQuery()
@@ -61,6 +64,75 @@ func TestSelectBuilderQueryPreviewWithHavingRaw(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `SELECT "department", COUNT(*) AS "total" FROM "users" GROUP BY "department" HAVING COUNT(*) > 1;`, query)
 	assert.Empty(t, args)
+}
+
+// HavingRaw and Having both add to HAVING, each part parenthesised, so an
+// OR in raw SQL cannot bind to the condition after it.
+func TestSelectBuilderHavingRawAndHavingCombine(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := v1.NewMockDBActions(ctrl)
+	db.EXPECT().
+		GetQuery("users", gomock.Any(), nil, nil, gomock.Any()).
+		DoAndReturn(func(_ string, _ []cdt.Expression, _ []cdt.Join, _ cdt.Condition, opts *options.QueryOptions) (string, []any, error) {
+			having, args, err := opts.HavingCondition.ToSQL(testDialect{}, 1)
+			require.NoError(t, err)
+			assert.Equal(t, "(COUNT(*) > 1 OR SUM(score) = 0) AND (MAX(score) < ?)", having)
+			assert.Equal(t, []any{100}, args)
+			return "", nil, nil
+		})
+
+	_, _, err := v1.NewFluentDB(db).
+		Select("users", "department").
+		GroupBy("department").
+		HavingRaw("COUNT(*) > 1 OR SUM(score) = 0").
+		Having(cdt.NewExpr().ColumnRaw("MAX(score)").Op("<").Value(100)).
+		SelectQuery()
+	require.NoError(t, err)
+}
+
+// HavingRaw after Having, and twice, adds to HAVING: it replaced it once.
+func TestSelectBuilderHavingRawAfterHavingAdds(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := v1.NewMockDBActions(ctrl)
+	db.EXPECT().
+		GetQuery("users", gomock.Any(), nil, nil, gomock.Any()).
+		DoAndReturn(func(_ string, _ []cdt.Expression, _ []cdt.Join, _ cdt.Condition, opts *options.QueryOptions) (string, []any, error) {
+			having, args, err := opts.HavingCondition.ToSQL(testDialect{}, 1)
+			require.NoError(t, err)
+			assert.Equal(t, "((MAX(score) < ?) AND (COUNT(*) > 1)) AND (SUM(score) > 0)", having)
+			assert.Equal(t, []any{100}, args)
+			return "", nil, nil
+		})
+
+	_, _, err := v1.NewFluentDB(db).
+		Select("users", "department").
+		GroupBy("department").
+		Having(cdt.NewExpr().ColumnRaw("MAX(score)").Op("<").Value(100)).
+		HavingRaw("COUNT(*) > 1").
+		HavingRaw("SUM(score) > 0").
+		SelectQuery()
+	require.NoError(t, err)
+}
+
+// ColumnExpr with a nil expression adds nothing.
+func TestSelectBuilderColumnExprIgnoresNil(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := v1.NewMockDBActions(ctrl)
+	db.EXPECT().
+		GetQuery("users", gomock.Any(), nil, nil, gomock.Any()).
+		DoAndReturn(func(_ string, columns []cdt.Expression, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) (string, []any, error) {
+			assert.Equal(t, []string{"`id`"}, renderColumns(t, columns))
+			return "", nil, nil
+		})
+
+	_, _, err := v1.NewFluentDB(db).Select("users", "id").ColumnExpr(nil, "x").SelectQuery()
+	require.NoError(t, err)
 }
 
 func TestSelectBuilderQueryAliasHavingConditionAndOrderHelpers(t *testing.T) {
@@ -71,29 +143,31 @@ func TestSelectBuilderQueryAliasHavingConditionAndOrderHelpers(t *testing.T) {
 	fluentDB := v1.NewFluentDB(db)
 
 	db.EXPECT().
-		GetQuery("users", []string{"department", "COUNT(*) AS total"}, nil, gomock.Any(), gomock.Any()).
+		GetQuery("users", gomock.Any(), nil, gomock.Any(), gomock.Any()).
 		DoAndReturn(func(
 			table string,
-			columns []string,
+			columns []cdt.Expression,
 			joins []cdt.Join,
 			conditions cdt.Condition,
 			opts *options.QueryOptions,
 		) (string, []any, error) {
+			assert.Equal(t, []string{"`department`", "COUNT(*) AS `total`"}, renderColumns(t, columns))
 			require.NotNil(t, conditions)
 			require.NotNil(t, opts)
 			require.NotNil(t, opts.HavingCondition)
 			assert.Equal(t, []options.OrderBy{
-				{Column: "department", Direction: v1.AscDirection},
-				{Column: "created_at", Direction: v1.DescDirection},
+				{Expr: cdt.Col("department"), Direction: v1.AscDirection},
+				{Expr: cdt.Col("created_at"), Direction: v1.DescDirection},
 			}, opts.OrderBy)
 			return `SELECT "department", COUNT(*) AS "total" FROM "users" WHERE "active" = $1 GROUP BY "department" HAVING COUNT(*) > $2 ORDER BY "department" ASC, "created_at" DESC;`, []any{true, 3}, nil
 		})
 
 	query, args, err := fluentDB.
-		Select("users", "department", "COUNT(*) AS total").
+		Select("users", "department").
+		ColumnRawAs("COUNT(*)", "total").
 		Where(cdt.NewExpr().Column("active").Op("=").Value(true)).
 		GroupBy("department").
-		Having(cdt.NewExpr().Column("COUNT(*)").Op(">").Value(3)).
+		Having(cdt.NewExpr().ColumnRaw("COUNT(*)").Op(">").Value(3)).
 		OrderByAsc("department").
 		OrderByDesc("created_at").
 		Query()
@@ -115,7 +189,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 		DoAndReturn(func(table string, data map[string]any, opts *options.QueryOptions) (string, []any, error) {
 			assert.Equal(t, map[string]any{"name": "Ada"}, data)
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `INSERT INTO "users" ("name") VALUES ($1) RETURNING "id";`, []any{"Ada"}, nil
 		})
 
@@ -133,7 +207,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 		DoAndReturn(func(table string, data []map[string]any, opts *options.QueryOptions) (string, []any, error) {
 			assert.Equal(t, []map[string]any{{"name": "Ada"}, {"name": "Grace"}}, data)
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `INSERT INTO "users" ("name") VALUES ($1), ($2) RETURNING "id";`, []any{"Ada", "Grace"}, nil
 		})
 
@@ -157,7 +231,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 		) (string, []any, error) {
 			assert.Equal(t, map[string]any{"name": "Ada"}, data)
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `UPDATE "users" SET "name" = $1 WHERE "id" = $2 RETURNING "id";`, []any{"Ada", 1}, nil
 		})
 
@@ -179,7 +253,7 @@ func TestMutationBuildersQueryPreviewWithReturning(t *testing.T) {
 			opts *options.QueryOptions,
 		) (string, []any, error) {
 			require.NotNil(t, opts)
-			assert.Equal(t, []string{"id"}, opts.Returning)
+			assert.Equal(t, cdt.Cols("id"), opts.Returning)
 			return `DELETE FROM "users" WHERE "id" = $1 RETURNING "id";`, []any{1}, nil
 		})
 
@@ -220,7 +294,7 @@ func TestSelectBuilderInitialization(t *testing.T) {
 			table:   "users",
 			columns: []string{"id"},
 			check: func(t *testing.T, cols []string) {
-				assert.Equal(t, []string{"id"}, cols)
+				assert.Equal(t, []string{"`id`"}, cols)
 			},
 		},
 		{
@@ -228,7 +302,7 @@ func TestSelectBuilderInitialization(t *testing.T) {
 			table:   "users",
 			columns: []string{"id", "name", "email"},
 			check: func(t *testing.T, cols []string) {
-				assert.Equal(t, []string{"id", "name", "email"}, cols)
+				assert.Equal(t, []string{"`id`", "`name`", "`email`"}, cols)
 			},
 		},
 	}
@@ -241,8 +315,8 @@ func TestSelectBuilderInitialization(t *testing.T) {
 			// Get the columns from the built query by checking the internal state
 			// We'll do this by attempting a Get(context.Background()) and observing the call
 			db.EXPECT().Get(context.Background(), tc.table, gomock.Any(), nil, nil, nil).
-				DoAndReturn(func(ctx context.Context, table string, cols []string, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
-					tc.check(t, cols)
+				DoAndReturn(func(ctx context.Context, table string, cols []cdt.Expression, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
+					tc.check(t, renderColumns(t, cols))
 					return []map[string]any{}, nil
 				}).Times(1)
 
@@ -315,7 +389,7 @@ func TestSelectBuilderWhere(t *testing.T) {
 
 			if tc.expectCall {
 				db.EXPECT().Get(context.Background(), "users", gomock.Any(), nil, gomock.Any(), nil).
-					DoAndReturn(func(ctx context.Context, table string, cols []string, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
+					DoAndReturn(func(ctx context.Context, table string, cols []cdt.Expression, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
 						tc.checkCond(t, cond)
 						return []map[string]any{}, nil
 					}).Times(1)
@@ -369,7 +443,7 @@ func TestSelectBuilderJoins(t *testing.T) {
 			}
 
 			db.EXPECT().Get(context.Background(), "users", gomock.Any(), gomock.Any(), nil, nil).
-				DoAndReturn(func(ctx context.Context, table string, cols []string, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
+				DoAndReturn(func(ctx context.Context, table string, cols []cdt.Expression, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
 					assert.Len(t, joins, tc.expectCount)
 					return []map[string]any{}, nil
 				}).Times(1)
@@ -396,14 +470,14 @@ func TestSelectBuilderOrderBy(t *testing.T) {
 			name:   "single order by ASC",
 			orders: []struct{ col, dir string }{{"id", "ASC"}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "ASC"},
+				{Expr: cdt.Col("id"), Direction: "ASC"},
 			},
 		},
 		{
 			name:   "single order by DESC",
 			orders: []struct{ col, dir string }{{"id", "DESC"}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "DESC"},
+				{Expr: cdt.Col("id"), Direction: "DESC"},
 			},
 		},
 		{
@@ -413,22 +487,22 @@ func TestSelectBuilderOrderBy(t *testing.T) {
 				{"name", "DESC"},
 			},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "ASC"},
-				{Column: "name", Direction: "DESC"},
+				{Expr: cdt.Col("id"), Direction: "ASC"},
+				{Expr: cdt.Col("name"), Direction: "DESC"},
 			},
 		},
 		{
 			name:   "empty direction defaults to ASC",
 			orders: []struct{ col, dir string }{{"id", ""}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "ASC"},
+				{Expr: cdt.Col("id"), Direction: "ASC"},
 			},
 		},
 		{
 			name:   "lowercase direction normalized to uppercase",
 			orders: []struct{ col, dir string }{{"id", "desc"}},
 			expectedOrderBy: []options.OrderBy{
-				{Column: "id", Direction: "DESC"},
+				{Expr: cdt.Col("id"), Direction: "DESC"},
 			},
 		},
 	}
@@ -441,7 +515,7 @@ func TestSelectBuilderOrderBy(t *testing.T) {
 			}
 
 			db.EXPECT().Get(context.Background(), "users", gomock.Any(), nil, nil, gomock.Any()).
-				DoAndReturn(func(ctx context.Context, table string, cols []string, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
+				DoAndReturn(func(ctx context.Context, table string, cols []cdt.Expression, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
 					assert.NotNil(t, opts)
 					assert.Equal(t, tc.expectedOrderBy, opts.OrderBy)
 					return []map[string]any{}, nil
@@ -508,7 +582,7 @@ func TestSelectBuilderLimitOffset(t *testing.T) {
 			}
 
 			db.EXPECT().Get(context.Background(), "users", gomock.Any(), nil, nil, gomock.Any()).
-				DoAndReturn(func(ctx context.Context, table string, cols []string, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
+				DoAndReturn(func(ctx context.Context, table string, cols []cdt.Expression, joins []cdt.Join, cond cdt.Condition, opts *options.QueryOptions) ([]map[string]any, error) { //nolint:lll
 					if tc.expectedLimit == nil {
 						if opts != nil {
 							assert.Nil(t, opts.Limit)
@@ -538,7 +612,7 @@ func TestSelectBuilderValidation(t *testing.T) {
 	// Test that ExportValidateQueryOptions properly rejects invalid directions
 	opts := &options.QueryOptions{
 		OrderBy: []options.OrderBy{
-			{Column: "id", Direction: "INVALID"},
+			{Expr: cdt.Col("id"), Direction: "INVALID"},
 		},
 	}
 	err := v1.ExportValidateQueryOptions(opts)
@@ -574,8 +648,8 @@ func TestSelectBuilderValidation(t *testing.T) {
 	// Test that valid ASC/DESC directions are allowed
 	opts = &options.QueryOptions{
 		OrderBy: []options.OrderBy{
-			{Column: "id", Direction: "ASC"},
-			{Column: "name", Direction: "DESC"},
+			{Expr: cdt.Col("id"), Direction: "ASC"},
+			{Expr: cdt.Col("name"), Direction: "DESC"},
 		},
 	}
 	err = v1.ExportValidateQueryOptions(opts)
@@ -835,10 +909,8 @@ func TestSelectBuilderCountRawAndCountQuery(t *testing.T) {
 
 	db.EXPECT().
 		GetRaw(context.Background(), "users", gomock.Any(), []cdt.Join{join}, cond, nil).
-		DoAndReturn(func(_ context.Context, _ string, columns []string, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) (*v1.RowsAdapter, error) {
-			raw, ok := helpers.IsRawProjection(columns[0])
-			require.True(t, ok)
-			assert.Equal(t, "COUNT(*) AS cnt", raw)
+		DoAndReturn(func(_ context.Context, _ string, columns []cdt.Expression, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) (*v1.RowsAdapter, error) {
+			assert.Equal(t, []string{"COUNT(*) AS `cnt`"}, renderColumns(t, columns))
 			return nil, nil
 		})
 
@@ -851,10 +923,8 @@ func TestSelectBuilderCountRawAndCountQuery(t *testing.T) {
 
 	db.EXPECT().
 		GetQuery("users", gomock.Any(), nil, cond, nil).
-		DoAndReturn(func(_ string, columns []string, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) (string, []any, error) {
-			raw, ok := helpers.IsRawProjection(columns[0])
-			require.True(t, ok)
-			assert.Equal(t, "COUNT(*) AS total", raw)
+		DoAndReturn(func(_ string, columns []cdt.Expression, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) (string, []any, error) {
+			assert.Equal(t, []string{"COUNT(*) AS `total`"}, renderColumns(t, columns))
 			return `SELECT COUNT(*) AS "total" FROM "users" WHERE "deleted_at" IS NULL;`, nil, nil
 		})
 
@@ -875,12 +945,10 @@ func TestSelectBuilderColumnHelpers(t *testing.T) {
 
 	db.EXPECT().
 		Get(context.Background(), "audit_logs", gomock.Any(), nil, nil, nil).
-		DoAndReturn(func(_ context.Context, _ string, columns []string, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) ([]map[string]any, error) {
-			assert.Equal(t, "id", columns[0])
-			assert.Equal(t, "created_at AS created", columns[1])
-			raw, ok := helpers.IsRawProjection(columns[2])
-			require.True(t, ok)
-			assert.Equal(t, "ip_address::text AS ip_address", raw)
+		DoAndReturn(func(_ context.Context, _ string, columns []cdt.Expression, _ []cdt.Join, _ cdt.Condition, _ *options.QueryOptions) ([]map[string]any, error) {
+			assert.Equal(t, []string{
+				"`id`", "`created_at` AS `created`", "ip_address::text AS `ip_address`", "`score` + ? AS `bumped`",
+			}, renderColumns(t, columns))
 			return []map[string]any{}, nil
 		})
 
@@ -888,6 +956,7 @@ func TestSelectBuilderColumnHelpers(t *testing.T) {
 		Column("id").
 		ColumnAs("created_at", "created").
 		ColumnRawAs("ip_address::text", "ip_address").
+		ColumnExpr(cdt.Compare(cdt.Col("score"), "+", cdt.Param(1)), "bumped").
 		Get(context.Background())
 	require.NoError(t, err)
 }
@@ -1177,8 +1246,8 @@ func TestInsertBuilderInsertAndFetch(t *testing.T) {
 	db.EXPECT().Insert(context.Background(), "asset_sessions", data, nil).
 		Return(&v1.ExecResult{RowsAffected: 1}, nil)
 	db.EXPECT().
-		Get(context.Background(), "asset_sessions", []string{"id", "status"}, nil, gomock.Any(), nil).
-		DoAndReturn(func(_ context.Context, _ string, _ []string, _ []cdt.Join, cond cdt.Condition, _ *options.QueryOptions) ([]map[string]any, error) {
+		Get(context.Background(), "asset_sessions", cdt.Cols("id", "status"), nil, gomock.Any(), nil).
+		DoAndReturn(func(_ context.Context, _ string, _ []cdt.Expression, _ []cdt.Join, cond cdt.Condition, _ *options.QueryOptions) ([]map[string]any, error) {
 			sql, args, err := cond.ToSQL(testDialect{}, 1)
 			require.NoError(t, err)
 			assert.Equal(t, "`id` = ?", sql)
@@ -1205,7 +1274,7 @@ func TestInsertBuilderInsertAndFetchWithTx(t *testing.T) {
 	data := map[string]any{"id": "asset-session-1"}
 	tx.EXPECT().Insert(context.Background(), "asset_sessions", data, nil).
 		Return(&v1.ExecResult{RowsAffected: 1}, nil)
-	tx.EXPECT().Get(context.Background(), "asset_sessions", []string{"*"}, nil, gomock.Any(), nil).
+	tx.EXPECT().Get(context.Background(), "asset_sessions", cdt.Cols("*"), nil, gomock.Any(), nil).
 		Return([]map[string]any{{"id": "asset-session-1"}}, nil)
 
 	row, err := fluentDB.Insert().
@@ -1253,6 +1322,13 @@ func TestInsertBuilderInsertAndFetchValidation(t *testing.T) {
 			},
 			key: "id",
 		},
+		{
+			name: "expression key",
+			build: func() *v1.InsertBuilder {
+				return fluentDB.Insert().Into("users").Set("id", cdt.Compare(cdt.Param(1), "+", cdt.Param(1)))
+			},
+			key: "id",
+		},
 	}
 
 	for _, tt := range tests {
@@ -1266,12 +1342,25 @@ func TestInsertBuilderInsertAndFetchValidation(t *testing.T) {
 
 type testDialect struct{}
 
+// renderColumns renders a select list with testDialect, for assertions.
+func renderColumns(t *testing.T, columns []cdt.Expression) []string {
+	t.Helper()
+	out := make([]string, len(columns))
+	for i, c := range columns {
+		sql, _, err := c.ToSQL(testDialect{}, 1)
+		require.NoError(t, err)
+		out[i] = sql
+	}
+	return out
+}
+
 func (testDialect) Placeholder(_ int) string { return "?" }
 func (testDialect) Operator(op string) string {
 	return strings.ToUpper(op)
 }
 func (testDialect) QuoteIdentifier(value string) string { return "`" + value + "`" }
 func (testDialect) QuoteString(value string) string     { return "'" + value + "'" }
+func (testDialect) Name() string                        { return "test" }
 
 // TestUpdateBuilderInitialization tests that Update properly initializes UpdateBuilder
 func TestUpdateBuilderInitialization(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 func TestPostgresMutationReturningPreview(t *testing.T) {
 	dialect := &sqldialect.PostgresDialect{}
 	qb := builder.NewPostgresQueryBuilder(dialect)
-	opts := &options.QueryOptions{Returning: []string{"id", "name"}}
+	opts := &options.QueryOptions{Returning: cdt.Cols("id", "name")}
 
 	insertSQL, insertArgs, err := qb.Insert("users", map[string]any{"name": "Ada"}, opts)
 	require.NoError(t, err)
@@ -49,7 +49,7 @@ func TestPostgresMutationReturningPreview(t *testing.T) {
 func TestMSSQLMutationOutputPreview(t *testing.T) {
 	dialect := &sqldialect.MSSQLDialect{}
 	qb := builder.NewMSSQLQueryBuilder(dialect)
-	opts := &options.QueryOptions{Returning: []string{"id"}}
+	opts := &options.QueryOptions{Returning: cdt.Cols("id")}
 
 	insertSQL, insertArgs, err := qb.Insert("users", map[string]any{"name": "Ada"}, opts)
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestMSSQLMutationOutputPreview(t *testing.T) {
 func TestMySQLMutationReturningPreviewIgnored(t *testing.T) {
 	dialect := &sqldialect.MySQLDialect{}
 	qb := builder.NewMySQLQueryBuilder(dialect)
-	opts := &options.QueryOptions{Returning: []string{"id"}}
+	opts := &options.QueryOptions{Returning: cdt.Cols("id")}
 
 	sql, args, err := qb.Insert("users", map[string]any{"name": "Ada"}, opts)
 

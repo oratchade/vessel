@@ -155,7 +155,6 @@ func fmtIndex(template, index string) string {
 
 func TestRawExprEmptyValueErrors(t *testing.T) {
 	empty := cdt.RawExpr("  ")
-	idIsOne := func() cdt.Condition { return cdt.NewExpr().Column("id").Op("=").Value(1) }
 
 	for _, d := range rawExprDialects() {
 		t.Run(d.name, func(t *testing.T) {

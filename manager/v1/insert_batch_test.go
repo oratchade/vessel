@@ -123,7 +123,7 @@ func (b *batchDB) bulkUpsertRecords() (
 func (b *batchDB) Get(
 	context.Context,
 	string,
-	[]string,
+	[]cdt.Expression,
 	[]cdt.Join,
 	cdt.Condition,
 	*options.QueryOptions,
@@ -134,7 +134,7 @@ func (b *batchDB) Get(
 func (b *batchDB) GetRaw(
 	context.Context,
 	string,
-	[]string,
+	[]cdt.Expression,
 	[]cdt.Join,
 	cdt.Condition,
 	*options.QueryOptions,
@@ -172,7 +172,7 @@ func (b *batchDB) QueryRaw(context.Context, string, ...any) (*db.RowsAdapter, er
 
 func (b *batchDB) GetQuery(
 	string,
-	[]string,
+	[]cdt.Expression,
 	[]cdt.Join,
 	cdt.Condition,
 	*options.QueryOptions,

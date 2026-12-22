@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"tounilab.com/vessel/internal/pkg/helpers"
 	"tounilab.com/vessel/internal/pkg/operator"
 	"tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/definition"
@@ -33,36 +32,27 @@ func supportedOptions(
 	case definition.QueryTypeSelect:
 		// Build fragments in SQL-correct order: GROUP BY -> HAVING -> ORDER BY
 		if len(opts.GroupBy) > 0 {
-			parts = append(parts, fmt.Sprintf(
-				"%s %s",
-				dialect.Operator(operator.GroupBy),
-				strings.Join(helpers.QuoteIdentifierSlice(dialect, opts.GroupBy, ""), ", "),
-			))
+			groups, groupArgs, err := renderExpressions(dialect, "GROUP BY", opts.GroupBy, next)
+			if err != nil {
+				return "", nil, err
+			}
+			parts = append(parts, fmt.Sprintf("%s %s", dialect.Operator(operator.GroupBy), strings.Join(groups, ", ")))
+			args = append(args, groupArgs...)
+			next += len(groupArgs)
 		}
 
-		if opts.Having != nil {
-			parts = append(parts, fmt.Sprintf(
-				"%s %s",
-				dialect.Operator(operator.Having),
-				*opts.Having,
-			))
-		}
 		if opts.HavingCondition != nil {
 			having, havingArgs, err := opts.HavingCondition.ToSQL(dialect, next)
 			if err != nil {
 				return "", nil, fmt.Errorf("HAVING condition: %w", err)
 			}
-			if opts.Having != nil {
-				parts[len(parts)-1] += " AND " + having
-			} else {
-				parts = append(parts, fmt.Sprintf("%s %s", dialect.Operator(operator.Having), having))
-			}
+			parts = append(parts, fmt.Sprintf("%s %s", dialect.Operator(operator.Having), having))
 			args = append(args, havingArgs...)
 			next += len(havingArgs)
 		}
 
 		if len(opts.OrderBy) > 0 {
-			orderByFragments, err := getOrderByFragment(dialect, opts.OrderBy)
+			orderByFragments, orderArgs, err := getOrderByFragment(dialect, opts.OrderBy, next)
 			if err != nil {
 				return "", nil, err
 			}
@@ -71,6 +61,8 @@ func supportedOptions(
 				dialect.Operator(operator.OrderBy),
 				strings.Join(orderByFragments, ", "),
 			))
+			args = append(args, orderArgs...)
+			next += len(orderArgs)
 		}
 
 		// LIMIT/OFFSET (tail) should appear after ORDER BY/HAVING/GROUP BY.
@@ -109,18 +101,15 @@ func supportedOptions(
 			if op == "" {
 				return "", nil, nil
 			}
-			parts = append(parts, fmt.Sprintf(
-				"%s %s",
-				op,
-				strings.Join(
-					helpers.QuoteIdentifierSlice(dialect, opts.Returning, getPrefix(dialect, queryType)),
-					", ",
-				),
-			))
+			returning, err := returningFragments(dialect, queryType, opts.Returning)
+			if err != nil {
+				return "", nil, err
+			}
+			parts = append(parts, fmt.Sprintf("%s %s", op, strings.Join(returning, ", ")))
 		}
 		if queryType == definition.QueryTypeUpdate || queryType == definition.QueryTypeDelete {
 			if len(opts.OrderBy) > 0 {
-				orderByFragments, err := getOrderByFragment(dialect, opts.OrderBy)
+				orderByFragments, orderArgs, err := getOrderByFragment(dialect, opts.OrderBy, next)
 				if err != nil {
 					return "", nil, err
 				}
@@ -129,6 +118,8 @@ func supportedOptions(
 					dialect.Operator(operator.OrderBy),
 					strings.Join(orderByFragments, ", "),
 				))
+				args = append(args, orderArgs...)
+				next += len(orderArgs)
 			}
 			if opts.Limit != nil {
 				parts = append(parts, formatOperator(dialect, dialect.Operator(operator.Limit), next))
@@ -140,18 +131,82 @@ func supportedOptions(
 	return strings.Join(parts, " "), args, nil
 }
 
-func getOrderByFragment(dialect condition.SQLDialect, orderBy []options.OrderBy) ([]string, error) {
+func getOrderByFragment(
+	dialect condition.SQLDialect, orderBy []options.OrderBy, next int,
+) ([]string, []any, error) {
 	orderByFragments := make([]string, 0, len(orderBy))
-	for _, order := range orderBy {
+	var args []any
+	for i, order := range orderBy {
 		direction, err := normalizeOrderDirection(order.Direction)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		orderByFragments = append(orderByFragments,
-			fmt.Sprintf("%s %s", quoteOptionIdentifier(dialect, order.Column), direction),
-		)
+		if order.Expr == nil {
+			return nil, nil, fmt.Errorf("ORDER BY entry %d has no expression", i)
+		}
+		key, keyArgs, err := order.Expr.ToSQL(dialect, next)
+		if err != nil {
+			return nil, nil, fmt.Errorf("ORDER BY: %w", err)
+		}
+		orderByFragments = append(orderByFragments, key+" "+direction)
+		args = append(args, keyArgs...)
+		next += len(keyArgs)
 	}
-	return orderByFragments, nil
+	return orderByFragments, args, nil
+}
+
+// renderExpressions renders a clause's entries in order, numbering their
+// placeholders from next.
+func renderExpressions(
+	dialect condition.SQLDialect, clause string, exprs []condition.Expression, next int,
+) ([]string, []any, error) {
+	out := make([]string, len(exprs))
+	var args []any
+	for i, expr := range exprs {
+		if expr == nil {
+			return nil, nil, fmt.Errorf("%s entry %d is nil", clause, i)
+		}
+		sql, exprArgs, err := expr.ToSQL(dialect, next)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", clause, err)
+		}
+		out[i] = sql
+		args = append(args, exprArgs...)
+		next += len(exprArgs)
+	}
+	return out, args, nil
+}
+
+// returningFragments renders RETURNING/OUTPUT entries. The builders place
+// this clause where its arguments could not be numbered (MSSQL's OUTPUT
+// precedes VALUES and SET), so an entry with arguments is refused rather
+// than bound out of order. OUTPUT names a pseudo-table (inserted, deleted)
+// before each column, so it takes plain columns only.
+func returningFragments(
+	dialect condition.SQLDialect, queryType definition.QueryType, exprs []condition.Expression,
+) ([]string, error) {
+	prefix := getPrefix(dialect, queryType)
+	out := make([]string, len(exprs))
+	for i, expr := range exprs {
+		if expr == nil {
+			return nil, fmt.Errorf("RETURNING entry %d is nil", i)
+		}
+		if _, isColumn := expr.(condition.Column); prefix != "" && !isColumn {
+			return nil, fmt.Errorf(
+				"%s OUTPUT entry %d: only columns can be returned: %w",
+				dialect.Name(), i, condition.ErrUnsupportedFeature,
+			)
+		}
+		sql, args, err := expr.ToSQL(dialect, 1)
+		if err != nil {
+			return nil, fmt.Errorf("RETURNING: %w", err)
+		}
+		if len(args) > 0 {
+			return nil, fmt.Errorf("RETURNING entry %d cannot carry arguments", i)
+		}
+		out[i] = prefix + sql
+	}
+	return out, nil
 }
 
 // normalizeOrderDirection validates an ORDER BY direction and returns its
@@ -168,14 +223,6 @@ func normalizeOrderDirection(direction string) (string, error) {
 	default:
 		return "", fmt.Errorf("invalid ORDER BY direction %q, must be ASC or DESC", direction)
 	}
-}
-
-func quoteOptionIdentifier(dialect condition.SQLDialect, value string) string {
-	value = strings.TrimSpace(value)
-	if value == "*" || strings.ContainsAny(value, " ()") {
-		return value
-	}
-	return helpers.QuoteIdentifierSlice(dialect, []string{value}, "")[0]
 }
 
 // getPrefix returns the prefix to use for column names in RETURNING/OUTPUT clauses

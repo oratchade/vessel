@@ -1,5 +1,11 @@
 package sqldialect
 
+import (
+	"tounilab.com/vessel/pkg/query/condition"
+	"tounilab.com/vessel/pkg/query/definition"
+	"tounilab.com/vessel/pkg/query/options"
+)
+
 // SQLiteDialect implements SQLite SQL dialect behavior.
 // SQLite uses question-mark placeholders and backtick-compatible identifier quoting,
 // so it reuses the MySQL implementation while keeping a distinct type for
@@ -14,4 +20,17 @@ func (d SQLiteDialect) Capabilities() Capabilities {
 		JoinedUpdate:     true,
 		Upsert:           true,
 	}
+}
+
+// Name reports the dialect; SQLite shares MySQL's quoting but not its name.
+func (d SQLiteDialect) Name() string { return condition.DialectSQLite }
+
+// SupportedOptions renders the clauses as MySQL does, but with this dialect,
+// so their expressions see SQLite: MySQL's method would pass itself on.
+func (d SQLiteDialect) SupportedOptions(
+	queryType definition.QueryType,
+	opts *options.QueryOptions,
+	paramBase int,
+) (string, []any, error) {
+	return supportedOptions(d, queryType, opts, paramBase)
 }

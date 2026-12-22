@@ -243,7 +243,7 @@ func (m *MySQL) Begin(ctx context.Context, opts ...TransactionOptions) (Tx, erro
 // GetQuery builds the SELECT query without executing it.
 func (m *MySQL) GetQuery(
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -260,7 +260,7 @@ func (m *MySQL) GetQuery(
 func (m *MySQL) Get(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,
@@ -298,7 +298,7 @@ func (m *MySQL) Get(
 func (m *MySQL) GetRaw(
 	ctx context.Context,
 	table string,
-	columns []string,
+	columns []cdt.Expression,
 	joins []cdt.Join,
 	conditions cdt.Condition,
 	opts *options.QueryOptions,

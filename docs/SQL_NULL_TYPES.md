@@ -216,7 +216,7 @@ import (
 // Query database
 ctx := context.Background()
 rowsAdapter, err := database.GetRaw(ctx, "users",
-    []string{"id", "email", "username", "first_name", "phone_number", "verified_at"},
+    condition.Cols("id", "email", "username", "first_name", "phone_number", "verified_at"),
     nil, nil, nil)
 if err != nil {
     log.Fatal(err)
@@ -267,11 +267,11 @@ users, err := db.ScanRowsTo[User](ctx, rowsAdapter)
 ```go
 // Both projections map to the same fields.
 rowsAdapter, _ := database.GetRaw(ctx, "users",
-    []string{"id", "email", "first_name", "phone_number"},
+    condition.Cols("id", "email", "first_name", "phone_number"),
     nil, nil, nil)
 
 rowsAdapter, _ := database.GetRaw(ctx, "users",
-    []string{"first_name", "id", "email", "phone_number"},
+    condition.Cols("first_name", "id", "email", "phone_number"),
     nil, nil, nil)
 ```
 
@@ -312,7 +312,7 @@ type Product struct {
 
 func GetProducts(ctx context.Context, database db.DB) ([]Product, error) {
     rowsAdapter, err := database.GetRaw(ctx, "products",
-        []string{
+        condition.Cols(
             "id",
             "name",
             "description",
@@ -320,7 +320,7 @@ func GetProducts(ctx context.Context, database db.DB) ([]Product, error) {
             "discounted_price",
             "in_stock",
             "discontinued_at",
-        },
+        ),
         nil, nil, nil)
     if err != nil {
         return nil, err
@@ -458,11 +458,11 @@ type Article struct {
 
 // Query only active articles
 expr := condition.NewExpr().Column("deleted_at").Op("IS NULL")
-active, _ := db.GetRaw(ctx, "articles", []string{"*"}, nil, expr, nil)
+active, _ := db.GetRaw(ctx, "articles", condition.Cols("*"), nil, expr, nil)
 
 // Query only deleted articles
 expr := condition.NewExpr().Column("deleted_at").Op("IS NOT NULL")
-deleted, _ := db.GetRaw(ctx, "articles", []string{"*"}, nil, expr, nil)
+deleted, _ := db.GetRaw(ctx, "articles", condition.Cols("*"), nil, expr, nil)
 
 // Check if article is soft-deleted
 article := articles[0]
