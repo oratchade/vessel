@@ -217,15 +217,25 @@ func joinTableRefs(dialect cdt.SQLDialect, joins []cdt.Join) []string {
 func joinPredicates(dialect cdt.SQLDialect, table string, joins []cdt.Join) ([]string, error) {
 	predicates := make([]string, 0)
 	for _, join := range joins {
+		keyword, err := join.Keyword(dialect)
+		if err != nil {
+			return nil, fmt.Errorf("join: %w", err)
+		}
+		if keyword != "INNER" {
+			return nil, fmt.Errorf(
+				"%s joins a mutation's tables in FROM or USING, which has no %s JOIN: %w",
+				dialect.Name(), keyword, cdt.ErrUnsupportedFeature,
+			)
+		}
 		rightTable := join.Table
 		if join.Alias != "" {
 			rightTable = join.Alias
 		}
-		for _, cdt := range join.Conditions {
+		for _, pair := range join.Conditions {
 			predicates = append(predicates, fmt.Sprintf(
 				"%s.%s = %s.%s",
-				dialect.QuoteIdentifier(table), dialect.QuoteIdentifier(cdt.Left),
-				dialect.QuoteIdentifier(rightTable), dialect.QuoteIdentifier(cdt.Right),
+				dialect.QuoteIdentifier(table), dialect.QuoteIdentifier(pair.Left),
+				dialect.QuoteIdentifier(rightTable), dialect.QuoteIdentifier(pair.Right),
 			))
 		}
 		if join.On != nil {

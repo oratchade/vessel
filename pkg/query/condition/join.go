@@ -83,7 +83,7 @@ func (j *Join) ToSQL(table string, dialect SQLDialect) string {
 // arguments. Join predicates with values are not supported by the current
 // builder contract and return a clear error.
 func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (string, []any, error) {
-	joinType, err := j.joinType(dialect)
+	joinType, err := j.Keyword(dialect)
 	if err != nil {
 		return "", nil, err
 	}
@@ -116,9 +116,9 @@ func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (s
 	return jn + " ON " + strings.Join(parts, " AND "), nil, nil
 }
 
-// joinType returns the join's keyword, refusing a type the dialect lacks: a
-// join left out would change which rows come back.
-func (j *Join) joinType(dialect SQLDialect) (string, error) {
+// Keyword returns the join's type as SQL, such as LEFT, refusing one the
+// dialect lacks: a join left out would change which rows come back.
+func (j *Join) Keyword(dialect SQLDialect) (string, error) {
 	switch kind := strings.ToUpper(strings.Join(strings.Fields(j.Type), " ")); kind {
 	case "":
 		return "INNER", nil

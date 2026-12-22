@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **Breaking:** an outer join in a joined `UPDATE` (PostgreSQL, SQLite) or
+  `DELETE` (PostgreSQL) is refused with `ErrUnsupportedFeature`. It ran as an
+  inner join and left out the rows without a match.
+
 - A joined `UPDATE` can set a column the joined table also has on MySQL, which
   refused it as ambiguous.
 

@@ -63,3 +63,30 @@ func TestJoinedUpdateSetsASharedColumn(t *testing.T) {
 		assert.Equal(t, []string{"1|seen|10", "2|open|20", "3|seen|30", "4|done|40"}, routes(t, db))
 	})
 }
+
+// An outer join keeps the rows without a match, or is refused: PostgreSQL and
+// SQLite write the join as FROM/USING, which can only be an inner join.
+func TestOuterJoinInAMutation(t *testing.T) {
+	outer := stopsOfRoute
+	outer.Type = "LEFT"
+	unmatched := cdt.IsNull("s.id")
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		ctx := context.Background()
+		_, err := fdb.Update("vessel_routes").Set("total", 0).Join(outer).Where(unmatched).Exec(ctx)
+		if driver == "postgres" || driver == "sqlite" {
+			require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+		} else {
+			require.NoError(t, err)
+			assert.Equal(t, []string{"1|open|10", "2|open|0", "3|done|30", "4|done|0"}, routes(t, db))
+		}
+		_, err = fdb.Delete().From("vessel_routes").Join(outer).Where(unmatched).Exec(ctx)
+		if driver == "postgres" {
+			require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+		} else if driver != "sqlite" {
+			require.NoError(t, err)
+			assert.Equal(t, []string{"1|open|10", "3|done|30"}, routes(t, db))
+		}
+	})
+}
