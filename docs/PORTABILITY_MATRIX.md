@@ -14,8 +14,11 @@ caller-owned inputs and should be trusted or allowlisted.
 | Raw projections | Yes, trusted SQL | Yes, trusted SQL | Yes, trusted SQL | Yes, trusted SQL |
 | Raw value expressions (`RawExpr`) | Yes, trusted SQL | Yes, trusted SQL | Yes, trusted SQL | Yes, trusted SQL |
 | Joins | Yes | Yes | Yes | Yes |
+| Outer join in an UPDATE | Yes | Unsupported, clear error | Unsupported, clear error | Yes |
+| Outer join in a DELETE | Yes | Unsupported, clear error | Yes | Yes |
+| FULL join | Unsupported, clear error | Yes | Yes | Yes |
 | Joined UPDATE | `UPDATE ... JOIN` | `UPDATE ... FROM` | `UPDATE ... FROM` | `UPDATE ... FROM` |
-| Joined DELETE | `DELETE t FROM ... JOIN` | `DELETE ... USING` | Unsupported | `DELETE ... FROM` |
+| Joined DELETE | `DELETE t FROM ... JOIN` | `DELETE ... USING` | `_rowid_ IN (SELECT ... JOIN)`, not on a `WITHOUT ROWID` table | `DELETE ... FROM` |
 | SELECT limit/offset | `LIMIT/OFFSET` | `LIMIT/OFFSET` | `LIMIT/OFFSET` | `OFFSET/FETCH`, requires `ORDER BY` |
 | Mutation order/limit | UPDATE/DELETE without joins | Explicit unsupported errors | Explicit unsupported errors unless supported by runtime build | Explicit unsupported errors |
 | INSERT returning preview | Ignored | `RETURNING` | Ignored | `OUTPUT inserted...` |
@@ -29,7 +32,18 @@ caller-owned inputs and should be trusted or allowlisted.
 | Case-insensitive search | `LOWER(col) LIKE LOWER(?)` | `LOWER(col) LIKE LOWER(?)` | `LOWER(col) LIKE LOWER(?)` | `LOWER(col) LIKE LOWER(?)` |
 | Array membership | Expand values with `IN` | Expand values with `IN`; use raw SQL for `ANY` | Expand values with `IN` | Expand values with `IN` |
 | Window functions (`Over`) | Yes | Yes | Yes | Yes, ordered window required for ranking and offset |
-| Latest per group (window + filter) | Raw SQL until subqueries (#54) | Raw SQL until subqueries (#54) | Raw SQL until subqueries (#54) | Raw SQL until subqueries (#54) |
+| Latest per group (`RowNumber` + `SelectFrom` or `With`) | Yes | Yes | Yes | Yes |
+| Subqueries (`Exists`, `In`, a value) | Yes | Yes | Yes | Yes, not in an aggregate or a grouping key |
+| Subquery reading the table being changed | Yes, except with a join, `ORDER BY`/`LIMIT`, several rows, or an upsert that also refers to its row | Yes | Yes, not in a multi-row upsert | Yes |
+| Query in FROM or JOIN (`SelectFrom`, `JoinSubquery`) | Yes | Yes | Yes | Yes, every column named |
+| `With`, `WithRecursive` | Yes, 1000 levels | Yes | Yes | Outermost statement only, 1000 levels |
+| `UnionAll`, `Union` | Yes | Yes | Yes | Yes |
+| `INSERT ... SELECT` (`FromSelect`) | Yes | Yes | Yes | Yes, no upsert |
+| `ValuesTable` | `VALUES ROW(...)`, 65,535 parameters | `VALUES`, 65,535 parameters | `VALUES`, 32,766 parameters | `VALUES`, 2,098 parameters |
+| Lateral join (`JoinLateral`) | `JOIN LATERAL` | `JOIN LATERAL` | Unsupported, clear error | `CROSS APPLY` / `OUTER APPLY` |
+| `Incoming` (upsert) | Yes | `excluded` | `excluded` | Unsupported, clear error |
+| Row locks (`ForUpdate`, `ForShare`) | Yes | Yes | No-op: one writer at a time | `XLOCK` / `REPEATABLEREAD` table hints |
+| Named locks (`LockNamed`) | `GET_LOCK` | Advisory lock | The write lock | `sp_getapplock` |
 | Typed scanning | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` |
 | Transaction options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options |
 | Savepoints | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVE TRANSACTION`; release unsupported |

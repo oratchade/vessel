@@ -90,9 +90,8 @@ Useful helpers include:
 ## Joins
 
 Column-to-column joins are represented with `cdt.Join` and `cdt.JoinCdts`.
-`JoinOn`/`InnerJoinOn`/`LeftJoinOn` accept a condition object for extra `ON`
-predicates, not a raw string. Conditions that bind values are rejected by the
-current join renderer.
+`JoinOn`/`InnerJoinOn`/`LeftJoinOn` take any condition as the `ON` predicate,
+bound values included, not a raw string.
 
 ```go
 rows, err := fdb.
@@ -124,11 +123,22 @@ rows, err := fdb.
     Get(ctx)
 ```
 
-`JoinOn` is useful for value-free extra predicates such as
-`cdt.IsNull("u.deleted_at")`.
+With `JoinOn`, a filter on the joined table stays in the `ON`, so a left join
+keeps the rows without a match:
 
-Keep join predicates simple and covered by tests. For complex vendor-specific
-join syntax, use `DB.QueryRaw` at the DB layer.
+```go
+rows, err := fdb.
+    Select("orders", "o.id", "u.email").As("o").
+    LeftJoinOn("users", "u", cdt.NewAnd().Conditions(
+        cdt.Compare(cdt.Col("u.id"), "=", cdt.Col("o.user_id")),
+        cdt.Compare(cdt.Col("u.status"), "=", "active"),
+    )).
+    Get(ctx)
+```
+
+`Update` and `Delete` take the same joins. An `UPDATE` cannot keep unmatched
+rows on PostgreSQL and SQLite, nor a `DELETE` on PostgreSQL, so an outer join is
+refused there. To join a query, see [Composition](#composition).
 
 ## Projections, GROUP BY, and HAVING
 
@@ -183,6 +193,78 @@ ANDed in call order. Treat `HavingRaw` as an audited raw SQL boundary.
 A RETURNING entry cannot carry arguments, and MSSQL's OUTPUT takes plain
 columns only (another expression is `ErrUnsupportedFeature`).
 
+## Composition
+
+A SELECT can be a part of another statement. `Subquery()` freezes the builder as
+it is, so changing the builder later does not change the query; every method
+below takes the result. The placeholders are numbered and the arguments ordered
+for the whole statement.
+
+Give the main table a name with `As` when a subquery refers to it:
+
+```go
+open := fdb.Select("stops", "s.id").As("s").
+    Where(cdt.Compare(cdt.Col("s.route_id"), "=", cdt.Col("r.id"))).
+    Subquery()
+
+rows, err := fdb.
+    Select("routes", "r.id").As("r").
+    Where(cdt.Exists(open)).
+    Get(ctx)
+```
+
+| Need | Use |
+| --- | --- |
+| Rows that have, or lack, a match | `cdt.Exists(q)`, `cdt.NotExists(q)` |
+| A column among a query's rows | `cdt.In("id", q)`, `cdt.NotIn("id", q)` |
+| One value | the query itself, in `ColumnExpr`, `Set`, `Values`, `Compare` |
+| A named query | `With("name", q)`, then `Select("name", ...)` or a join on it |
+| A tree or a chain | `WithRecursive(db.Recursive(name, columns, anchor, step))` |
+| To filter, order or group a query's rows | `fdb.SelectFrom(q, "alias", columns...)` |
+| To join a query's rows | `JoinSubquery(q, "alias", on)`; `LeftJoinSubquery` on a SELECT |
+| A query run for each row | `JoinLateral(q, "alias")`, `LeftJoinLateral` (not on SQLite) |
+| Rows from a list of values | `cdt.ValuesTable(columns, rows)`, wherever a query goes |
+| Several SELECTs as one | `db.UnionAll(a, b)`, `db.Union(a, b)` |
+| To insert a query's rows | `Insert().Into(t).Columns(...).FromSelect(q)` |
+
+`NOT IN` over a query that returns a NULL matches no row, in every database:
+prefer `NotExists`.
+
+The first row of each group, on every database:
+
+```go
+newest := cdt.NewWindow().PartitionBy(cdt.Col("asset_id")).OrderBy(cdt.Col("fixed_at"), "DESC")
+ranked := fdb.
+    Select("fixes", "asset_id", "speed").
+    ColumnExpr(cdt.Over(cdt.RowNumber(), newest), "place").
+    Subquery()
+
+rows, err := fdb.
+    SelectFrom(ranked, "f", "asset_id", "speed").
+    Where(cdt.Compare(cdt.Col("place"), "=", 1)).
+    Get(ctx)
+```
+
+One statement that changes many rows, each to its own value:
+
+```go
+totals := cdt.ValuesTable([]string{"id", "total"}, [][]any{{id1, 10}, {id2, 20}})
+
+result, err := fdb.
+    Update("routes").As("r").
+    Set("total", cdt.Col("t.total")).
+    JoinSubquery(totals, "t", cdt.Compare(cdt.Col("t.id"), "=", cdt.Col("r.id"))).
+    Where(cdt.IsNull("r.closed_at")).
+    Exec(ctx)
+```
+
+- A subquery in an `UPDATE`, `DELETE` or `INSERT` may read the table being
+  changed, and sees its rows as they were before the statement.
+- MSSQL takes `With` on the outermost statement only.
+- A column selected from a query needs a name: give an expression its alias.
+- What a database cannot do is refused with `condition.ErrUnsupportedFeature`
+  before anything runs. See [PORTABILITY_MATRIX.md](./PORTABILITY_MATRIX.md).
+
 ## Count Helpers
 
 `SelectBuilder.Count(ctx)` runs a count query and returns `int64`.
@@ -223,6 +305,9 @@ result, err := fdb.
     }).
     Exec(ctx)
 ```
+
+A bulk insert takes its columns from the first row, so give every row the same
+ones. To insert the rows of a query, see [Composition](#composition).
 
 ## InsertAndFetch
 
@@ -325,6 +410,22 @@ Dialect behavior:
 - MySQL renders `ON DUPLICATE KEY UPDATE`.
 - MSSQL returns an explicit unsupported error.
 
+`cdt.Incoming("col")` is the value the insert tried to store, for an update that
+combines both rows, such as a counter:
+
+```go
+result, err := fdb.
+    Insert().
+    Into("counters").
+    Set("name", name).
+    Set("n", 1).
+    OnConflict("name").
+    DoUpdateSet(map[string]any{
+        "n": cdt.Compare(cdt.Col("counters.n"), "+", cdt.Incoming("n")),
+    }).
+    Upsert(ctx)
+```
+
 ### Conflict predicates
 
 `TargetWhere` adds a predicate to the conflict target. PostgreSQL and SQLite
@@ -416,6 +517,8 @@ created, err := db.ScanOne[Route](ctx, rows)
 - `ExecReturning` requires `Returning` columns. `Exec`, `Upsert`, and the other
   `ExecResult` methods still reject `Returning`.
 - As with `Exec`, update and delete require `Where`.
+- In a joined update or delete, a column without a table name is the changed
+  table's.
 - MySQL and SQLite return an unsupported error without executing the
   statement. MSSQL upserts remain unsupported.
 - The builder's `DBActions` must implement `ReturningExecutor`. The built-in
@@ -451,6 +554,36 @@ err := database.WithTransaction(ctx, func(tx db.Tx) error {
 
 `WithTransaction` commits on nil return and rolls back on error or panic. Do
 not call `Commit` or `Rollback` manually inside the callback.
+
+### Locks
+
+`ForUpdate` and `ForShare` keep the rows a SELECT reads from other transactions
+until this one ends. `SkipLocked` leaves out rows others hold, and `NoWait` fails
+with `dberror.ErrLockNotAvailable` instead of waiting. Several workers can take
+jobs from one table without meeting:
+
+```go
+next := ftx.Select("jobs", "id").
+    Where(cdt.IsNull("started_at")).
+    OrderByAsc("id").
+    Limit(10).
+    ForUpdate().SkipLocked().
+    Subquery()
+
+_, err := ftx.Update("jobs").As("j").
+    Set("started_at", cdt.Now()).
+    JoinSubquery(next, "n", cdt.Compare(cdt.Col("n.id"), "=", cdt.Col("j.id"))).
+    Where(cdt.IsNull("j.started_at")).
+    Exec(ctx)
+```
+
+On MySQL and MSSQL, index the columns such a query filters and orders by: without
+one they lock every row they read. SQLite has one writer at a time and needs no row
+lock.
+
+`tx.LockNamed(ctx, "purge:"+tenantID)` waits for a name of your choosing and holds
+it until the transaction ends, for work that has no row to lock.
+`tx.TryLockNamed` returns false instead of waiting.
 
 ## Production Practices
 

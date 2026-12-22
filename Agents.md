@@ -143,6 +143,12 @@ entries are on `main` after v0.5.2 and not in a release yet.
 - `QueryOptions.Having` (the raw string) and `condition.MockCondition` **no
   longer exist**: set `HavingCondition`, and fake a condition with your own
   `ToSQL` or `RawExpr`.
+- **A query inside a statement is a `condition.Query`**, made with
+  `SelectBuilder.Subquery()` (a frozen copy) or `condition.ValuesTable`. `Exists`,
+  `In`, `Set`, `With`, `SelectFrom`, `JoinSubquery`, `JoinLateral`, `UnionAll` and
+  `FromSelect` take one: do not reach for `RawExpr` to write a subquery.
+- **`v1.Tx` has `LockNamed` and `TryLockNamed`**; row locks are `ForUpdate`,
+  `ForShare`, `SkipLocked` and `NoWait` on a SELECT inside a transaction.
 - Times are UTC on every database: sessions, stored values and values read back.
 
 ---
@@ -180,6 +186,19 @@ entries are on `main` after v0.5.2 and not in a release yet.
    databases with NULL, numeric, text and time parameters: most bugs here
    render plausible SQL that one database refuses or reads differently.
 5. Update `docs/OPERATORS_COMPATIBILITY.md` and `docs/PORTABILITY_MATRIX.md`.
+
+### New statement part (a clause that can hold a query)
+
+1. Render it in `internal/pkg/builder/`: `writer.part` numbers the placeholders
+   and keeps the arguments in the order of the text. Never search or replace in
+   rendered SQL.
+2. What rendering depends on beyond the dialect (inside a mutation, in an
+   aggregate, the table being changed) goes in `internal/pkg/scope.Scope`,
+   carried by the dialect: `cdt.WithScope` to set it, `cdt.ScopeOf` to read it.
+3. Test it in every place a query goes (condition, value, FROM, JOIN, WITH,
+   union, INSERT source, mutation), with a bound value before and after it.
+4. Run it on the four databases. The helpers are `onEveryDatabase`, `fillTable`
+   and `read` in `db/v1/composition_integration_test.go`.
 
 ### New operator
 

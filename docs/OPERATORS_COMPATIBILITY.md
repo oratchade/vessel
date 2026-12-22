@@ -284,10 +284,9 @@ same, refuses, or cannot help.
 
 The condition DSL does not model every vendor feature. Use raw SQL for database
 specific syntax such as PostgreSQL arrays, `ANY`, `DISTINCT ON`, or
-vendor-specific functions. Subqueries and common table expressions, recursive
-ones included, are portable but not in the builder yet (#54, #57); until then
-they are raw SQL too, as is keeping each partition's first row from a window
-function.
+vendor-specific functions. Subqueries, `WITH` (recursive ones included), derived
+tables, unions, lateral joins, lists of values and locks are in the builder:
+see [FLUENTDB.md](./FLUENTDB.md#composition).
 
 Raw SQL APIs are caller-owned and should only receive trusted or allowlisted
 SQL:
