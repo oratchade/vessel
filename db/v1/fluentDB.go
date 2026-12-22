@@ -309,7 +309,8 @@ func (s *SelectBuilder) withCTE(cte options.CTE) *SelectBuilder {
 //
 // Rows that point in a circle never end: MySQL and MSSQL stop with an error
 // after 1000 rounds, PostgreSQL and SQLite do not stop. Count the rounds in a
-// column and compare it in step when the data can hold a circle.
+// column and compare it in step when the data can hold a circle. MSSQL wants
+// that column to have one type in both queries, so give it to each with cdt.Cast.
 func Recursive(name string, columns []string, anchor, step cdt.Query) options.CTE {
 	return options.CTE{Name: name, Columns: columns, Query: anchor, Step: step}
 }
@@ -327,8 +328,8 @@ func Recursive(name string, columns []string, anchor, step cdt.Query) options.CT
 // index that finds its rows in order: without one they lock the whole table,
 // and a second SkipLocked finds nothing. For the same reason, compare with "="
 // rather than In when an UPDATE takes one row from such a Subquery: for In,
-// MySQL can look at every row of the table and wait for a locked one. MSSQL can make plain reads wait too,
-// unless the database uses READ_COMMITTED_SNAPSHOT.
+// MySQL can look at every row of the table and wait for a locked one. MSSQL can
+// make plain reads wait too, unless the database uses READ_COMMITTED_SNAPSHOT.
 //
 // SQLite has no row locks, so there it changes nothing. Only one transaction
 // can write at a time, and one that writes after another has changed what it

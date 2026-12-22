@@ -34,7 +34,7 @@ func withSQL(dialect cdt.SQLDialect, ctes []options.CTE, paramBase int) (string,
 			w.text(", ")
 		}
 		w.part("", func(n int) (string, []any, error) {
-			sql, args, err := cteSQL(withNames(dialect, ctes[:i]), cte, n)
+			sql, args, err := cteSQL(defining(dialect, ctes, i), cte, n)
 			if err != nil {
 				return "", nil, fmt.Errorf("with %q: %w", cte.Name, err)
 			}
@@ -43,6 +43,31 @@ func withSQL(dialect cdt.SQLDialect, ctes []options.CTE, paramBase int) (string,
 	}
 	w.text(" ")
 	return w.done()
+}
+
+// defining returns the dialect to render ctes[i] with, which sees the names
+// before it. After WITH RECURSIVE, and always on SQLite and MSSQL, it also sees
+// itself, and SQLite and PostgreSQL then let it see those after it.
+func defining(dialect cdt.SQLDialect, ctes []options.CTE, i int) cdt.SQLDialect {
+	recursive := slices.ContainsFunc(ctes, isRecursive)
+	seesItself := recursive || isSQLiteDialect(dialect) || isMSSQLDialect(dialect)
+	seesLater := isSQLiteDialect(dialect) || (recursive && isPostgresDialect(dialect))
+	return cdt.WithScope(withNames(dialect, ctes[:i]), func(s *scope.Scope) {
+		if isRecursive(ctes[i]) {
+			s.WithPending = without(s.WithPending, ctes[i].Name)
+		} else if seesItself {
+			s.WithPending = append(slices.Clip(s.WithPending), ctes[i].Name)
+		}
+		if seesLater {
+			for _, later := range ctes[i+1:] {
+				s.WithPending = append(slices.Clip(s.WithPending), later.Name)
+			}
+		}
+	})
+}
+
+func without(names []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return strings.EqualFold(n, name) })
 }
 
 // withNames puts the names of ctes in reach of what is rendered with the
@@ -55,6 +80,7 @@ func withNames(dialect cdt.SQLDialect, ctes []options.CTE) cdt.SQLDialect {
 		s.WithNames = slices.Clone(s.WithNames)
 		for _, cte := range ctes {
 			s.WithNames = append(s.WithNames, cte.Name)
+			s.WithPending = without(s.WithPending, cte.Name)
 		}
 	})
 }
@@ -75,6 +101,7 @@ func cteSQL(dialect cdt.SQLDialect, cte options.CTE, paramBase int) (string, []a
 		w.text(" (", strings.Join(quoted, ", "), ")")
 	}
 	if !isRecursive(cte) {
+		dialect = cdt.WithScope(dialect, func(s *scope.Scope) { s.Named = len(cte.Columns) == 0 })
 		w.part(" AS (", func(n int) (string, []any, error) { return cte.Query.QuerySQL(dialect, n) })
 		w.text(")")
 		return w.done()

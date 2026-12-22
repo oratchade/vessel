@@ -111,10 +111,15 @@ func TestLockRefused(t *testing.T) {
 			assert.Error(t, err, "%s on %s", name, database)
 		}
 
-		// A WITH query may lock the real table that has its name, and an
-		// aggregate or lock in another query is that query's own.
+		// A WITH query may lock the real table that has its name, where the
+		// database lets it read that table at all, and an aggregate or lock in
+		// another query is that query's own.
 		_, _, err = db.Select("jobs").With("jobs", jobs().Subquery()).ColumnExpr(cdt.Count(cdt.Col("*")), "n").Query()
-		require.NoError(t, err, database)
+		if database == "postgres" || database == "mysql" {
+			require.NoError(t, err, database)
+		} else {
+			require.ErrorContains(t, err, "a table named like itself", database)
+		}
 		_, _, err = jobs().Where(cdt.In("id", db.Select("jobs").ColumnExpr(cdt.Max(cdt.Col("id")), "").Subquery())).Query()
 		require.NoError(t, err, database)
 	}

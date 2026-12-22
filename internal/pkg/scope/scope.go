@@ -14,6 +14,8 @@ type Scope struct {
 	// JOIN.
 	InList  bool
 	Derived bool
+	// Named marks a query whose result columns each need a name of their own.
+	Named bool
 	// Nested is set inside a query that is itself inside a statement.
 	Nested bool
 	// UnionMember marks a query between UNION ALLs, and RecursiveStep the one
@@ -33,6 +35,9 @@ type Scope struct {
 	Insert *InsertSource
 	// Copy is a table to read through a derived copy of itself.
 	Copy string
+	// WithPending names the WITH query being defined and those after it, where a
+	// table of that name would mean the query.
+	WithPending []string
 	// WithNames lists the queries named by the WITH clauses in reach.
 	WithNames []string
 	// Locked names the tables of a SELECT that MSSQL locks, and LockHint how.

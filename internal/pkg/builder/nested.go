@@ -22,7 +22,7 @@ func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, er
 	q.Opts = withoutPointlessOrder(dialect, q.Opts)
 	used := &references{own: q.names()}
 	inner := cdt.WithScope(dialect, func(s *scope.Scope) {
-		s.Nested, s.InList, s.Derived = true, false, false
+		s.Nested, s.InList, s.Derived, s.Named = true, false, false, false
 		s.Joined, s.JoinedOutside = true, outer.Joined
 		s.UnionMember, s.RecursiveStep, s.Copy = false, false, ""
 		s.Locked, s.LockHint, s.Aggregate = nil, "", nil
@@ -44,10 +44,15 @@ func (q Select) Nested(dialect cdt.SQLDialect, paramBase int) (string, []any, er
 	return q.asMember(dialect, outer, q.computedOnce(dialect, outer, sql)), args, nil
 }
 
+// wrapped reports whether a member of a union needs asMember.
+func (q Select) wrapped(outer scope.Scope) bool {
+	return outer.UnionMember && (q.ordersOrLimits() || len(withOf(q.Opts)) > 0 || lockOf(q.Opts) != nil)
+}
+
 // asMember wraps a member of a union whose own clauses would otherwise belong
 // to the whole union.
 func (q Select) asMember(dialect cdt.SQLDialect, outer scope.Scope, sql string) string {
-	if !outer.UnionMember || (!q.ordersOrLimits() && len(withOf(q.Opts)) == 0 && lockOf(q.Opts) == nil) {
+	if !q.wrapped(outer) {
 		return sql
 	}
 	return "SELECT * FROM (" + sql + ") AS " + dialect.QuoteIdentifier(nestedAlias)
@@ -64,8 +69,60 @@ func (q Select) nestable(dialect cdt.SQLDialect, outer scope.Scope) error {
 		)
 	case outer.RecursiveStep && (q.ordersOrLimits() || lockOf(q.Opts) != nil):
 		return fmt.Errorf("OrderBy, Limit, Offset or a lock in a recursive step: %w", cdt.ErrUnsupportedFeature)
+	case q.readsPending(outer):
+		return fmt.Errorf(
+			"%s With query that reads a table named like itself or a later one; name the query differently: %w",
+			dialect.Name(), cdt.ErrUnsupportedFeature,
+		)
+	}
+	return q.nameable(dialect, q.wrapped(outer) || outer.Named)
+}
+
+// readsPending reports whether the query reads a name of WithPending that its
+// own WITH does not define.
+func (q Select) readsPending(outer scope.Scope) bool {
+	return slices.ContainsFunc(outer.WithPending, func(name string) bool {
+		return q.reads(name) && !slices.ContainsFunc(withOf(q.Opts), func(cte options.CTE) bool {
+			return strings.EqualFold(cte.Name, name)
+		})
+	})
+}
+
+// nameable refuses a query in FROM or WITH, which is named, when MySQL or MSSQL
+// could not tell its columns apart: each needs a name of its own there.
+func (q Select) nameable(dialect cdt.SQLDialect, named bool) error {
+	if !named || (!isMySQLDialect(dialect) && !isMSSQLDialect(dialect)) {
+		return nil
+	}
+	seen := map[string]bool{}
+	for i, column := range q.Columns {
+		name := strings.ToLower(resultName(column))
+		switch {
+		case name == "" && isMSSQLDialect(dialect):
+			return fmt.Errorf("mssql query in FROM, With or a union: column %d needs a name, as from ColumnExpr: %w",
+				i+1, cdt.ErrUnsupportedFeature)
+		case name != "" && name != "*" && seen[name]:
+			return fmt.Errorf("%s query in FROM, With or a union: two columns named %q, use ColumnAs: %w",
+				dialect.Name(), name, cdt.ErrUnsupportedFeature)
+		}
+		seen[name] = true
 	}
 	return nil
+}
+
+// resultName is what the result calls a column, "" when the database chooses
+// and "*" when it can be anything.
+func resultName(column cdt.Expression) string {
+	switch c := column.(type) {
+	case cdt.Column:
+		return c.Name()[strings.LastIndex(c.Name(), ".")+1:]
+	case interface{ Alias() string }:
+		return c.Alias()
+	case cdt.RawExpr:
+		return "*"
+	default:
+		return ""
+	}
 }
 
 func (q Select) ordersOrLimits() bool {
@@ -145,7 +202,15 @@ func (q Select) reads(table string) bool {
 // repeatsNames reports whether two result columns may share a name, which a
 // derived table does not allow.
 func (q Select) repeatsNames() bool {
-	return len(q.Joins) > 0 && slices.Contains(q.Columns, cdt.Expression(cdt.Col("*")))
+	seen := map[string]bool{}
+	for _, column := range q.Columns {
+		name := strings.ToLower(resultName(column))
+		if seen[name] || (name == "*" && len(q.Columns) > 1) || (column == cdt.Col("*") && len(q.Joins) > 0) {
+			return true
+		}
+		seen[name] = true
+	}
+	return false
 }
 
 // references notes the columns a nested query mentions.

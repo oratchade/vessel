@@ -228,7 +228,8 @@ func returningFragments(
 		if expr == nil {
 			return nil, fmt.Errorf("RETURNING entry %d is nil", i)
 		}
-		if _, isColumn := expr.(condition.Column); prefix != "" && !isColumn {
+		column, isColumn := expr.(condition.Column)
+		if prefix != "" && !isColumn {
 			return nil, fmt.Errorf(
 				"%s OUTPUT entry %d: only columns can be returned: %w",
 				dialect.Name(), i, condition.ErrUnsupportedFeature,
@@ -242,6 +243,9 @@ func returningFragments(
 			return nil, fmt.Errorf("RETURNING entry %d cannot carry arguments", i)
 		}
 		out[i] = prefix + sql
+		if strings.Contains(column.Name(), ".") { // a joined table's, not the changed one's
+			out[i] = sql
+		}
 	}
 	return out, nil
 }

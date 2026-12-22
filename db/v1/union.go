@@ -30,12 +30,18 @@ func Union(first *SelectBuilder, others ...*SelectBuilder) *SelectBuilder {
 }
 
 func combine(operator string, first *SelectBuilder, others []*SelectBuilder) *SelectBuilder {
+	var db DBActions
 	members := make([]cdt.Query, 0, 1+len(others))
-	members = append(members, first.Subquery())
-	for _, other := range others {
-		members = append(members, other.Subquery())
+	for _, member := range append([]*SelectBuilder{first}, others...) {
+		if member == nil {
+			member = &SelectBuilder{} // reported when the union runs
+		}
+		if db == nil {
+			db = member.db
+		}
+		members = append(members, member.Subquery())
 	}
-	return NewFluentDB(first.db).SelectFrom(union{operator, members}, "vessel_union")
+	return NewFluentDB(db).SelectFrom(union{operator, members}, "vessel_union")
 }
 
 // union is several queries joined by one operator. SelectFrom keeps it apart
@@ -51,6 +57,9 @@ func (u union) QuerySQL(dialect cdt.SQLDialect, paramBase int) (string, []any, e
 	parts := make([]string, len(u.members))
 	var args []any
 	for i, q := range u.members {
+		if i > 0 { // the first names the columns of all
+			member = cdt.WithScope(member, func(s *scope.Scope) { s.Named = false })
+		}
 		sql, memberArgs, err := q.QuerySQL(member, paramBase+len(args))
 		if err != nil {
 			return "", nil, fmt.Errorf("union member %d: %w", i+1, err)

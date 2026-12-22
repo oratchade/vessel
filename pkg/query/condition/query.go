@@ -69,7 +69,7 @@ func DerivedSQL(dialect SQLDialect, q Query, alias string, paramBase int) (strin
 		return "", nil, fmt.Errorf("a query in FROM or JOIN needs an alias")
 	}
 	derived := WithScope(dialect, func(s *scope.Scope) {
-		s.Derived, s.Joined = true, s.JoinedOutside
+		s.Derived, s.Named, s.Joined = true, true, s.JoinedOutside
 		if !s.Nested {
 			// Joined to the changed table, it cannot refer to that table's row, and
 			// its rows are computed before the first change.
