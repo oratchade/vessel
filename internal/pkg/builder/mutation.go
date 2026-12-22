@@ -2,6 +2,7 @@ package builder
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/sqldialect"
@@ -15,7 +16,7 @@ import (
 type mutation struct {
 	dialect cdt.SQLDialect
 	kind    definition.QueryType
-	table   string
+	target  tableRef
 	joins   []cdt.Join
 	where   cdt.Condition
 	opts    *options.QueryOptions
@@ -34,20 +35,24 @@ func update(
 	if len(data) == 0 {
 		return "", nil, fmt.Errorf("builder.update: no data provided")
 	}
-	m := mutation{dialect, definition.QueryTypeUpdate, table, joins, cond, opts}
+	m := mutation{dialect, definition.QueryTypeUpdate, tableRef{table, aliasOf(opts)}, joins, cond, opts}
 	if err := m.validate(); err != nil {
 		return "", nil, fmt.Errorf("builder.update: %w", err)
 	}
 	w := newWriter(1)
-	w.text("UPDATE ", dialect.QuoteIdentifier(table))
+	if isMSSQLDialect(dialect) {
+		w.text("UPDATE ", dialect.QuoteIdentifier(m.target.name()))
+	} else {
+		w.text("UPDATE ", m.target.sql(dialect))
+	}
 	prefix := ""
 	if isMySQLDialect(dialect) && len(joins) > 0 {
 		m.writeJoins(w)
 		// MySQL also looks for the column in the joined tables.
-		prefix = dialect.QuoteIdentifier(table) + "."
+		prefix = dialect.QuoteIdentifier(m.target.name()) + "."
 	}
 	w.part(" SET ", func(n int) (string, []any, error) {
-		sets := assignments{dialect: dialect, table: table}
+		sets := assignments{dialect: dialect, table: m.target.name()}
 		if err := sets.add(prefix, data, n); err != nil {
 			return "", nil, err
 		}
@@ -69,36 +74,40 @@ func delete(
 	if len(joins) > 0 && isSQLiteDialect(dialect) {
 		return "", nil, fmt.Errorf("DELETE with JOINs is not supported in SQLite")
 	}
-	m := mutation{dialect, definition.QueryTypeDelete, table, joins, cond, opts}
+	m := mutation{dialect, definition.QueryTypeDelete, tableRef{table, aliasOf(opts)}, joins, cond, opts}
 	if err := m.validate(); err != nil {
 		return "", nil, fmt.Errorf("builder.delete: %w", err)
 	}
 	w := newWriter(1)
-	target := dialect.QuoteIdentifier(table)
+	target := dialect.QuoteIdentifier(m.target.name())
 	switch {
-	case len(joins) > 0 && isMySQLDialect(dialect):
-		w.text("DELETE ", target, " FROM ", target)
-		m.writeJoins(w)
-	case len(joins) > 0 && isMSSQLDialect(dialect):
+	case isMSSQLDialect(dialect) && m.hasFrom():
 		w.text("DELETE ", target)
+	case len(joins) > 0 && isMySQLDialect(dialect):
+		w.text("DELETE ", target, " FROM ", m.target.sql(dialect))
+		m.writeJoins(w)
 	default:
-		w.text("DELETE FROM ", target)
+		w.text("DELETE FROM ", m.target.sql(dialect))
 	}
 	return m.finish(w)
 }
+
+// hasFrom reports whether MSSQL needs a FROM clause: it names an alias and the
+// joins there, not beside the changed table.
+func (m mutation) hasFrom() bool { return len(m.joins) > 0 || m.target.alias != "" }
 
 // finish writes what follows the assignments or the deleted table: MSSQL's
 // OUTPUT and FROM, PostgreSQL's and SQLite's FROM or USING, WHERE, RETURNING,
 // ORDER BY and LIMIT.
 func (m mutation) finish(w *writer) (string, []any, error) {
 	returning := func(n int) (string, []any, error) {
-		return sqldialect.SupportedOptions(m.dialect, m.kind, returningOptions(m.opts), n)
+		return sqldialect.SupportedOptions(m.dialect, m.kind, m.returning(), n)
 	}
 	fromList := isPostgresDialect(m.dialect) || isSQLiteDialect(m.dialect)
 	if isMSSQLDialect(m.dialect) {
 		w.part(" ", returning)
-		if len(m.joins) > 0 {
-			w.text(" FROM ", m.dialect.QuoteIdentifier(m.table))
+		if m.hasFrom() {
+			w.text(" FROM ", m.target.sql(m.dialect))
 			m.writeJoins(w)
 		}
 	}
@@ -127,7 +136,7 @@ func (m mutation) finish(w *writer) (string, []any, error) {
 // writeJoins writes the joins as JOIN clauses.
 func (m mutation) writeJoins(w *writer) {
 	for _, j := range m.joins {
-		w.part(" ", func(n int) (string, []any, error) { return j.ToSQLWithArgs(m.table, m.dialect, n) })
+		w.part(" ", func(n int) (string, []any, error) { return j.ToSQLWithArgs(m.target.name(), m.dialect, n) })
 	}
 }
 
@@ -137,7 +146,7 @@ func (m mutation) condition(paramBase int, fromList bool) (string, []any, error)
 	var predicates []string
 	if len(m.joins) > 0 && fromList {
 		var err error
-		if predicates, err = joinPredicates(m.dialect, m.table, m.joins); err != nil {
+		if predicates, err = joinPredicates(m.dialect, m.target.name(), m.joins); err != nil {
 			return "", nil, err
 		}
 	}
@@ -176,11 +185,23 @@ func (m mutation) validate() error {
 	return nil
 }
 
-func returningOptions(opts *options.QueryOptions) *options.QueryOptions {
-	if opts == nil || len(opts.Returning) == 0 {
+// returning returns the options holding only the Returning columns. MSSQL names
+// them after inserted or deleted, where the table's own name has no place.
+func (m mutation) returning() *options.QueryOptions {
+	if m.opts == nil || len(m.opts.Returning) == 0 {
 		return nil
 	}
-	return &options.QueryOptions{Returning: opts.Returning}
+	columns := slices.Clone(m.opts.Returning)
+	for i, expr := range columns {
+		column, ok := expr.(cdt.Column)
+		if !ok || !isMSSQLDialect(m.dialect) {
+			continue
+		}
+		if name, own := strings.CutPrefix(column.Name(), m.target.name()+"."); own {
+			columns[i] = cdt.Col(name)
+		}
+	}
+	return &options.QueryOptions{Returning: columns}
 }
 
 func mutationTailOptions(opts *options.QueryOptions) *options.QueryOptions {

@@ -21,6 +21,31 @@ type Select struct {
 	Opts    *options.QueryOptions
 }
 
+// tableRef is a statement's main table and the alias it goes by, if any.
+type tableRef struct{ table, alias string }
+
+// name is what the statement's columns are qualified with.
+func (t tableRef) name() string {
+	if t.alias != "" {
+		return t.alias
+	}
+	return t.table
+}
+
+func (t tableRef) sql(dialect cdt.SQLDialect) string {
+	if t.alias == "" {
+		return dialect.QuoteIdentifier(t.table)
+	}
+	return dialect.QuoteIdentifier(t.table) + " AS " + dialect.QuoteIdentifier(t.alias)
+}
+
+func aliasOf(opts *options.QueryOptions) string {
+	if opts == nil {
+		return ""
+	}
+	return opts.Alias
+}
+
 // writer assembles a statement part by part, numbering each part's
 // placeholders after those already written, so the arguments always follow the
 // order of the text. After an error it writes nothing more; done reports it.
@@ -71,9 +96,10 @@ func (w *writer) done() (string, []any, error) {
 func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
 	w := newWriter(paramBase)
 	w.part("SELECT ", func(n int) (string, []any, error) { return selectList(dialect, q.Columns, n) })
-	w.text(" FROM ", dialect.QuoteIdentifier(q.Table))
+	main := tableRef{q.Table, aliasOf(q.Opts)}
+	w.text(" FROM ", main.sql(dialect))
 	for _, j := range q.Joins {
-		w.part(" ", func(n int) (string, []any, error) { return j.ToSQLWithArgs(q.Table, dialect, n) })
+		w.part(" ", func(n int) (string, []any, error) { return j.ToSQLWithArgs(main.name(), dialect, n) })
 	}
 	if q.Where != nil {
 		w.part(" WHERE ", func(n int) (string, []any, error) { return q.Where.ToSQL(dialect, n) })

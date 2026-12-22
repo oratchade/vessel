@@ -26,6 +26,9 @@ func (i insertion) sql() (string, []any, error) {
 	if len(i.rows) == 0 {
 		return "", nil, fmt.Errorf("no data provided for insertion")
 	}
+	if err := validateInsertOptions(i.opts); err != nil {
+		return "", nil, err
+	}
 	// The first row names the columns, sorted for a deterministic statement.
 	columns := slices.Sorted(maps.Keys(i.rows[0]))
 	quoted := make([]string, len(columns))
@@ -240,4 +243,12 @@ func upsertUpdateColumns(data map[string]any, upsertOpts *options.UpsertOptions)
 		}
 	}
 	return columns, nil
+}
+
+// validateInsertOptions refuses options an INSERT would otherwise ignore.
+func validateInsertOptions(opts *options.QueryOptions) error {
+	if aliasOf(opts) != "" {
+		return fmt.Errorf("INSERT does not support Alias")
+	}
+	return nil
 }

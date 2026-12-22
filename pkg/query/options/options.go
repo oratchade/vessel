@@ -82,6 +82,11 @@ type OrderBy struct {
 //     dropping returned rows; the builders' ExecReturning executes it and
 //     returns the rows.
 type QueryOptions struct {
+	// Alias names the main table, as in `FROM routes AS r`. Columns, the pairs
+	// of a join and Returning then use it instead of the table's name.
+	// Applies to: SELECT, UPDATE, DELETE.
+	Alias string
+
 	// Limit specifies the maximum number of rows to return.
 	// Applies to: SELECT, UPDATE, DELETE.
 	// Must be non-negative (enforced at builder level).

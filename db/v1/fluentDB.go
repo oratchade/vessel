@@ -252,6 +252,17 @@ func (s *SelectBuilder) WithTx(tx Tx) *SelectBuilder {
 	return s
 }
 
+// As gives the table an alias, needed to join a table to itself. Columns are
+// then qualified with the alias.
+//
+//	Select("employees", "e.name", "m.name").As("e").
+//	    LeftJoinOn("employees", "m", cdt.Compare(cdt.Col("m.id"), "=", cdt.Col("e.manager_id")))
+func (s *SelectBuilder) As(alias string) *SelectBuilder {
+	ensureQueryOptions(&s.opts)
+	s.opts.Alias = alias
+	return s
+}
+
 // Where adds a WHERE condition to the SELECT query.
 // Conditions are combined with any existing conditions using AND logic.
 //
@@ -665,9 +676,8 @@ func (s *SelectBuilder) Count(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("SelectBuilder.Count: table not specified")
 	}
 
-	rows, err := s.db.Get(
-		ctx, s.table, []cdt.Expression{cdt.As(cdt.RawExpr("COUNT(*)"), "count")}, s.joins, s.conditions, nil,
-	)
+	counted := []cdt.Expression{countProjection("count")}
+	rows, err := s.db.Get(ctx, s.table, counted, s.joins, s.conditions, s.countOptions())
 	if err != nil {
 		return 0, fmt.Errorf("SelectBuilder.Count: failed to count rows: %w", err)
 	}
@@ -694,7 +704,8 @@ func (s *SelectBuilder) CountRaw(ctx context.Context, alias ...string) (*RowsAda
 	if s.table == "" {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: table not specified")
 	}
-	rows, err := s.db.GetRaw(ctx, s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
+	count := []cdt.Expression{countProjection(alias...)}
+	rows, err := s.db.GetRaw(ctx, s.table, count, s.joins, s.conditions, s.countOptions())
 	if err != nil {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: failed to count rows: %w", err)
 	}
@@ -706,11 +717,20 @@ func (s *SelectBuilder) CountQuery(alias ...string) (string, []any, error) {
 	if s.table == "" {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: table not specified")
 	}
-	query, args, err := s.db.GetQuery(s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
+	count := []cdt.Expression{countProjection(alias...)}
+	query, args, err := s.db.GetQuery(s.table, count, s.joins, s.conditions, s.countOptions())
 	if err != nil {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: failed to build query: %w", err)
 	}
 	return query, args, nil
+}
+
+// countOptions keeps the options that say which rows there are to count.
+func (s *SelectBuilder) countOptions() *options.QueryOptions {
+	if s.opts == nil || s.opts.Alias == "" {
+		return nil
+	}
+	return &options.QueryOptions{Alias: s.opts.Alias}
 }
 
 func countProjection(alias ...string) cdt.Expression {
@@ -1229,6 +1249,14 @@ func (u *UpdateBuilder) WithTx(tx Tx) *UpdateBuilder {
 	return u
 }
 
+// As gives the table an alias, to tell its columns from those of a joined
+// table or subquery. The columns passed to Set are not qualified.
+func (u *UpdateBuilder) As(alias string) *UpdateBuilder {
+	ensureQueryOptions(&u.opts)
+	u.opts.Alias = alias
+	return u
+}
+
 // Set sets an individual column value for the UPDATE operation.
 // Multiple calls accumulate values.
 //
@@ -1563,6 +1591,14 @@ func (d *DeleteBuilder) WithTx(tx Tx) *DeleteBuilder {
 //	*DeleteBuilder: The builder for method chaining.
 func (d *DeleteBuilder) From(table string) *DeleteBuilder {
 	d.table = table
+	return d
+}
+
+// As gives the table an alias, to tell its columns from those of a joined
+// table or subquery.
+func (d *DeleteBuilder) As(alias string) *DeleteBuilder {
+	ensureQueryOptions(&d.opts)
+	d.opts.Alias = alias
 	return d
 }
 

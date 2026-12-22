@@ -108,6 +108,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Table aliases** (#55). `As("r")` on the SELECT, UPDATE and DELETE builders,
+  or `QueryOptions.Alias`, names the main table, so a table can be joined to
+  itself and a subquery can name the row around it. `Count` keeps the alias.
+
 - **Typed expressions** (#119). `condition.Expression` is the one contract for
   anything that yields or compares a value: `ToSQL(dialect, paramBase)`, rendering
   per dialect with its own arguments. Constructors: `Col`, `Cols`, `Param`, `As`
