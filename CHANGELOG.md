@@ -9,6 +9,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- RIGHT and FULL joins run on SQLite, a FULL join is refused on MySQL and an
+  unknown join type is refused everywhere: SQLite joined the wrong table, and
+  both dropped a join type they did not know.
+
 - NULL placement rejects unknown dialects during query construction.
 
 - PostgreSQL compares numeric row parameters numerically.

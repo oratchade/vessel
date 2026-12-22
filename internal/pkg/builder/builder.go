@@ -550,7 +550,6 @@ func update(
 	joins []cdt.Join,
 	cond cdt.Condition,
 	opts *options.QueryOptions,
-	joinFn func(table string, join *cdt.Join, paramBase int) (string, []any, error),
 ) (string, []any, error) {
 	sets, values, index, err := setClauses(dialect, data)
 	if err != nil {
@@ -563,7 +562,7 @@ func update(
 	var joinParts []string
 	if len(joins) > 0 {
 		for _, j := range joins {
-			joinSQL, joinArgs, err := joinFn(table, &j, index)
+			joinSQL, joinArgs, err := j.ToSQLWithArgs(table, dialect, index)
 			if err != nil {
 				return "", nil, fmt.Errorf("builder.update: %w", err)
 			}
@@ -688,7 +687,6 @@ func delete(
 	joins []cdt.Join,
 	cond cdt.Condition,
 	opts *options.QueryOptions,
-	joinFn func(table string, join *cdt.Join, paramBase int) (string, []any, error),
 ) (string, []any, error) {
 	// Check if SQLite is trying to use DELETE with JOINs
 	if len(joins) > 0 {
@@ -701,7 +699,7 @@ func delete(
 	var joinParts []string
 	if len(joins) > 0 {
 		for _, j := range joins {
-			joinSQL, joinArgs, err := joinFn(table, &j, 1)
+			joinSQL, joinArgs, err := j.ToSQLWithArgs(table, dialect, 1)
 			if err != nil {
 				return "", nil, fmt.Errorf("builder.delete: %w", err)
 			}

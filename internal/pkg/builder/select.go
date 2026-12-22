@@ -12,9 +12,6 @@ import (
 	"tounilab.com/vessel/pkg/query/options"
 )
 
-// joinRenderer renders one JOIN clause of a statement on table.
-type joinRenderer func(table string, join *cdt.Join, paramBase int) (string, []any, error)
-
 // Select is one SELECT: what it reads and how.
 type Select struct {
 	Table   string
@@ -71,12 +68,12 @@ func (w *writer) done() (string, []any, error) {
 
 // sql renders the SELECT without a final semicolon, its placeholders numbered
 // from paramBase, so it can stand alone or inside another statement.
-func (q Select) sql(dialect cdt.SQLDialect, paramBase int, joinFn joinRenderer) (string, []any, error) {
+func (q Select) sql(dialect cdt.SQLDialect, paramBase int) (string, []any, error) {
 	w := newWriter(paramBase)
 	w.part("SELECT ", func(n int) (string, []any, error) { return selectList(dialect, q.Columns, n) })
 	w.text(" FROM ", dialect.QuoteIdentifier(q.Table))
 	for _, j := range q.Joins {
-		w.part(" ", func(n int) (string, []any, error) { return joinFn(q.Table, &j, n) })
+		w.part(" ", func(n int) (string, []any, error) { return j.ToSQLWithArgs(q.Table, dialect, n) })
 	}
 	if q.Where != nil {
 		w.part(" WHERE ", func(n int) (string, []any, error) { return q.Where.ToSQL(dialect, n) })

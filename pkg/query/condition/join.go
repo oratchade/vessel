@@ -32,16 +32,20 @@ func (j JoinCdts) on(table string, joinTable string, dialect SQLDialect) string 
 		return fmt.Sprintf("%s (%s)", dialect.Operator(operator.Using), strings.Join(columns, ", "))
 	}
 
-	columns = []string{}
-	for _, cdt := range j {
-		columns = append(columns, fmt.Sprintf(
+	return "ON " + strings.Join(j.equalities(table, joinTable, dialect), " AND ")
+}
+
+// equalities renders each pair as `table.left = joinTable.right`.
+func (j JoinCdts) equalities(table string, joinTable string, dialect SQLDialect) []string {
+	parts := make([]string, len(j))
+	for i, cdt := range j {
+		parts[i] = fmt.Sprintf(
 			"%s.%s = %s.%s",
 			dialect.QuoteIdentifier(table), dialect.QuoteIdentifier(cdt.Left),
 			dialect.QuoteIdentifier(joinTable), dialect.QuoteIdentifier(cdt.Right),
-		))
+		)
 	}
-
-	return fmt.Sprintf("ON %s", strings.Join(columns, " AND "))
+	return parts
 }
 
 // Reverse returns a new JoinCdts with Left and Right columns swapped.
@@ -58,7 +62,7 @@ func (j JoinCdts) Reverse() JoinCdts {
 
 // Join describes a SQL JOIN clause including type, table, alias and join conditions.
 type Join struct {
-	Type       string // e.g., "INNER", "LEFT", "RIGHT"
+	Type       string // INNER (also when empty), LEFT, RIGHT or FULL, in any case; MySQL has no FULL
 	Table      string // Table to join
 	Alias      string // Optional alias
 	Conditions JoinCdts
@@ -78,33 +82,20 @@ func (j *Join) ToSQL(table string, dialect SQLDialect) string {
 // arguments. Join predicates with values are not supported by the current
 // builder contract and return a clear error.
 func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (string, []any, error) {
-	jn := fmt.Sprintf("%s JOIN %s", dialect.Operator(j.Type), dialect.QuoteIdentifier(j.Table))
-
-	if j.Alias != "" {
-		jn += fmt.Sprintf(" AS %s", dialect.QuoteIdentifier(j.Alias))
+	joinType, err := j.joinType(dialect)
+	if err != nil {
+		return "", nil, err
 	}
-
+	jn := joinType + " JOIN " + dialect.QuoteIdentifier(j.Table)
 	joinTable := j.Table
 	if j.Alias != "" {
+		jn += " AS " + dialect.QuoteIdentifier(j.Alias)
 		joinTable = j.Alias
 	}
-
-	if len(j.Conditions) > 0 {
-		on := j.Conditions.on(table, joinTable, dialect)
-		if j.On == nil {
-			return fmt.Sprintf("%s %s", jn, on), nil, nil
-		}
+	if len(j.Conditions) > 0 && j.On == nil {
+		return jn + " " + j.Conditions.on(table, joinTable, dialect), nil, nil
 	}
-
-	var parts []string
-	for _, cdt := range j.Conditions {
-		parts = append(parts, fmt.Sprintf(
-			"%s.%s = %s.%s",
-			dialect.QuoteIdentifier(table), dialect.QuoteIdentifier(cdt.Left),
-			dialect.QuoteIdentifier(joinTable), dialect.QuoteIdentifier(cdt.Right),
-		))
-	}
-	var args []any
+	parts := j.Conditions.equalities(table, joinTable, dialect)
 	if j.On != nil {
 		onSQL, onArgs, err := j.On.ToSQL(dialect, paramBase)
 		if err != nil {
@@ -114,12 +105,27 @@ func (j *Join) ToSQLWithArgs(table string, dialect SQLDialect, paramBase int) (s
 			return "", nil, fmt.Errorf("join ON condition values are not supported")
 		}
 		parts = append(parts, onSQL)
-		args = onArgs
 	}
-
 	if len(parts) == 0 {
 		return "", nil, fmt.Errorf("join requires conditions or ON condition")
 	}
+	return jn + " ON " + strings.Join(parts, " AND "), nil, nil
+}
 
-	return fmt.Sprintf("%s ON %s", jn, strings.Join(parts, " AND ")), args, nil
+// joinType returns the join's keyword, refusing a type the dialect lacks: a
+// join left out would change which rows come back.
+func (j *Join) joinType(dialect SQLDialect) (string, error) {
+	switch kind := strings.ToUpper(strings.Join(strings.Fields(j.Type), " ")); kind {
+	case "":
+		return "INNER", nil
+	case "INNER", "LEFT", "LEFT OUTER", "RIGHT", "RIGHT OUTER":
+		return kind, nil
+	case "FULL", "FULL OUTER":
+		if dialect.Name() == DialectMySQL {
+			return "", fmt.Errorf("%s FULL JOIN: %w", dialect.Name(), ErrUnsupportedFeature)
+		}
+		return kind, nil
+	default:
+		return "", fmt.Errorf("join type %q is not INNER, LEFT, RIGHT or FULL", j.Type)
+	}
 }
