@@ -25,6 +25,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - PostgreSQL keeps the types of numeric, boolean and time parameters in conditional expressions.
 
+- A PostgreSQL `NUMERIC` scans into number and text fields. `ScanRowsTo`
+  returned an error for a `float64`, and `{1999 -2 false finite true}` with no
+  error for a `string`.
+
 - Concat accepts bound numbers on PostgreSQL.
 
 - Lower and Upper use the same database rules for columns and bound strings.

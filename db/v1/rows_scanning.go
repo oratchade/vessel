@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // fieldMapCache stores a global cache of reflect.Type to field map mappings.
@@ -738,8 +740,30 @@ func setFieldByKind(f reflect.Value, cv any) error {
 	}
 }
 
+// setNumeric handles the pgtype.Numeric pgx delivers for a NUMERIC column. It
+// prints as its struct, so any other field gets its driver value, the number's
+// text. Returns (false, nil) for other values and for an interface field.
+func setNumeric(f reflect.Value, cv any) (bool, error) {
+	n, ok := cv.(pgtype.Numeric)
+	if !ok || f.Kind() == reflect.Interface {
+		return false, nil
+	}
+	if f.Type() == reflect.TypeOf(n) {
+		f.Set(reflect.ValueOf(n))
+		return true, nil
+	}
+	text, err := n.Value()
+	if err != nil {
+		return true, fmt.Errorf("setFieldFromValue: numeric: %w", err)
+	}
+	return true, setFieldFromValue(f, text)
+}
+
 // setFieldFromValue attempts to set reflect.Value `f` from the generic value `cv`.
 func setFieldFromValue(f reflect.Value, cv any) error {
+	if handled, err := setNumeric(f, cv); handled {
+		return err
+	}
 	if handled, err := setNullable(f, cv); handled {
 		return err
 	}
@@ -756,23 +780,31 @@ func setFieldFromValue(f reflect.Value, cv any) error {
 		cv = string(b)
 	}
 
-	rv := reflect.ValueOf(cv)
-	if rv.IsValid() {
-		if rv.Type().AssignableTo(f.Type()) {
-			f.Set(rv)
-			return nil
-		}
-		// Skip the Convert shortcut for non-string → string: Go's conversion
-		// rules turn an integer into its Unicode code point (int64(65) → "A"),
-		// not decimal text. Fall through to setFieldByKind, which formats the
-		// value as a string instead.
-		if rv.Type().ConvertibleTo(f.Type()) &&
-			(f.Kind() != reflect.String || rv.Kind() == reflect.String) {
-			f.Set(rv.Convert(f.Type()))
-			return nil
-		}
+	if assignOrConvert(f, reflect.ValueOf(cv)) {
+		return nil
 	}
 
 	// Last-resort coercion by field kind.
 	return setFieldByKind(f, cv)
+}
+
+// assignOrConvert sets f when Go's own rules let rv's type become f's.
+func assignOrConvert(f, rv reflect.Value) bool {
+	if !rv.IsValid() {
+		return false
+	}
+	if rv.Type().AssignableTo(f.Type()) {
+		f.Set(rv)
+		return true
+	}
+	// Skip the Convert shortcut for non-string → string: Go's conversion
+	// rules turn an integer into its Unicode code point (int64(65) → "A"),
+	// not decimal text. The caller falls through to setFieldByKind, which
+	// formats the value as a string instead.
+	if rv.Type().ConvertibleTo(f.Type()) &&
+		(f.Kind() != reflect.String || rv.Kind() == reflect.String) {
+		f.Set(rv.Convert(f.Type()))
+		return true
+	}
+	return false
 }
