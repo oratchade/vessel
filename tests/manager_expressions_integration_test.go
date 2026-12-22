@@ -224,3 +224,26 @@ func TestIntegration_ManagerBatchesExpressions(t *testing.T) {
 		})
 	}
 }
+
+// Two inserts that each take their rows from a query are two statements.
+func TestIntegration_ManagerInsertsFromAQueryWithBatching(t *testing.T) {
+	for _, testDB := range getFilteredDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			dm, raw := startExpressionManager(t, testDB, batchesOfThree)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			fdb := v1.NewFluentDB(raw)
+			shifted := &options.QueryOptions{Select: &options.InsertSelect{
+				Columns: []string{"id", "n"},
+				Query: fdb.Select(managerExprTable).ColumnExpr(cdt.Compare(cdt.Max(cdt.Col("id")), "+", 10), "").
+					ColumnExpr(cdt.Count(cdt.Col("*")), "").Subquery(),
+			}}
+			for range 2 {
+				_, err := dm.Insert(ctx, managerExprTable, nil, shifted)
+				require.NoError(t, err)
+			}
+			rows, err := raw.Get(ctx, managerExprTable, cdt.Cols("id", "n"), nil, nil, orderedBy(cdt.Col("id")))
+			assert.Equal(t, []string{"1|1", "2|2", "3|<nil>", "13|3", "23|4"}, cells(t, rows, err, "id", "n"))
+		})
+	}
+}

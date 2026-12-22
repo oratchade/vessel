@@ -56,14 +56,19 @@ func (b *SQLBuilder) Insert(
 	data map[string]any,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	if len(data) == 0 {
-		return "", nil, fmt.Errorf("insert %s Builder: no data provided for insertion", b.dialect.Name())
-	}
-	q, v, err := insertion{dialect: b.dialect, table: table, rows: []map[string]any{data}, opts: opts}.sql()
+	q, v, err := insertion{dialect: b.dialect, table: table, rows: oneRow(data), opts: opts}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("insert %s Builder: error building insert query: %w", b.dialect.Name(), err)
 	}
 	return q, v, nil
+}
+
+// oneRow returns data as the only row, none when it is empty.
+func oneRow(data map[string]any) []map[string]any {
+	if len(data) == 0 {
+		return nil
+	}
+	return []map[string]any{data}
 }
 
 // Inserts implements the QueryBuilder interface.
@@ -86,14 +91,11 @@ func (b *SQLBuilder) Upsert(
 	upsertOpts *options.UpsertOptions,
 	opts *options.QueryOptions,
 ) (string, []any, error) {
-	if len(data) == 0 {
-		return "", nil, fmt.Errorf("upsert %s Builder: no data provided for insertion", b.dialect.Name())
-	}
 	if err := validateUpsert(b.dialect, upsertOpts); err != nil {
 		return "", nil, fmt.Errorf("upsert %s Builder: %w", b.dialect.Name(), err)
 	}
 	q, v, err := insertion{
-		dialect: b.dialect, table: table, rows: []map[string]any{data}, upsert: upsertOpts, opts: opts,
+		dialect: b.dialect, table: table, rows: oneRow(data), upsert: upsertOpts, opts: opts,
 	}.sql()
 	if err != nil {
 		return "", nil, fmt.Errorf("upsert %s Builder: error building upsert query: %w", b.dialect.Name(), err)
