@@ -2,7 +2,11 @@ package v1
 
 import (
 	"database/sql"
+	"encoding"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -127,14 +131,43 @@ func unmarshalJSONField(f reflect.Value, text string) error {
 	if err == nil {
 		return nil
 	}
-	value, decodeErr := decodeJSON(text)
-	if decodeErr != nil {
-		return err
+	var inner string
+	if json.Unmarshal([]byte(text), &inner) == nil {
+		text = inner
 	}
-	if setFieldByJSON(f, wholeNumbers(value)) == nil {
+	integers := jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(readWholeInteger))
+	if jsonv2.Unmarshal([]byte(text), f.Addr().Interface(), json.DefaultOptionsV1(), integers) == nil {
 		return nil
 	}
 	return err
+}
+
+// readWholeInteger reads an integer that may be written with a fraction or an
+// exponent, and leaves any other target to encoding/json. Only the numbers that
+// go into an integer are read so: a json.RawMessage beside them keeps its text.
+func readWholeInteger(dec *jsontext.Decoder, target any) error {
+	f := reflect.ValueOf(target).Elem()
+	integer := f.CanInt() || f.CanUint()
+	if !integer || decodesItself(target) || dec.PeekKind() != '0' {
+		return errors.ErrUnsupported
+	}
+	number, err := dec.ReadValue()
+	if err != nil {
+		return fmt.Errorf("JSON number: %w", err)
+	}
+	if err := json.Unmarshal([]byte(wholeNumber(json.Number(number))), target); err != nil {
+		return fmt.Errorf("JSON number: %w", err)
+	}
+	return nil
+}
+
+func decodesItself(target any) bool {
+	switch target.(type) {
+	case json.Unmarshaler, jsonv2.UnmarshalerFrom, encoding.TextUnmarshaler:
+		return true
+	default:
+		return false
+	}
 }
 
 func readsJSONText(f reflect.Value) bool {
@@ -164,27 +197,13 @@ func isScalarField(f reflect.Value) bool {
 // jsonScalar decodes text, a whole number as an integer field can parse it.
 func jsonScalar(text string) (any, error) {
 	value, err := decodeJSON(text)
-	return wholeNumbers(value), err
-}
-
-// wholeNumbers rewrites the whole numbers in value that are written with a
-// fraction or an exponent, 5.0 as 5 and 1e3 as 1000.
-func wholeNumbers(value any) any {
-	switch v := value.(type) {
-	case []any:
-		for i := range v {
-			v[i] = wholeNumbers(v[i])
-		}
-	case map[string]any:
-		for k := range v {
-			v[k] = wholeNumbers(v[k])
-		}
-	case json.Number:
-		return wholeNumber(v)
+	if number, ok := value.(json.Number); ok {
+		return wholeNumber(number), nil
 	}
-	return value
+	return value, err
 }
 
+// wholeNumber rewrites a whole number written with a fraction or an exponent.
 func wholeNumber(n json.Number) json.Number {
 	if strings.ContainsAny(n.String(), "eE") {
 		if f, err := n.Float64(); err == nil && f == math.Trunc(f) && math.Abs(f) < 1<<53 {
