@@ -761,6 +761,9 @@ func setNumeric(f reflect.Value, cv any) (bool, error) {
 
 // setFieldFromValue attempts to set reflect.Value `f` from the generic value `cv`.
 func setFieldFromValue(f reflect.Value, cv any) error {
+	if doc, ok := cv.(jsonDoc); ok {
+		return setJSONField(f, doc)
+	}
 	if handled, err := setNumeric(f, cv); handled {
 		return err
 	}

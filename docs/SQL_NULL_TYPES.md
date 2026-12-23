@@ -250,6 +250,16 @@ for _, user := range users {
 fields by column name. Matching is case-insensitive and uses `db` tags first,
 then `json` tags, then the Go field name.
 
+A JSON column gives a `string`, `[]byte`, `json.RawMessage`, `sql.NullString` or
+`sql.Scanner` field the document's text, quotes of a JSON string included. Any
+other field gets its value, each element of a list by the rules of its own type:
+a struct or map is unmarshaled, and a number keeps all its digits, except in an
+`any`, where `encoding/json` makes it a `float64`. `sql.NullInt32` and
+`sql.Null[T]` are Scanners, so they get text: `5`, but not `5.0` or `"5"`. On
+PostgreSQL a JSON `null` leaves the field unset, as NULL does. The
+elements of a `jsonb[]` column come decoded by the driver, which rounds large
+numbers: select them as one `jsonb` document instead.
+
 ```go
 type User struct {
     ID          int64          `db:"id"`

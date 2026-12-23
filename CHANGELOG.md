@@ -9,6 +9,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **A PostgreSQL `json` or `jsonb` column reads as it is stored.** `ScanRowsTo`
+  got it already decoded by the driver: a `string` field read `map[id:1]`, a
+  `json.RawMessage` had `9007199254740993` rounded and `"open"` without its
+  quotes, all without an error. A text field or a Scanner now gets the document's
+  text, and numbers reach integer fields digit for digit. **Breaking:** a JSON
+  string keeps its quotes in a text field or a Scanner, `sql.NullInt32` and
+  `sql.Null[T]` included, and a number with a fraction no longer fits an integer
+  field (`5.0` still does, but not in a Scanner). `Get`, which returns maps,
+  decodes as before.
+
 - An insert the manager merged with others no longer fails them when the database
   cannot run the merged statement: each then runs on its own.
 

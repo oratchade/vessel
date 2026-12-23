@@ -633,6 +633,7 @@ func ScanRowsTo[T any](ctx context.Context, ra RowsProvider) ([]T, error) {
 
 	// prepare scan destinations
 	vals, ptrs := makeScanPtrs(len(cols))
+	docs := scanJSONText(ra, ptrs)
 
 	// reflect type information for T
 	tType := reflect.TypeOf((*T)(nil)).Elem()
@@ -663,6 +664,8 @@ func ScanRowsTo[T any](ctx context.Context, ra RowsProvider) ([]T, error) {
 			span.SetStatus(codes.Error, err.Error())
 			return nil, err
 		}
+
+		docs.store(vals)
 
 		var itemVal reflect.Value
 		var itemPtr reflect.Value
