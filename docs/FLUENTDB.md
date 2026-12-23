@@ -87,6 +87,10 @@ Useful helpers include:
 - `cdt.NewBetween().Column("price").From(10).To(100)`
 - `cdt.NewNot().Condition(cond)`
 
+A dot separates a column from its table (`orders.id`). A table's name is one
+name, dots included: for a table of another schema, such as
+`information_schema.columns`, use `QueryRaw`.
+
 ## Joins
 
 Column-to-column joins are represented with `cdt.Join` and `cdt.JoinCdts`.
@@ -326,6 +330,9 @@ user, err := fdb.
 The insert and follow-up select are separate statements unless the builder is
 bound to a transaction with `WithTx`. For atomic create-and-fetch workflows, run
 it inside `WithTransaction`.
+
+On a manager, the row is read from a read-write entry, not from a replica that may
+not have it yet.
 
 ## UPDATE
 
