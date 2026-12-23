@@ -514,6 +514,9 @@ if err != nil {
 created, err := db.ScanOne[Route](ctx, rows)
 ```
 
+- `ReturningExpr(expr, alias)` adds a computed value, as in
+  `ReturningExpr(cdt.Coalesce(cdt.Col("note"), "none"), "note")`. PostgreSQL
+  only; MSSQL's `OUTPUT` takes plain columns.
 - `ExecReturning` requires `Returning` columns. `Exec`, `Upsert`, and the other
   `ExecResult` methods still reject `Returning`.
 - As with `Exec`, update and delete require `Where`.

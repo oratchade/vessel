@@ -1086,6 +1086,19 @@ func (i *InsertBuilder) Returning(columns ...string) *InsertBuilder {
 	return i
 }
 
+// ReturningExpr appends an expression to the columns Returning requests, with
+// an alias unless alias is empty. It may bind values. PostgreSQL only: MSSQL's
+// OUTPUT gives columns alone, so there it is refused with
+// condition.ErrUnsupportedFeature.
+func (i *InsertBuilder) ReturningExpr(expr cdt.Expression, alias string) *InsertBuilder {
+	if expr != nil && alias != "" {
+		expr = cdt.As(expr, alias)
+	}
+	ensureQueryOptions(&i.opts)
+	i.opts.Returning = append(i.opts.Returning, expr)
+	return i
+}
+
 // OnConflict configures the uniqueness target for a portable upsert.
 //
 // PostgreSQL and SQLite render ON CONFLICT with these columns. MySQL uses the
@@ -1658,6 +1671,20 @@ func (u *UpdateBuilder) Returning(columns ...string) *UpdateBuilder {
 	return u
 }
 
+// ReturningExpr appends an expression to the columns Returning requests, with
+// an alias unless alias is empty. It may bind values. PostgreSQL only: MSSQL's
+// OUTPUT gives columns alone, so there it is refused with
+// condition.ErrUnsupportedFeature. In a joined statement, qualify the columns
+// the expression names.
+func (u *UpdateBuilder) ReturningExpr(expr cdt.Expression, alias string) *UpdateBuilder {
+	if expr != nil && alias != "" {
+		expr = cdt.As(expr, alias)
+	}
+	ensureQueryOptions(&u.opts)
+	u.opts.Returning = append(u.opts.Returning, expr)
+	return u
+}
+
 // UpdateQuery returns the generated UPDATE SQL and arguments without executing it.
 func (u *UpdateBuilder) UpdateQuery() (string, []any, error) {
 	if u.table == "" {
@@ -1967,6 +1994,20 @@ func (d *DeleteBuilder) Returning(columns ...string) *DeleteBuilder {
 	}
 	ensureQueryOptions(&d.opts)
 	d.opts.Returning = append(d.opts.Returning, cdt.Cols(columns...)...)
+	return d
+}
+
+// ReturningExpr appends an expression to the columns Returning requests, with
+// an alias unless alias is empty. It may bind values. PostgreSQL only: MSSQL's
+// OUTPUT gives columns alone, so there it is refused with
+// condition.ErrUnsupportedFeature. In a joined statement, qualify the columns
+// the expression names.
+func (d *DeleteBuilder) ReturningExpr(expr cdt.Expression, alias string) *DeleteBuilder {
+	if expr != nil && alias != "" {
+		expr = cdt.As(expr, alias)
+	}
+	ensureQueryOptions(&d.opts)
+	d.opts.Returning = append(d.opts.Returning, expr)
 	return d
 }
 

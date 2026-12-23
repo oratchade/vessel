@@ -78,19 +78,20 @@ func TestReturningExpressions(t *testing.T) {
 	ms := builder.NewMSSQLQueryBuilder(sqldialect.MSSQLDialect{})
 	idIs := func() cdt.Condition { return cdt.NewExpr().Column("id").Op("=").Value(1) }
 
-	t.Run("postgres renders any expression without arguments", func(t *testing.T) {
+	t.Run("postgres renders any expression", func(t *testing.T) {
 		query, _, err := pg.Update("t", map[string]any{"a": 1}, nil, idIs(), &options.QueryOptions{
 			Returning: []cdt.Expression{cdt.Col("id"), cdt.As(cdt.RawExpr("id::text"), "sid")},
 		})
 		require.NoError(t, err)
 		assert.Contains(t, query, `RETURNING "id", id::text AS "sid"`)
 	})
-	t.Run("an argument in RETURNING is refused, not dropped", func(t *testing.T) {
-		_, _, err := pg.Update("t", map[string]any{"a": 1}, nil, idIs(), &options.QueryOptions{
-			Returning: []cdt.Expression{cdt.Param(1)},
+	t.Run("a value bound in RETURNING follows the statement's own", func(t *testing.T) {
+		query, args, err := pg.Update("t", map[string]any{"a": "x"}, nil, idIs(), &options.QueryOptions{
+			Returning: []cdt.Expression{cdt.Col("id"), cdt.As(cdt.Coalesce(cdt.Col("b"), "none"), "b")},
 		})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "cannot carry arguments")
+		require.NoError(t, err)
+		assert.Contains(t, query, `SET "a" = $1 WHERE "id" = $2 RETURNING "id", COALESCE("b", $3) AS "b"`)
+		assert.Equal(t, []any{"x", 1, "none"}, args)
 	})
 	t.Run("a nil entry is refused", func(t *testing.T) {
 		_, _, err := pg.Update("t", map[string]any{"a": 1}, nil, idIs(), &options.QueryOptions{

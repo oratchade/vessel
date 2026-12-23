@@ -143,6 +143,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`ReturningExpr(expr, alias)`** on the insert, update and delete builders returns
+  a computed value for each changed row, with bound values. PostgreSQL only; MSSQL
+  refuses it with `ErrUnsupportedFeature`. `QueryOptions.Returning` binds values too.
 - **`JoinLateral` and `LeftJoinLateral`** (#116): a query run for each row, such as the
   latest event of each member. `APPLY` on MSSQL; SQLite has none.
 - **`cdt.ValuesTable`** (#114) turns lists of values into rows to join, insert or select
