@@ -2,6 +2,7 @@ package sqldialect
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/operator"
@@ -222,10 +223,17 @@ func renderExpressions(
 func returningFragments(
 	dialect condition.SQLDialect, queryType definition.QueryType, exprs []condition.Expression, next int,
 ) ([]string, []any, error) {
-	out, args, err := renderExpressions(dialect, "RETURNING", exprs, next)
 	prefix := getPrefix(dialect, queryType)
-	if err != nil || prefix == "" {
-		return out, args, err
+	if prefix == "" {
+		exprs = slices.Clone(exprs)
+		for i, expr := range exprs {
+			exprs[i] = condition.Selected(dialect, expr)
+		}
+		return renderExpressions(dialect, "RETURNING", exprs, next)
+	}
+	out, args, err := renderExpressions(dialect, "RETURNING", exprs, next)
+	if err != nil {
+		return nil, nil, err
 	}
 	for i, expr := range exprs {
 		column, isColumn := expr.(condition.Column)

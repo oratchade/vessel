@@ -93,6 +93,13 @@ func TestReturningExpressions(t *testing.T) {
 		assert.Contains(t, query, `SET "a" = $1 WHERE "id" = $2 RETURNING "id", COALESCE("b", $3) AS "b"`)
 		assert.Equal(t, []any{"x", 1, "none"}, args)
 	})
+	t.Run("a bare value keeps its type, as in a select list", func(t *testing.T) {
+		query, _, err := pg.Update("t", map[string]any{"a": "x"}, nil, idIs(), &options.QueryOptions{
+			Returning: []cdt.Expression{cdt.As(cdt.Param(5), "n"), cdt.As(cdt.Param(true), "ok")},
+		})
+		require.NoError(t, err)
+		assert.Contains(t, query, `RETURNING CAST($3 AS BIGINT) AS "n", CAST($4 AS BOOLEAN) AS "ok"`)
+	})
 	t.Run("a nil entry is refused", func(t *testing.T) {
 		_, _, err := pg.Update("t", map[string]any{"a": 1}, nil, idIs(), &options.QueryOptions{
 			Returning: []cdt.Expression{cdt.Col("id"), nil},

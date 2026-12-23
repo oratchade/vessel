@@ -46,7 +46,7 @@ func TestReturningExprAcrossDatabases(t *testing.T) {
 			insert := fdb.Insert().Into(table).Values(map[string]any{"id": 1, "n": 4}).
 				Returning("id").ReturningExpr(label, "label").ReturningExpr(next, "next")
 			update := fdb.Update(table).Set("note", "hi").Set("n", 7).Where(one).
-				Returning("id").ReturningExpr(label, "label").ReturningExpr(next, "next")
+				Returning("id").ReturningExpr(label, "label").ReturningExpr(cdt.Param(8), "next")
 			remove := fdb.Delete().From(table).Where(one).
 				Returning("id").ReturningExpr(label, "label").ReturningExpr(next, "next")
 			if testDB.name != "PostgreSQL" {
