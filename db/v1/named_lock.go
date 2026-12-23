@@ -133,6 +133,8 @@ func (m *MySQL) getLock(ctx context.Context, key, timeout string) (bool, error) 
 	if key == "" {
 		return false, errNoLockKey
 	}
+	m.lockMu.Lock()
+	defer m.lockMu.Unlock()
 	m.namedLock = true
 	granted, err := queryLock(ctx, m,
 		mysqlTakeLock+"SHA2(CONCAT_WS(' ', '"+lockID(key)+"', DATABASE()), 256), "+timeout+") AS granted")

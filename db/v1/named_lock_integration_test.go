@@ -154,3 +154,24 @@ func TestNamedLockCommitReportsWhatHappened(t *testing.T) {
 		}
 	})
 }
+
+func TestMySQLConcurrentNamedLocks(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" {
+			return
+		}
+		tx := begin(t, db)
+		keys := []string{"concurrent-a", "concurrent-b"}
+		done := make(chan error, len(keys))
+		for _, key := range keys {
+			go func() { done <- tx.LockNamed(context.Background(), key) }()
+		}
+		for range keys {
+			require.NoError(t, <-done)
+		}
+		require.NoError(t, tx.Rollback(context.Background()))
+		for _, key := range keys {
+			assert.True(t, free(t, db, key), key)
+		}
+	})
+}

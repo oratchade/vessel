@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Concurrent MySQL named lock requests on one transaction no longer race while reading the lock result.
+
 - Row locks prefer the exact table alias when two joined names differ only in case.
 
 - MySQL SET expressions that read a backtick-quoted column containing a dot or escaped backtick now see its original value.

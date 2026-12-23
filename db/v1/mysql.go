@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"sync"
 	"time"
 
 	// Import the MySQL driver and provide config builder
@@ -107,6 +108,7 @@ type MySQL struct {
 	queryBuilder builder.QueryBuilder // Query builder for constructing SQL queries
 	safeLogger   *SafeLogger          // Nil-safe logger wrapper (created once, reused)
 	errorMapper  dberror.ErrorMapper  // Error mapper for standardizing database errors
+	lockMu       sync.Mutex           // Serialize GET_LOCK and its result with transaction cleanup
 	namedLock    bool                 // This transaction may hold a named lock
 }
 
@@ -1001,6 +1003,8 @@ func (m *MySQL) Commit(ctx context.Context) error {
 		m.safeLogger.QueryError(ctx, "mysql", "commit", "", 0, err)
 		return err
 	}
+	m.lockMu.Lock()
+	defer m.lockMu.Unlock()
 	err := m.endLocked(ctx, sqlTX, "COMMIT")
 	switch {
 	case err != nil:
@@ -1042,6 +1046,8 @@ func (m *MySQL) Rollback(ctx context.Context) error {
 		m.safeLogger.QueryError(ctx, "mysql", "rollback", "", 0, err)
 		return err
 	}
+	m.lockMu.Lock()
+	defer m.lockMu.Unlock()
 	_ = m.endLocked(ctx, sqlTX, "ROLLBACK") // a failure is Rollback's to report
 	if err := sqlTX.Rollback(); err != nil {
 		duration := time.Since(startTime)
