@@ -5,36 +5,25 @@ All notable changes to Vessel are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-23
+
+### Upgrading from 0.5.2
+
+The compiler finds the changed signatures. These change without an error, so look
+for them first; each is described below.
+
+- A JSON string keeps its quotes in a text field on PostgreSQL: a stored `"open"`
+  read `open` before. Look for `json` and `jsonb` columns read into a `string`.
+- Times are written and compared in UTC. Rewrite the times SQLite stored as text,
+  those MySQL stored with `loc=Local`, and those MSSQL stored in a `DATETIME2` or
+  `DATETIME` from a value that was not in UTC. Bind a date as midnight UTC.
+- A second `HavingRaw` adds to the first, which it used to replace.
+- An `UPDATE` on MySQL computes every value from the row as it was.
 
 ### Fixed
 
-- PostgreSQL gives bare byte parameters in `ORDER BY` and `GROUP BY` the same
-  `BYTEA` type as in the select list, even without a shared placeholder.
-
-- SQLite honors a collation nested in an `IN` or `NOT IN` value, including
-  inside `Cast` and `Coalesce`.
-
 - Reading an integer from text or a JSON number now reports overflow instead
   of silently wrapping the value in a narrower integer field.
-
-- A string read into `json.Number` must contain a valid number. The string
-  `"null"` could silently become the zero value.
-
-- JSON strings read into slices of a named byte type keep their base64 contents,
-  even when the encoded text is itself valid JSON such as `"null"`.
-
-- A wrapper passing the same `InsertAndFetch` context to another manager no
-  longer sends that manager’s statements to the first database.
-
-- Concurrent operations sharing an `InsertAndFetch` context now agree on the
-  selected writer without a data race.
-
-- On SQLite, adding a collated value to an `IN` list no longer makes an integer
-  column in the list match text such as `01` against `1`.
-
-- Long collated `IN` and `NOT IN` lists no longer exceed SQLite’s expression depth limit.
-
 - **A PostgreSQL `json` or `jsonb` column reads as it is stored.** `ScanRowsTo`
   got it already decoded by the driver: a `string` field read `map[id:1]`, a
   `json.RawMessage` had `9007199254740993` rounded and `"open"` without its
@@ -44,113 +33,49 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `sql.Null[T]` included, and a number with a fraction no longer fits an integer
   field (`5.0` still does, but not in a Scanner). `Get`, which returns maps,
   decodes as before.
-
 - A type made from a string, a number or a slice that has its own `UnmarshalJSON`
   or `UnmarshalText` now decodes a PostgreSQL `json` or `jsonb` column with it.
   It was ignored, so a check in it never ran. **Breaking:** what the type refuses
   is now an error, a number for a type with only `UnmarshalText` included.
-
 - `InsertAndFetch` on a manager reads the row from the read-write entry it was
   inserted on. With replicas or several such entries it could miss the row, or
   return a different one under the same key.
-
 - An insert the manager merged with others no longer fails them when the database
   cannot run the merged statement: each then runs on its own.
-
 - A column in `Returning` is the changed table's when the statement joins others.
   PostgreSQL refused it as ambiguous when a joined table had one of that name.
   **Breaking:** qualify a joined table's column there, as in `s.points`.
-
 - Every refusal of what a database cannot do matches `condition.ErrUnsupportedFeature`:
   an MSSQL upsert, `ORDER BY`/`LIMIT` on a mutation, conflict predicates and
   `ExecReturning` on MySQL and SQLite did not.
-
-- **A bare `cdt.Param` in the select list keeps its type on PostgreSQL**, which read a
-  number as text and refused it. There and in functions, a number, boolean or
-  time of a named Go type, behind pointers or in a `driver.Valuer` does too. A
-  `time.Duration`, and a type of its own that yields a time, such as `pgtype.Date`,
-  get no type: with nothing but parameters around it, name the one you mean with
-  `cdt.Cast`. Bytes are `BYTEA`, but for JSON held in bytes: any that are not UTF-8
-  were refused. `cdt.UUID` selected by a nested query is a UUID.
 - **An MSSQL transaction whose context ends is rolled back.** The driver gave up on
   its rollback, and the pool kept the connection with the transaction open and
   its locks held until something used that connection again.
-
 - A read maps every database error to its `dberror` sentinel. `Get`, `GetRaw`,
   `GetByID` and `GetByIDRaw` on PostgreSQL mapped none, and on every database an
   error that came with the rows, such as a statement timeout, was not mapped.
-
 - An `UPDATE` or upsert on MySQL computes every value from the row as it was,
   like the other databases. MySQL assigns from left to right, so a value could
   read a column the same statement had just changed, in raw SQL too. Two columns
   assigned from each other's old values are refused with `ErrUnsupportedFeature` there.
-
 - **Breaking:** an outer join in a joined `UPDATE` (PostgreSQL, SQLite) or
   `DELETE` (PostgreSQL) is refused with `ErrUnsupportedFeature`. It ran as an
   inner join and left out the rows without a match.
-
 - A joined `UPDATE` can set a column the joined table also has on MySQL, which
   refused it as ambiguous.
-
 - **A condition with `OR` no longer escapes a join.** A joined `UPDATE`
   (PostgreSQL, SQLite) or `DELETE` (PostgreSQL) changed rows that did not match
   the join, up to the whole table, and a `SELECT` join combining `Conditions`
   with an `On` holding `OR` paired unrelated rows on every database.
-
 - A join on columns of the same name runs on MSSQL, which has no `USING`.
-
 - RIGHT and FULL joins run on SQLite, a FULL join is refused on MySQL and an
   unknown join type is refused everywhere: SQLite joined the wrong table, and
   both dropped a join type they did not know.
-
-- NULL placement rejects unknown dialects during query construction.
-
-- PostgreSQL compares numeric row parameters numerically.
-
-- Row comparisons refuse dialects with unknown tuple syntax.
-
-- NullSafeEq and NullSafeNotEq accept a bound number compared with NULL on PostgreSQL.
-
-- MSSQL reuses the grouped expression when placing NULLs on a select-list alias.
-
-- PostgreSQL resolves parameters in window functions, partitions and sort keys.
-
-- Window keys place NULLs first ascending and last descending.
-
-- Explicit Param values stay bound even when their Go type implements Expression.
-
-- StringAgg orders NULL keys first ascending and last descending.
-
-- Aggregates resolve the type of standalone parameters on PostgreSQL.
-
-- MSSQL reads long JSON strings and refuses JSONText in grouping keys and aggregates.
-
-- JSON array indexes require an array at every indexed step.
-
-- Dialect-specific functions reject unrecognized dialects at build time.
-
-- Extract and Truncate resolve bound instants on PostgreSQL.
-
-- PostgreSQL keeps the types of numeric, boolean and time parameters in conditional expressions.
-
 - A PostgreSQL `NUMERIC` scans into number and text fields. `ScanRowsTo`
   returned an error for a `float64`, and `{1999 -2 false finite true}` with no
   error for a `string`.
-
-- Concat accepts bound numbers on PostgreSQL.
-
-- Lower and Upper use the same database rules for columns and bound strings.
-
-- A bound GROUP BY key reuses its select-list placeholders in ORDER BY.
-
-- AddInterval types bound instants before arithmetic.
-
-- UUID rejects mismatched delimiters.
-
 - Wrapped dialects keep their mutation syntax.
-
 - AND, OR and NOT reject a missing child during SQL generation.
-
 - **A backslash can no longer end a quoted literal** on a UTF-8 connection
   (MySQL's `utf8mb4`, the default). `QuoteString` doubled only
   single quotes, but MySQL reads a backslash as an escape, as PostgreSQL does with
@@ -176,7 +101,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   as a `time.Time`, a pointer, a `sql.NullTime`, a `sql.Null[time.Time]` or inside
   `sql.Named`. A `driver.Valuer` of your own that yields a time is not seen: send
   it in UTC.
-
 - A PostgreSQL `uuid` reads into a string ten times faster.
 
 ### Added
@@ -238,7 +162,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   per dialect with its own arguments. Constructors: `Col`, `Cols`, `Param`, `As`
   and `Compare`; `RawExpr` and every condition are expressions too. A value that
   is an expression renders in place in `Set`, `Values` and an upsert's
-  `UpdateValues`, so `attempts + ?` binds its own argument.
+  `UpdateValues`, so `attempts + ?` binds its own argument. On PostgreSQL a bare
+  `Param` in the select list or a function has the type of its Go value, `BYTEA`
+  for bytes. A `time.Duration`, and a type of its own that yields a time, such as
+  `pgtype.Date`, get none: name the one you mean with `Cast`.
 - **FluentDB:** `ColumnExpr`, `GroupByExpr` and `OrderByExpr` take any expression,
   and a condition's `ColumnRaw` puts raw SQL on its left side. Arguments are bound
   in statement order: select list, joins, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.
@@ -321,7 +248,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `FirstValue`, the aggregates and the new `Count`, over a `NewWindow()` with
   `PartitionBy` and `OrderBy`. The ranking and offset functions need the window
   ordered, as MSSQL requires; `CountDistinct` and `StringAgg` are refused.
-  Keeping each partition's first row needs a subquery, which comes with #54.
+  To keep each partition's first row, number the rows in a `With` query or a
+  `SelectFrom` and filter on the number.
 
 ### Changed (breaking)
 
@@ -339,9 +267,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `GetQuery`, `DBManager.Get`, `GetRaw`, their async forms and `QueryData.Columns`:
   pass `condition.Cols("id", "name")` where a `[]string` went.
 - **`QueryOptions`:** `OrderBy.Column` becomes `OrderBy.Expr`, and `GroupBy` and
-  `Returning` are `[]condition.Expression` (`condition.Cols(...)`). A RETURNING
-  entry cannot carry arguments; MSSQL's `OUTPUT` takes plain columns only, and
-  another expression there is `ErrUnsupportedFeature`.
+  `Returning` are `[]condition.Expression` (`condition.Cols(...)`). MSSQL's
+  `OUTPUT` takes plain columns only: another expression there is
+  `ErrUnsupportedFeature`.
 - **`In` and `Between` render an expression value in place**, as `Expr.Value` does:
   `In("name", RawExpr("upper('bob')"))` is `"name" IN (upper('bob'))`. A `RawExpr`
   there used to be bound as its text, matching nothing.
