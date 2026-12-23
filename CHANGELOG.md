@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Long collated `IN` and `NOT IN` lists no longer exceed SQLite’s expression depth limit.
+
 - **A PostgreSQL `json` or `jsonb` column reads as it is stored.** `ScanRowsTo`
   got it already decoded by the driver: a `string` field read `map[id:1]`, a
   `json.RawMessage` had `9007199254740993` rounded and `"open"` without its

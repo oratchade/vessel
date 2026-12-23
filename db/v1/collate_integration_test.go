@@ -68,3 +68,25 @@ func TestCollateAcrossDatabases(t *testing.T) {
 		})
 	}
 }
+
+func TestCollateLongList(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "sqlite" {
+			return
+		}
+		fillTable(t, db, "long_list", "name TEXT", "('Ann')", "('Bob')", "(NULL)")
+		fdb := v1.NewFluentDB(db)
+		values := make([]any, 1100)
+		for i := range values {
+			values[i] = cdt.Collate(cdt.Param("absent"), "NOCASE")
+		}
+		values[len(values)-1] = cdt.Collate(cdt.Param("ann"), "NOCASE")
+		names := func(cond cdt.Condition) []string {
+			return read(t, fdb.Select("long_list", "name").Where(cond), "name")
+		}
+		assert.Equal(t, []string{"Ann"}, names(cdt.In("name", values...)))
+		assert.Equal(t, []string{"Bob"}, names(cdt.NotIn("name", values...)))
+		values[0] = nil
+		assert.Empty(t, names(cdt.NotIn("name", values...)))
+	})
+}

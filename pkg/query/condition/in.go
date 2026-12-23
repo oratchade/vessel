@@ -90,9 +90,18 @@ func (i *InCondition) list(dialect SQLDialect, column, op string, paramBase int)
 		if i.operator == "NOT IN" {
 			compare, join = column+" <> ", " AND "
 		}
-		return "(" + compare + strings.Join(list, join+compare) + ")", args, nil
+		return compareList(list, compare, join), args, nil
 	}
 	return fmt.Sprintf("%s %s (%s)", column, op, strings.Join(list, ", ")), args, nil
+}
+
+// Keep long lists below SQLite's expression depth limit.
+func compareList(list []string, compare, join string) string {
+	if len(list) <= 32 {
+		return "(" + compare + strings.Join(list, join+compare) + ")"
+	}
+	mid := len(list) / 2
+	return "(" + compareList(list[:mid], compare, join) + join + compareList(list[mid:], compare, join) + ")"
 }
 
 func isCollated(value any) bool {
