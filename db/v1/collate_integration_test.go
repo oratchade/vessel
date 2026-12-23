@@ -90,3 +90,22 @@ func TestCollateLongList(t *testing.T) {
 		assert.Empty(t, names(cdt.NotIn("name", values...)))
 	})
 }
+
+func TestCollatePreservesListAffinity(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "sqlite" {
+			return
+		}
+		fillTable(t, db, "list_values", "label TEXT, n INTEGER", "('01', 1)", "('1', 1)", "('Ann', 2)")
+		fdb := v1.NewFluentDB(db)
+		labels := func(cond cdt.Condition) []string {
+			return read(t, fdb.Select("list_values", "label").Where(cond).OrderByAsc("label"), "label")
+		}
+		n := cdt.Col("n")
+		ann := cdt.Collate(cdt.Param("ann"), "NOCASE")
+		assert.Equal(t, []string{"1"}, labels(cdt.In("label", n)))
+		assert.Equal(t, []string{"1"}, labels(cdt.In("label", cdt.Collate(n, "NOCASE"))))
+		assert.Equal(t, []string{"1", "Ann"}, labels(cdt.In("label", n, ann)))
+		assert.Equal(t, []string{"01"}, labels(cdt.NotIn("label", ann, n)))
+	})
+}

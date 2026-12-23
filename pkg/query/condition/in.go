@@ -86,6 +86,19 @@ func (i *InCondition) list(dialect SQLDialect, column, op string, paramBase int)
 	}
 	// SQLite compares a list under the column's collation and ignores a value's own.
 	if dialect.Name() == DialectSQLite && slices.ContainsFunc(i.values, isCollated) {
+		// SQLite gives the right side of IN no type affinity, as in x = +y.
+		for n, value := range i.values {
+			expr, ok := value.(Expression)
+			if !ok {
+				continue
+			}
+			if c, ok := expr.(collated); ok {
+				expr = c.expr
+			}
+			if _, bound := expr.(param); !bound {
+				list[n] = "+(" + list[n] + ")"
+			}
+		}
 		compare, join := column+" = ", " OR "
 		if i.operator == "NOT IN" {
 			compare, join = column+" <> ", " AND "
