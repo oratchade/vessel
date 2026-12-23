@@ -1329,7 +1329,7 @@ func (i *InsertBuilder) Upsert(ctx context.Context) (*ExecResult, error) {
 		return nil, fmt.Errorf("InsertBuilder.Upsert: table not specified")
 	}
 	if _, many := i.manyRows(); many {
-		return nil, fmt.Errorf("InsertBuilder.Upsert: bulk upserts are not supported")
+		return nil, fmt.Errorf("InsertBuilder.Upsert: several rows, or a query's, need Upserts")
 	}
 	if len(i.data) == 0 {
 		return nil, fmt.Errorf("InsertBuilder.Upsert: no data provided")
