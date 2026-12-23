@@ -158,9 +158,9 @@ func (q Select) mysqlNested(
 // of the statement around it, its columns have names of their own, and it is no
 // recursive step, which may not name its own query in there.
 func (q Select) derivable(outer scope.Scope, used *references) bool {
-	// A raw name can belong to an enclosing row even without a dot.
+	// A raw name or a qualifier differing only in case can belong to an enclosing row.
 	// Prefer copying just the table where a lock does not require the original.
-	if outer.Joined && len(used.fragments) > 0 && lockOf(q.Opts) == nil {
+	if (used.caseMismatch || (outer.Joined && len(used.fragments) > 0)) && lockOf(q.Opts) == nil {
 		return false
 	}
 	return !outer.RecursiveStep && !used.mayReachOut(outer.Joined) && !q.repeatsNames()
@@ -220,10 +220,11 @@ func (q Select) repeatsNames() bool {
 
 // references notes the columns a nested query mentions.
 type references struct {
-	own       []string
-	free      []string // qualified with a name of the statement around it
-	bare      []string // without a qualifier
-	fragments []string // raw SQL
+	own          []string
+	free         []string // qualified with a name of the statement around it
+	bare         []string // without a qualifier
+	fragments    []string // raw SQL
+	caseMismatch bool     // MySQL may distinguish table aliases by case
 }
 
 func (r *references) column(name string) {
@@ -233,6 +234,8 @@ func (r *references) column(name string) {
 		r.bare = append(r.bare, name)
 	case !slices.ContainsFunc(r.own, func(own string) bool { return strings.EqualFold(own, name[:dot]) }):
 		r.free = append(r.free, name)
+	case !slices.Contains(r.own, name[:dot]):
+		r.caseMismatch = true
 	}
 }
 

@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- MySQL nested updates preserve outer references when the inner alias differs only in case.
+
 - PostgreSQL keeps timestamps and intervals behind multiple pointers in CASE and COALESCE.
 
 - Concurrent MySQL named lock requests on one transaction no longer race while reading the lock result.

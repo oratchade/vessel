@@ -282,6 +282,28 @@ func TestSubqueryNamesTheQueryAroundIt(t *testing.T) {
 	})
 }
 
+func TestMySQLCaseSensitiveOuterAlias(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" {
+			return
+		}
+		rows, err := db.Query(context.Background(), "SELECT @@lower_case_table_names AS folded")
+		require.NoError(t, err)
+		if flatten(rows, "folded")[0] != "0" {
+			t.Skip("requires case-sensitive aliases")
+		}
+		fdb := v1.NewFluentDB(db)
+		fillRoutes(t, db)
+		route := fdb.Select("vessel_routes", "S.id").As("S").Where(cdt.Compare(cdt.Col("s.points"), ">=", 5)).Subquery()
+		best := fdb.Select("vessel_stops", "s.points").As("s").Where(cdt.Exists(route)).
+			OrderByAsc("s.points").Limit(1).Subquery()
+		_, err = fdb.Update("vessel_routes").Set("total", best).
+			Where(cdt.Compare(cdt.Col("id"), "<", 3)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"1|open|5", "2|open|5", "3|done|30", "4|done|40"}, routes(t, db))
+	})
+}
+
 // A statement changes a tree of its own rows, its columns qualified or not.
 func TestChangeASubtree(t *testing.T) {
 	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
