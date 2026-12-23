@@ -259,10 +259,22 @@ func (m *MSSQL) DropDatabase(ctx context.Context, name string, opts *options.Dro
 	if err := checkDrop(ctx, m, name); err != nil {
 		return fmt.Errorf("DropDatabase: %w", err)
 	}
+	var err error
 	if opts != nil && opts.Force {
-		return m.forceDrop(ctx, name, opts)
+		err = m.forceDrop(ctx, name, opts)
+	} else {
+		err = dropDatabase(ctx, m, name, opts, "", "")
 	}
-	return dropDatabase(ctx, m, name, opts, "", "")
+	if err == nil || opts == nil || !opts.IfExists {
+		return err
+	}
+	// Another caller may have dropped it since, which IF EXISTS does not cover.
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
+	defer cancel()
+	if found, existsErr := m.DatabaseExists(c, name); existsErr == nil && !found {
+		return nil
+	}
+	return err
 }
 
 // forceDrop closes the database to everyone else, then drops it.

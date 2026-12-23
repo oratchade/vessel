@@ -340,6 +340,27 @@ func TestDropDatabaseInUseByAnApplication(t *testing.T) {
 	})
 }
 
+// Several processes dropping one tenant at once all succeed.
+func TestDropDatabaseTogether(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, _ string) {
+		const name = "vessel_drop_together"
+		dropAtEnd(t, db, name)
+		for _, force := range []bool{false, true} {
+			require.NoError(t, db.CreateDatabase(context.Background(), name, nil))
+			done := make(chan error, 4)
+			for range cap(done) {
+				go func() {
+					done <- db.DropDatabase(context.Background(), name, &options.DropDatabase{IfExists: true, Force: force})
+				}()
+			}
+			for range cap(done) {
+				assert.NoError(t, <-done, "force: %t", force)
+			}
+			assert.False(t, exists(t, db, name))
+		}
+	})
+}
+
 // The server's message quotes the name, digits and all.
 func TestDatabaseNameIsNoErrorCode(t *testing.T) {
 	onEveryServer(t, func(t *testing.T, db v1.DB, _ string) {
