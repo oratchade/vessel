@@ -7,20 +7,22 @@ import (
 	"sync"
 )
 
-// Entry protects the first selection when callers share the context.
-type Entry struct {
+// Entries keeps a separate writer for each manager sharing the context.
+type Entries struct {
 	sync.Mutex
-	Value any
+	ByManager map[any]any
 }
 
 type key struct{}
 
 // Pin makes the statements run one after the other with ctx go to the
 // read-write entry the first of them is given.
-func Pin(ctx context.Context) context.Context { return context.WithValue(ctx, key{}, new(Entry)) }
+func Pin(ctx context.Context) context.Context {
+	return context.WithValue(ctx, key{}, &Entries{ByManager: make(map[any]any)})
+}
 
-// Pinned returns where the entry of a ctx from Pin is kept, nil for another ctx.
-func Pinned(ctx context.Context) *Entry {
-	entry, _ := ctx.Value(key{}).(*Entry)
+// Pinned returns where the entries of a ctx from Pin are kept, nil for another ctx.
+func Pinned(ctx context.Context) *Entries {
+	entry, _ := ctx.Value(key{}).(*Entries)
 	return entry
 }

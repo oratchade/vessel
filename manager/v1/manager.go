@@ -1209,12 +1209,12 @@ func (dm *DBManager) writeEntry(ctx context.Context) *DBEntry {
 	}
 	pinned.Lock()
 	defer pinned.Unlock()
-	if entry, ok := pinned.Value.(*DBEntry); ok {
+	if entry, ok := pinned.ByManager[dm].(*DBEntry); ok {
 		return entry
 	}
 	entry := dm.readWriteEntry()
 	if entry != nil {
-		pinned.Value = entry
+		pinned.ByManager[dm] = entry
 	}
 	return entry
 }

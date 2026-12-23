@@ -134,3 +134,43 @@ func TestConcurrentWriteEntryOnOnePin(t *testing.T) {
 		assert.Same(t, dm.writeEntry(ctx), <-entries)
 	}
 }
+
+// A wrapper can use the same context to record the write in another database.
+type mirroredInsert struct {
+	*DBManager
+	mirror *DBManager
+}
+
+func (m mirroredInsert) Insert(
+	ctx context.Context, table string, values map[string]any, opts *options.QueryOptions,
+) (*db.ExecResult, error) {
+	result, err := m.DBManager.Insert(ctx, table, values, opts)
+	if err != nil {
+		return nil, fmt.Errorf("insert: %w", err)
+	}
+	_, err = m.mirror.Insert(ctx, table, values, opts)
+	if err != nil {
+		return nil, fmt.Errorf("mirror: %w", err)
+	}
+	return result, nil
+}
+
+func TestInsertAndFetchPinBelongsToOneManager(t *testing.T) {
+	manager := func(name string) *DBManager {
+		entry := usersEntry(t, name, config.ReadWrite)
+		dm := &DBManager{readWriteEntries: map[string]*DBEntry{name: entry}, logger: &noOpLogger{}}
+		dm.Start()
+		t.Cleanup(dm.Stop)
+		return dm
+	}
+	ctx := context.Background()
+	first, second := manager("first"), manager("second")
+	fdb := db.NewFluentDB(mirroredInsert{first, second})
+	_, err := fdb.Insert().Into("users").Set("id", 1).Set("name", "Ada").InsertAndFetch(ctx, "id")
+	require.NoError(t, err)
+	for _, dm := range []*DBManager{first, second} {
+		rows, err := dm.Query(ctx, "SELECT name FROM users")
+		require.NoError(t, err)
+		assert.Len(t, rows, 1)
+	}
+}

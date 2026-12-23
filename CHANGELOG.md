@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A wrapper passing the same `InsertAndFetch` context to another manager no
+  longer sends that manager’s statements to the first database.
+
 - Concurrent operations sharing an `InsertAndFetch` context now agree on the
   selected writer without a data race.
 
