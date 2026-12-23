@@ -361,6 +361,25 @@ func TestDropDatabaseTogether(t *testing.T) {
 	})
 }
 
+// PostgreSQL marks a database whose DROP was interrupted, and lets nobody in.
+func TestCreateDatabaseAfterAnInterruptedDrop(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "postgres" {
+			t.Skip("PostgreSQL's own state")
+		}
+		ctx := context.Background()
+		const name = "vessel_interrupted"
+		dropAtEnd(t, db, name)
+		require.NoError(t, db.CreateDatabase(ctx, name, nil))
+		_, err := db.Exec(ctx, "UPDATE pg_database SET datconnlimit = -2 WHERE datname = $1", name)
+		require.NoError(t, err)
+		err = db.CreateDatabase(ctx, name, &options.CreateDatabase{IfNotExists: true})
+		require.ErrorContains(t, err, "drop it again")
+		require.NoError(t, db.DropDatabase(ctx, name, nil))
+		require.NoError(t, db.CreateDatabase(ctx, name, &options.CreateDatabase{IfNotExists: true}))
+	})
+}
+
 // The server's message quotes the name, digits and all.
 func TestDatabaseNameIsNoErrorCode(t *testing.T) {
 	onEveryServer(t, func(t *testing.T, db v1.DB, _ string) {
