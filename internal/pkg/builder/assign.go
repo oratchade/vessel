@@ -61,7 +61,7 @@ func (a *assignments) read(reads map[string]bool, name string) {
 // rawIdentifier matches a bare or backtick-quoted MySQL identifier.
 const (
 	quotedRawName = `\x60(?:[^\x60]|\x60\x60)+\x60`
-	rawIdentifier = quotedRawName + `|[\p{L}\p{M}\p{N}_$]+`
+	rawIdentifier = quotedRawName + `|[a-zA-Z0-9_$\x{80}-\x{FFFF}]+`
 )
 
 // nameInRaw matches a name in raw SQL, quoted or not, with its qualifier.

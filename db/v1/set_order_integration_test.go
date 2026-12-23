@@ -113,3 +113,17 @@ func TestRawSetWithBackticksInText(t *testing.T) {
 			Where(cdt.Compare(cdt.Col("id"), "=", 3)), "route_id", "points"))
 	})
 }
+
+func TestRawSetReadsCurrencyColumn(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" && driver != "postgres" {
+			return
+		}
+		fillTable(t, db, "vessel_prices", "id INTEGER PRIMARY KEY, price€ INTEGER, saved INTEGER", "(1, 9, 0)")
+		fdb := v1.NewFluentDB(db)
+		_, err := fdb.Update("vessel_prices").Set("price€", 0).Set("saved", cdt.RawExpr("price€")).
+			Where(cdt.Compare(cdt.Col("id"), "=", 1)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"9"}, read(t, fdb.Select("vessel_prices", "saved"), "saved"))
+	})
+}
