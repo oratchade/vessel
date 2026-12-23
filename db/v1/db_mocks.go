@@ -848,6 +848,20 @@ func (m *MockdatabaseAdmin) EXPECT() *MockdatabaseAdminMockRecorder {
 	return m.recorder
 }
 
+// CreateDatabase mocks base method.
+func (m *MockdatabaseAdmin) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateDatabase", ctx, name, opts)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CreateDatabase indicates an expected call of CreateDatabase.
+func (mr *MockdatabaseAdminMockRecorder) CreateDatabase(ctx, name, opts interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateDatabase", reflect.TypeOf((*MockdatabaseAdmin)(nil).CreateDatabase), ctx, name, opts)
+}
+
 // DatabaseExists mocks base method.
 func (m *MockdatabaseAdmin) DatabaseExists(ctx context.Context, name string) (bool, error) {
 	m.ctrl.T.Helper()
@@ -861,6 +875,20 @@ func (m *MockdatabaseAdmin) DatabaseExists(ctx context.Context, name string) (bo
 func (mr *MockdatabaseAdminMockRecorder) DatabaseExists(ctx, name interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DatabaseExists", reflect.TypeOf((*MockdatabaseAdmin)(nil).DatabaseExists), ctx, name)
+}
+
+// DropDatabase mocks base method.
+func (m *MockdatabaseAdmin) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DropDatabase", ctx, name, opts)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DropDatabase indicates an expected call of DropDatabase.
+func (mr *MockdatabaseAdminMockRecorder) DropDatabase(ctx, name, opts interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropDatabase", reflect.TypeOf((*MockdatabaseAdmin)(nil).DropDatabase), ctx, name, opts)
 }
 
 // Mockcopier is a mock of copier interface.
@@ -1077,6 +1105,20 @@ func (mr *MockDBMockRecorder) CopyTo(ctx, w, sql interface{}) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CopyTo", reflect.TypeOf((*MockDB)(nil).CopyTo), ctx, w, sql)
 }
 
+// CreateDatabase mocks base method.
+func (m *MockDB) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateDatabase", ctx, name, opts)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CreateDatabase indicates an expected call of CreateDatabase.
+func (mr *MockDBMockRecorder) CreateDatabase(ctx, name, opts interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateDatabase", reflect.TypeOf((*MockDB)(nil).CreateDatabase), ctx, name, opts)
+}
+
 // DatabaseExists mocks base method.
 func (m *MockDB) DatabaseExists(ctx context.Context, name string) (bool, error) {
 	m.ctrl.T.Helper()
@@ -1135,6 +1177,20 @@ func (m *MockDB) Dialect() string {
 func (mr *MockDBMockRecorder) Dialect() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Dialect", reflect.TypeOf((*MockDB)(nil).Dialect))
+}
+
+// DropDatabase mocks base method.
+func (m *MockDB) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DropDatabase", ctx, name, opts)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DropDatabase indicates an expected call of DropDatabase.
+func (mr *MockDBMockRecorder) DropDatabase(ctx, name, opts interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropDatabase", reflect.TypeOf((*MockDB)(nil).DropDatabase), ctx, name, opts)
 }
 
 // Exec mocks base method.

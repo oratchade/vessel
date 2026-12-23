@@ -548,6 +548,15 @@ type databaseAdmin interface {
 	// extension: from data/app.db, "archive" is data/archive.db. A database in
 	// memory has no such folder, and returns dberror.ErrUnsupported.
 	DatabaseExists(ctx context.Context, name string) (bool, error)
+
+	// CreateDatabase creates an empty database, with the server's defaults; opts can
+	// be nil. A database that is there already is an error unless opts.IfNotExists.
+	CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error
+
+	// DropDatabase deletes a database and everything in it; opts can be nil. A missing
+	// one is an error unless opts.IfExists, and one in use is an error on PostgreSQL
+	// and MSSQL unless opts.Force. The connection's own is always refused.
+	DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error
 }
 
 // copier streams a result in the database's own text format.

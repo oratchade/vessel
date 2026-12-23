@@ -308,6 +308,7 @@ Supported synchronous methods:
 - `Insert`, `Inserts`, `Upsert`, `Upserts`, `Update`, `Delete`
 - `Exec`, `ExecFor`, `ExecReturning`
 - `TableExists`, `Columns`, `DatabaseExists`
+- `CreateDatabase`, `DropDatabase`
 - `Ping`, `HealthStatus`
 
 `GetRaw`, `GetByIDRaw`, `QueryRaw`, and `ExecReturning` return

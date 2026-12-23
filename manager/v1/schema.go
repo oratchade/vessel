@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	db "tounilab.com/vessel/db/v1"
+	"tounilab.com/vessel/pkg/query/options"
 )
 
 // TableExists reports whether the database a read would go to has a table or view of
@@ -30,6 +31,24 @@ func (dm *DBManager) DatabaseExists(ctx context.Context, name string) (bool, err
 	return onEntry(dm, "DatabaseExists", dm.writeEntry(ctx), func(d db.DB) (bool, error) {
 		return d.DatabaseExists(ctx, name)
 	})
+}
+
+// CreateDatabase creates an empty database on the server DatabaseExists asks. The
+// manager does not connect to it: open it with a config of its own.
+func (dm *DBManager) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
+	_, err := onEntry(dm, "CreateDatabase", dm.writeEntry(ctx), func(d db.DB) (struct{}, error) {
+		return struct{}{}, d.CreateDatabase(ctx, name, opts)
+	})
+	return err
+}
+
+// DropDatabase deletes a database, and everything in it, on the server DatabaseExists
+// asks. That entry's own database is refused; another entry's is not.
+func (dm *DBManager) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
+	_, err := onEntry(dm, "DropDatabase", dm.writeEntry(ctx), func(d db.DB) (struct{}, error) {
+		return struct{}{}, d.DropDatabase(ctx, name, opts)
+	})
+	return err
 }
 
 // onEntry runs one call on entry's database.

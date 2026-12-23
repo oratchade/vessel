@@ -9,6 +9,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`CreateDatabase` and `DropDatabase`** (#69) on `DB` and the manager. The name is
+  1 to 63 letters, digits, `_` and `-`, checked before anything is sent, and quoted.
+  `Force` drops a PostgreSQL or MSSQL database that others are connected to. The
+  connection's own database is always refused, and on SQLite so is a file that is no
+  SQLite database. **Breaking** for a type of your own that implements `DB`: it needs
+  the two methods.
 - **What a database holds** (#68). `TableExists` and `Columns` on `DB`, `Tx` and the
   manager give the same answers on all four databases, apart from the types' own
   names. `DatabaseExists` on `DB` and the manager looks for another database on the

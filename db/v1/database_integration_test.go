@@ -4,14 +4,17 @@ package v1_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	v1 "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/db/v1/dberror"
+	"tounilab.com/vessel/pkg/query/options"
 )
 
 // onEveryServer is onEveryDatabase with SQLite in a file, which has a folder to hold
@@ -70,4 +73,196 @@ func TestDatabaseExistsNeedsAFolder(t *testing.T) {
 		_, err := db.DatabaseExists(context.Background(), "other")
 		require.ErrorIs(t, err, dberror.ErrUnsupported)
 	})
+}
+
+// dropAtEnd leaves the server as it was, whatever the test did.
+func dropAtEnd(t *testing.T, db v1.DB, names ...string) {
+	t.Helper()
+	drop := func() {
+		for _, name := range names {
+			require.NoError(t, db.DropDatabase(context.Background(), name, &options.DropDatabase{IfExists: true, Force: true}))
+		}
+	}
+	drop()
+	t.Cleanup(drop)
+}
+
+func exists(t *testing.T, db v1.DB, name string) bool {
+	t.Helper()
+	found, err := db.DatabaseExists(context.Background(), name)
+	require.NoError(t, err)
+	return found
+}
+
+// connectTo opens the database called name on db's server.
+func connectTo(t *testing.T, db v1.DB, driver, name string) v1.DB {
+	t.Helper()
+	for _, testDB := range fluentMatrixDatabases() {
+		if testDB.driver != driver {
+			continue
+		}
+		switch cfg := testDB.cfg.(type) {
+		case v1.PostgresConfig:
+			cfg.Database = name
+			testDB.cfg = cfg
+		case v1.MysqlConfig:
+			cfg.Database = name
+			testDB.cfg = cfg
+		case v1.MSSQLConfig:
+			cfg.Database = name
+			testDB.cfg = cfg
+		case v1.SQLiteConfig:
+			testDB.cfg = v1.SQLiteConfig{FilePath: filepath.Join(sqliteFolder(t, db), name+".db")}
+		}
+		other, err := v1.NewDB(testDB.cfg, nil)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = other.Close() })
+		return other
+	}
+	t.Fatal("no such driver: " + driver)
+	return nil
+}
+
+func sqliteFolder(t *testing.T, db v1.DB) string {
+	t.Helper()
+	rows, err := db.Query(context.Background(), "SELECT file FROM pragma_database_list WHERE name = 'main'")
+	require.NoError(t, err)
+	file, ok := rows[0]["file"].(string)
+	require.True(t, ok)
+	return filepath.Dir(file)
+}
+
+func TestCreateAndDropDatabase(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, driver string) {
+		ctx := context.Background()
+		// Without quotes a hyphen, a leading digit or a keyword is a syntax error.
+		for _, name := range []string{"vessel-Tenant_1", "1vessel", "select"} {
+			dropAtEnd(t, db, name)
+			require.False(t, exists(t, db, name), name)
+			require.Error(t, db.DropDatabase(ctx, name, nil), name)
+			require.NoError(t, db.DropDatabase(ctx, name, &options.DropDatabase{IfExists: true}), name)
+
+			require.NoError(t, db.CreateDatabase(ctx, name, nil), name)
+			assert.True(t, exists(t, db, name), name)
+			require.Error(t, db.CreateDatabase(ctx, name, nil), name)
+			require.Error(t, db.CreateDatabase(ctx, name, &options.CreateDatabase{}), name)
+
+			other := connectTo(t, db, driver, name)
+			_, err := other.Exec(ctx, "CREATE TABLE kept (id INTEGER)")
+			require.NoError(t, err)
+			require.NoError(t, db.CreateDatabase(ctx, name, &options.CreateDatabase{IfNotExists: true}), name)
+			found, err := other.TableExists(ctx, "kept")
+			require.NoError(t, err)
+			assert.True(t, found, "IfNotExists leaves the database alone")
+			require.NoError(t, other.Close())
+
+			require.NoError(t, db.DropDatabase(ctx, name, &options.DropDatabase{Force: true}), name)
+			assert.False(t, exists(t, db, name), name)
+			require.NoError(t, db.CreateDatabase(ctx, name, nil), name)
+			found, err = connectTo(t, db, driver, name).TableExists(ctx, "kept")
+			require.NoError(t, err)
+			assert.False(t, found, "a new database is empty")
+		}
+	})
+}
+
+func TestDropDatabaseInUse(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, driver string) {
+		ctx := context.Background()
+		const name = "vessel_in_use"
+		dropAtEnd(t, db, name)
+		require.NoError(t, db.CreateDatabase(ctx, name, nil))
+		other := connectTo(t, db, driver, name)
+		_, err := other.Exec(ctx, "CREATE TABLE work (id INTEGER)")
+		require.NoError(t, err)
+		tx := begin(t, other)
+		_, err = tx.Exec(ctx, "INSERT INTO work VALUES (1)")
+		require.NoError(t, err)
+
+		if driver == "postgres" || driver == "sqlserver" {
+			// They refuse after 5 and 20 seconds; without a session it takes none.
+			short, cancel := context.WithTimeout(ctx, time.Second)
+			defer cancel()
+			require.Error(t, db.DropDatabase(short, name, &options.DropDatabase{IfExists: true}))
+			assert.True(t, exists(t, db, name))
+		}
+		if driver == "mysql" { // it waits for the transaction
+			require.NoError(t, tx.Rollback(ctx))
+		}
+		require.NoError(t, db.DropDatabase(ctx, name, &options.DropDatabase{Force: true}))
+		assert.False(t, exists(t, db, name))
+	})
+}
+
+func TestDropDatabaseRefusesItsOwn(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, driver string) {
+		ctx := context.Background()
+		name := ownDatabase(driver)
+		for _, opts := range []*options.DropDatabase{nil, {}, {IfExists: true, Force: true}} {
+			require.ErrorContains(t, db.DropDatabase(ctx, name, opts), "own database")
+		}
+		assert.True(t, exists(t, db, name))
+		_, err := connectTo(t, db, driver, name).Exec(ctx, "SELECT 1") // still open to others
+		require.NoError(t, err)
+	})
+}
+
+func TestDatabaseNamesAreChecked(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, _ string) {
+		ctx := context.Background()
+		for _, name := range invalidDatabaseNames() {
+			require.ErrorContains(t, db.CreateDatabase(ctx, name, nil), "invalid database name", "%q", name)
+			require.ErrorContains(t, db.DropDatabase(ctx, name, nil), "invalid database name", "%q", name)
+		}
+	})
+}
+
+// Several processes creating one tenant at once all succeed.
+func TestCreateDatabaseTogether(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, _ string) {
+		const name = "vessel_together"
+		dropAtEnd(t, db, name)
+		done := make(chan error, 4)
+		for range cap(done) {
+			go func() {
+				done <- db.CreateDatabase(context.Background(), name, &options.CreateDatabase{IfNotExists: true})
+			}()
+		}
+		for range cap(done) {
+			require.NoError(t, <-done)
+		}
+		assert.True(t, exists(t, db, name))
+	})
+}
+
+func TestSQLiteDropsOnlyDatabases(t *testing.T) {
+	ctx := context.Background()
+	folder := t.TempDir()
+	db, err := v1.NewDB(v1.SQLiteConfig{FilePath: filepath.Join(folder, "own")}, nil) // no extension
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	_, err = db.Exec(ctx, "CREATE TABLE t (id INTEGER)")
+	require.NoError(t, err)
+	write := func(name, content string) {
+		require.NoError(t, os.WriteFile(filepath.Join(folder, name), []byte(content), 0o600))
+	}
+	write("LICENSE", "some terms, longer than a header")
+	write("short", "x")
+	require.NoError(t, os.Mkdir(filepath.Join(folder, "folder"), 0o700))
+	require.NoError(t, os.Link(filepath.Join(folder, "own"), filepath.Join(folder, "alias")))
+	require.NoError(t, os.Symlink("own", filepath.Join(folder, "link")))
+	for _, name := range []string{"LICENSE", "short", "folder", "alias", "link"} {
+		require.Error(t, db.DropDatabase(ctx, name, &options.DropDatabase{IfExists: true, Force: true}), name)
+		assert.FileExists(t, filepath.Join(folder, "LICENSE"))
+		_, err := os.Stat(filepath.Join(folder, name))
+		require.NoError(t, err, name)
+	}
+
+	require.NoError(t, db.CreateDatabase(ctx, "gone", nil))
+	write("gone-wal", "left by a crash")
+	write("gone-journal", "left by a crash")
+	require.NoError(t, db.DropDatabase(ctx, "gone", nil))
+	left, err := filepath.Glob(filepath.Join(folder, "gone*"))
+	require.NoError(t, err)
+	assert.Empty(t, left)
 }

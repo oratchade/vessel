@@ -157,7 +157,7 @@ entries are new in v0.6.0.
   driver name `"sqlserver"`). `db.Dialect()` returns the same names.
 - **Catalog questions have methods:** `TableExists` and `Columns` on `DB`, `Tx` and
   the manager, `DatabaseExists` on `DB` and the manager. Do not query
-  `information_schema` by hand.
+  `information_schema` by hand. `CreateDatabase` and `DropDatabase` sit beside them.
 - Times are UTC on every database: sessions, stored values and values read back.
 
 ---

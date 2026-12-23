@@ -618,6 +618,24 @@ the type, so compare it per dialect.
 
 On SQLite a database is a file beside the connection's own, with its extension.
 
+## Creating and Dropping Databases
+
+```go
+err := database.CreateDatabase(ctx, "tenant_42", &options.CreateDatabase{IfNotExists: true})
+
+err = database.DropDatabase(ctx, "tenant_42", &options.DropDatabase{IfExists: true, Force: true})
+```
+
+These run on the server of the connection, or of the manager's read-write entry, and
+do not connect to the new database: open it with a config of its own, then apply its
+schema with `migrate/v1`. A name is 1 to 63 letters, digits, `_` and `-`; anything
+else is refused before any SQL is sent. They are on `DB` and not on `Tx`, because
+PostgreSQL refuses both in a transaction.
+
+Dropping deletes everything in the database. The connection's own is always refused.
+Without `Force`, PostgreSQL and MSSQL refuse a database that others are connected to,
+after waiting some seconds for them.
+
 ## SQL for One Database
 
 Some statements exist on one database only: an extension's functions, a maintenance

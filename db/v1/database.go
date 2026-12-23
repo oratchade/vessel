@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 
 	"tounilab.com/vessel/db/v1/dberror"
+	"tounilab.com/vessel/internal/pkg/sqldialect"
 	cdt "tounilab.com/vessel/pkg/query/condition"
+	"tounilab.com/vessel/pkg/query/options"
 )
 
 // databaseName is what every database takes, once quoted, and a file name can hold
@@ -60,11 +63,12 @@ func (m *MSSQL) DatabaseExists(ctx context.Context, name string) (bool, error) {
 
 // DatabaseExists implements DB.
 func (m *SQLITE) DatabaseExists(ctx context.Context, name string) (bool, error) {
-	path, _, err := m.databaseFile(ctx, name)
+	folder, file, _, err := m.databaseFile(ctx, name)
 	if err != nil {
 		return false, fmt.Errorf("DatabaseExists: %w", err)
 	}
-	_, err = os.Stat(path)
+	defer func() { _ = folder.Close() }()
+	_, err = folder.Lstat(file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -74,24 +78,233 @@ func (m *SQLITE) DatabaseExists(ctx context.Context, name string) (bool, error) 
 	return true, nil
 }
 
-// databaseFile returns the file of the database called name, which sits beside the
-// connection's own and has its extension, and the connection's own. SQLite says where
-// that is: FilePath can be relative or a URI.
-func (m *SQLITE) databaseFile(ctx context.Context, name string) (path, own string, err error) {
+// databaseFile returns the folder of the connection's own database, the name of the
+// file there for the database called name, and the path of its own. SQLite says where
+// that is: FilePath can be relative or a URI. The caller closes the folder.
+func (m *SQLITE) databaseFile(ctx context.Context, name string) (folder *os.Root, file, own string, err error) {
 	if err := checkDatabaseName(name); err != nil {
-		return "", "", err
+		return nil, "", "", err
 	}
 	rows, err := m.QueryRaw(ctx, "SELECT file FROM pragma_database_list WHERE name = 'main'")
 	if err != nil {
-		return "", "", err
+		return nil, "", "", err
 	}
 	found, err := ScanRowsTo[struct{ File string }](ctx, rows)
 	if err != nil {
-		return "", "", err
+		return nil, "", "", err
 	}
 	if len(found) != 1 || found[0].File == "" {
-		return "", "", fmt.Errorf("sqlite: a database in memory has no folder for others: %w", dberror.ErrUnsupported)
+		return nil, "", "", fmt.Errorf(
+			"sqlite: a database in memory has no folder for others: %w", dberror.ErrUnsupported)
 	}
 	own = found[0].File
-	return filepath.Join(filepath.Dir(own), name+filepath.Ext(own)), own, nil
+	folder, err = os.OpenRoot(filepath.Dir(own))
+	if err != nil {
+		return nil, "", "", fmt.Errorf("sqlite: %w", err)
+	}
+	return folder, name + filepath.Ext(own), own, nil
+}
+
+var errOwnDatabase = errors.New("this connection's own database cannot be dropped")
+
+func createDatabase(ctx context.Context, db databaseServer, name string, opts *options.CreateDatabase) error {
+	if err := checkDatabaseName(name); err != nil {
+		return fmt.Errorf("CreateDatabase: %w", err)
+	}
+	ifNotExists := opts != nil && opts.IfNotExists
+	exists := func() bool {
+		found, err := db.DatabaseExists(ctx, name)
+		return err == nil && found
+	}
+	// Asked first only so that a database that is there is not logged as an error.
+	if ifNotExists && exists() {
+		return nil
+	}
+	_, err := db.Exec(ctx, "CREATE DATABASE "+db.quote(name))
+	// Another caller may have created it since; the databases have no common error for that.
+	if err != nil && (!ifNotExists || !exists()) {
+		return fmt.Errorf("CreateDatabase: %w", err)
+	}
+	return nil
+}
+
+type databaseServer interface {
+	rawRunner
+	DatabaseExists(ctx context.Context, name string) (bool, error)
+	quote(identifier string) string
+}
+
+func (pg *Postgres) quote(name string) string {
+	return sqldialect.PostgresDialect{}.QuoteIdentifier(name)
+}
+func (m *MySQL) quote(name string) string { return sqldialect.MySQLDialect{}.QuoteIdentifier(name) }
+func (m *MSSQL) quote(name string) string { return sqldialect.MSSQLDialect{}.QuoteIdentifier(name) }
+
+// CreateDatabase implements DB.
+func (pg *Postgres) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
+	return createDatabase(ctx, pg, name, opts)
+}
+
+// CreateDatabase implements DB.
+func (m *MySQL) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
+	return createDatabase(ctx, m, name, opts)
+}
+
+// CreateDatabase implements DB.
+func (m *MSSQL) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
+	return createDatabase(ctx, m, name, opts)
+}
+
+// CreateDatabase implements DB. An empty file is an empty SQLite database.
+func (m *SQLITE) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
+	folder, file, _, err := m.databaseFile(ctx, name)
+	if err != nil {
+		return fmt.Errorf("CreateDatabase: %w", err)
+	}
+	defer func() { _ = folder.Close() }()
+	created, err := folder.OpenFile(file, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) && opts != nil && opts.IfNotExists {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("CreateDatabase: %w", err)
+	}
+	if err := created.Close(); err != nil {
+		return fmt.Errorf("CreateDatabase: %w", err)
+	}
+	return nil
+}
+
+// ownDatabaseSQL asks whether a name is the connection's own database, as the server
+// compares names: MySQL ignores case only where its file system does. MySQL would drop
+// it without a word, and MSSQL fail after the FORCE step had closed it to everyone.
+func ownDatabaseSQL() RawBy {
+	return RawBy{
+		cdt.DialectPostgres: "SELECT 1 AS found WHERE $1 = current_database()",
+		cdt.DialectMySQL: `SELECT 1 AS found FROM (SELECT ? AS name) AS asked WHERE BINARY name = BINARY DATABASE()
+OR @@lower_case_table_names > 0 AND LOWER(name) = LOWER(DATABASE())`,
+		cdt.DialectMSSQL: "SELECT 1 AS found WHERE DB_ID(@p1) = DB_ID()",
+	}
+}
+
+// dropDatabase runs DROP DATABASE between before and after, in one round trip: before
+// and what it prepares must reach the same session.
+func dropDatabase(
+	ctx context.Context, db databaseServer, name string, opts *options.DropDatabase, before, after string,
+) error {
+	own, err := catalog[struct{ Found int }](ctx, db, ownDatabaseSQL(), name)
+	if err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	if len(own) > 0 {
+		return fmt.Errorf("DropDatabase: %q: %w", name, errOwnDatabase)
+	}
+	drop := "DROP DATABASE "
+	if opts != nil && opts.IfExists {
+		drop += "IF EXISTS "
+	}
+	if _, err := db.Exec(ctx, before+drop+db.quote(name)+after); err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	return nil
+}
+
+// DropDatabase implements DB.
+func (pg *Postgres) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
+	if err := checkDatabaseName(name); err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	force := ""
+	if opts != nil && opts.Force {
+		force = " WITH (FORCE)"
+	}
+	return dropDatabase(ctx, pg, name, opts, "", force)
+}
+
+// DropDatabase implements DB.
+func (m *MySQL) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
+	if err := checkDatabaseName(name); err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	return dropDatabase(ctx, m, name, opts, "", "")
+}
+
+// DropDatabase implements DB.
+func (m *MSSQL) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
+	if err := checkDatabaseName(name); err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	force := ""
+	if opts != nil && opts.Force {
+		force = "IF DB_ID(N'" + name + "') IS NOT NULL ALTER DATABASE " + m.quote(name) +
+			" SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+	}
+	return dropDatabase(ctx, m, name, opts, force, "")
+}
+
+// DropDatabase implements DB. It removes the file and the ones SQLite keeps beside it.
+func (m *SQLITE) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
+	folder, file, own, err := m.databaseFile(ctx, name)
+	if err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	defer func() { _ = folder.Close() }()
+	err = removeSQLiteFile(folder, file, own)
+	if errors.Is(err, fs.ErrNotExist) && opts != nil && opts.IfExists {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	return nil
+}
+
+func removeSQLiteFile(folder *os.Root, file, own string) error {
+	if err := checkSQLiteFile(folder, file, own); err != nil {
+		return err
+	}
+	// The database last: a journal left behind would be played into the next file of
+	// that name.
+	for _, suffix := range []string{"-journal", "-wal", "-shm"} {
+		if err := folder.Remove(file + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove the file: %w", err)
+		}
+	}
+	if err := folder.Remove(file); err != nil {
+		return fmt.Errorf("remove the file: %w", err)
+	}
+	return nil
+}
+
+// checkSQLiteFile refuses the connection's own file, and one that is no database: when
+// its own has no extension, a name can be that of any file beside it.
+func checkSQLiteFile(folder *os.Root, file, own string) error {
+	const header = "SQLite format 3\x00"
+	info, err := folder.Lstat(file)
+	if err != nil {
+		return fmt.Errorf("find the file: %w", err)
+	}
+	ownInfo, err := os.Stat(own)
+	if err != nil {
+		// Not %w: a missing file here is not the missing database IfExists allows.
+		return fmt.Errorf("find this connection's file: %s", err.Error())
+	}
+	switch {
+	case os.SameFile(info, ownInfo):
+		return errOwnDatabase
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("%s is not a file", file)
+	case info.Size() == 0:
+		return nil
+	}
+	database, err := folder.Open(file)
+	if err != nil {
+		return fmt.Errorf("read the file: %w", err)
+	}
+	defer func() { _ = database.Close() }()
+	start := make([]byte, len(header))
+	if _, err := io.ReadFull(database, start); err != nil || string(start) != header {
+		return fmt.Errorf("%s is not a SQLite database", file)
+	}
+	return nil
 }

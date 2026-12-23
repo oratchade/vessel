@@ -4,6 +4,7 @@ package tests
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,8 @@ import (
 
 	v1 "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/db/v1/dberror"
+	"tounilab.com/vessel/manager/v1/config"
+	"tounilab.com/vessel/pkg/query/options"
 )
 
 func TestIntegration_ManagerRawFor(t *testing.T) {
@@ -52,6 +55,36 @@ func TestIntegration_ManagerReadsTheSchema(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.False(t, found)
+		})
+	}
+}
+
+func TestIntegration_ManagerCreatesAndDropsADatabase(t *testing.T) {
+	const name = "vessel_managed"
+	force := &options.DropDatabase{IfExists: true, Force: true}
+	for _, testDB := range getFilteredDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			dm, _ := startIntegrationManager(t, testDB, func(entry *config.ConfigEntry) {
+				if entry.SQLite != nil {
+					entry.SQLite = &v1.SQLiteConfig{FilePath: filepath.Join(t.TempDir(), "own.db")}
+				}
+			})
+			ctx := context.Background()
+			require.NoError(t, dm.DropDatabase(ctx, name, force))
+			t.Cleanup(func() { _ = dm.DropDatabase(ctx, name, force) })
+			for _, want := range []bool{true, false} {
+				if want {
+					require.NoError(t, dm.CreateDatabase(ctx, name, nil))
+				} else {
+					require.NoError(t, dm.DropDatabase(ctx, name, nil))
+				}
+				found, err := dm.DatabaseExists(ctx, name)
+				require.NoError(t, err)
+				assert.Equal(t, want, found)
+			}
+			require.ErrorContains(t, dm.CreateDatabase(ctx, "a;b", nil), "invalid database name")
+			dm.Stop()
+			require.Error(t, dm.DropDatabase(ctx, name, force))
 		})
 	}
 }
