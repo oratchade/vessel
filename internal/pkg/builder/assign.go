@@ -59,19 +59,22 @@ func (a *assignments) read(reads map[string]bool, name string) {
 }
 
 // rawIdentifier matches a bare or backtick-quoted MySQL identifier.
-const rawIdentifier = `\x60(?:[^\x60]|\x60\x60)+\x60|[\p{L}\p{M}\p{N}_$]+`
+const (
+	quotedRawName = `\x60(?:[^\x60]|\x60\x60)+\x60`
+	rawIdentifier = quotedRawName + `|[\p{L}\p{M}\p{N}_$]+`
+)
 
 // nameInRaw matches a name in raw SQL, quoted or not, with its qualifier.
 var nameInRaw = regexp.MustCompile(
 	`(?:(` + rawIdentifier + `)\s*\.\s*)?(` + rawIdentifier + `)`,
 )
 
-// notOldRow matches what is no column of the old row: text, and the incoming
-// row of an upsert.
-var notOldRow = regexp.MustCompile(`'[^']*'|(?i)\bVALUES\s*\([^()']*\)`)
+// Match quoted names before stripping text and incoming values. Either can
+// contain the punctuation of the other.
+var rawPart = regexp.MustCompile(`(` + quotedRawName + `)|'[^']*'|(?i)\bVALUES\s*\([^()']*\)`)
 
 // mayHideQuote matches what can hold a quote that begins or ends no text.
-var mayHideQuote = regexp.MustCompile(`[\\"#]|--|/\*|\x60[^\x60]*'[^\x60]*\x60`)
+var mayHideQuote = regexp.MustCompile(`[\\"#]|--|/\*`)
 
 // readRaw notes every word of raw SQL that may be a column of the changed
 // table, keywords included: at worst two columns that do not read each other
@@ -79,7 +82,7 @@ var mayHideQuote = regexp.MustCompile(`[\\"#]|--|/\*|\x60[^\x60]*'[^\x60]*\x60`)
 // escape, comment or other quote can hide where it ends.
 func (a *assignments) readRaw(reads map[string]bool, sql string) {
 	if !mayHideQuote.MatchString(sql) {
-		sql = notOldRow.ReplaceAllString(sql, "''")
+		sql = rawPart.ReplaceAllString(sql, " $1 ")
 	}
 	for _, m := range nameInRaw.FindAllStringSubmatch(sql, -1) {
 		if m[1] == "" || strings.EqualFold(rawName(m[1]), a.table) {

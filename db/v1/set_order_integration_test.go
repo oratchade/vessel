@@ -85,7 +85,9 @@ func TestMySQLRawSetReadsQuotedNames(t *testing.T) {
 		if driver != "mysql" {
 			return
 		}
-		for column, quoted := range map[string]string{"a.b": "`a.b`", "a`b": "`a``b`"} {
+		for column, quoted := range map[string]string{
+			"a.b": "`a.b`", "a`b": "`a``b`", "a VALUES(n)": "`a VALUES(n)`",
+		} {
 			fillTable(t, db, "vessel_quoted", "id INTEGER PRIMARY KEY, "+quoted+" INTEGER, z INTEGER", "(1, 9, 0)")
 			fdb := v1.NewFluentDB(db)
 			_, err := fdb.Update("vessel_quoted").Set(column, 0).Set("z", cdt.RawExpr(quoted)).
@@ -93,5 +95,21 @@ func TestMySQLRawSetReadsQuotedNames(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []string{"9"}, read(t, fdb.Select("vessel_quoted", "z"), "z"), column)
 		}
+	})
+}
+
+func TestRawSetWithBackticksInText(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" && driver != "postgres" {
+			return
+		}
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		_, err := fdb.Update("vessel_stops").Set("points", 0).
+			Set("route_id", cdt.RawExpr("LENGTH('`') + points + LENGTH('`')")).
+			Where(cdt.Compare(cdt.Col("id"), "=", 3)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"11|0"}, read(t, fdb.Select("vessel_stops").
+			Where(cdt.Compare(cdt.Col("id"), "=", 3)), "route_id", "points"))
 	})
 }
