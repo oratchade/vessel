@@ -529,7 +529,7 @@ type dialectRunner interface {
 type schemaReader interface {
 	// TableExists reports whether the connection's own schema or database has a
 	// table or view of that name. The name is a value, not SQL: give it as it is
-	// stored, without quotes or a schema. PostgreSQL lists only what the user may
+	// stored, without quotes or a schema. MySQL and MSSQL list only what the user may
 	// use, and a temporary table counts nowhere.
 	TableExists(ctx context.Context, table string) (bool, error)
 

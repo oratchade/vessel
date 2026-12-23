@@ -11,21 +11,20 @@ import (
 type Column struct {
 	Name string
 
-	// Type is the database's own name for the type, in lower case and without a
-	// length or precision: "character varying" on PostgreSQL is "varchar" on the
-	// others, and any PostgreSQL array is "array".
+	// Type is the database's own name for the type, without a length or precision:
+	// "character varying" on PostgreSQL is "varchar" on the others.
 	Type string
 
-	// Nullable is false when the column refuses NULL, as a primary key does. SQLite
+	// Nullable is false when the column never holds NULL, as a primary key. SQLite
 	// accepts NULL in a primary key that is neither INTEGER nor declared NOT NULL,
-	// unless the table is WITHOUT ROWID.
+	// unless the table is WITHOUT ROWID, and in an INTEGER PRIMARY KEY DESC.
 	Nullable bool
 }
 
 func tableExistsSQL() RawBy {
 	return RawBy{
-		cdt.DialectPostgres: `SELECT 1 AS found FROM information_schema.tables
-WHERE table_schema = current_schema() AND table_name = $1`,
+		cdt.DialectPostgres: `SELECT 1 AS found FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema() AND c.relname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`,
 		cdt.DialectMySQL: `SELECT 1 AS found FROM information_schema.tables
 WHERE table_schema = DATABASE() AND table_name = ?`,
 		cdt.DialectMSSQL: `SELECT 1 AS found FROM INFORMATION_SCHEMA.TABLES
@@ -35,15 +34,19 @@ WHERE type IN ('table', 'view') AND name = ? COLLATE NOCASE`,
 	}
 }
 
-// columnsSQL reads table_xinfo on SQLite: table_info leaves generated columns out. It
-// also lists the hidden columns of a virtual table (1). A lone INTEGER primary key is
-// the row's own number and refuses NULL, which "notnull" does not say.
+// columnsSQL reads pg_class on PostgreSQL: information_schema leaves materialized views
+// out, and tables the user has no right to. On SQLite it reads table_xinfo, because
+// table_info leaves generated columns out; that also lists the hidden columns of a
+// virtual table (1). A primary key without an index is the row's own number, which is
+// never NULL; "notnull" does not say so.
 func columnsSQL() RawBy {
 	return RawBy{
-		cdt.DialectPostgres: `SELECT column_name AS name, LOWER(data_type) AS type,
-CASE is_nullable WHEN 'YES' THEN 1 ELSE 0 END AS nullable
-FROM information_schema.columns
-WHERE table_schema = current_schema() AND table_name = $1 ORDER BY ordinal_position`,
+		cdt.DialectPostgres: `SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
+CASE WHEN a.attnotnull OR t.typnotnull THEN 0 ELSE 1 END AS nullable
+FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid
+JOIN pg_class AS c ON c.oid = a.attrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = current_schema() AND c.relname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`,
 		cdt.DialectMySQL: `SELECT column_name AS name, LOWER(data_type) AS type,
 CASE is_nullable WHEN 'YES' THEN 1 ELSE 0 END AS nullable
 FROM information_schema.columns
@@ -52,11 +55,10 @@ WHERE table_schema = DATABASE() AND table_name = ? ORDER BY ordinal_position`,
 CASE IS_NULLABLE WHEN 'YES' THEN 1 ELSE 0 END AS nullable
 FROM INFORMATION_SCHEMA.COLUMNS
 WHERE TABLE_SCHEMA = SCHEMA_NAME() AND TABLE_NAME = @p1 ORDER BY ORDINAL_POSITION`,
-		cdt.DialectSQLite: `WITH c AS (SELECT * FROM pragma_table_xinfo(?, 'main') WHERE hidden <> 1)
-SELECT name, LOWER(TRIM(SUBSTR(type, 1, INSTR(type || '(', '(') - 1))) AS type,
-CASE WHEN "notnull" = 1 OR pk = 1 AND UPPER(type) = 'INTEGER' AND (SELECT COUNT(*) FROM c WHERE pk > 0) = 1
+		cdt.DialectSQLite: `SELECT name, LOWER(TRIM(SUBSTR(type, 1, INSTR(type || '(', '(') - 1))) AS type,
+CASE WHEN "notnull" = 1 OR pk = 1 AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, 'main') WHERE origin = 'pk')
 THEN 0 ELSE 1 END AS nullable
-FROM c ORDER BY cid`,
+FROM pragma_table_xinfo(?1, 'main') WHERE hidden <> 1 ORDER BY cid`,
 	}
 }
 

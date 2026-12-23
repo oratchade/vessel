@@ -132,6 +132,9 @@ func TestSchemaSQLiteColumns(t *testing.T) {
 		for definition, want := range map[string][]v1.Column{
 			"code VARCHAR(9) PRIMARY KEY":                        {{"code", "varchar", true}},
 			"id INT PRIMARY KEY":                                 {{"id", "int", true}},
+			"id INTEGER PRIMARY KEY":                             {{"id", "integer", false}},
+			"id INTEGER PRIMARY KEY DESC":                        {{"id", "integer", true}},
+			"id INTEGER, PRIMARY KEY (id DESC)":                  {{"id", "integer", false}},
 			"a INTEGER, b INTEGER, PRIMARY KEY (a, b)":           {{"a", "integer", true}, {"b", "integer", true}},
 			"code TEXT PRIMARY KEY) WITHOUT ROWID; SELECT (1":    {{"code", "text", false}},
 			"n INTEGER, twice INTEGER GENERATED ALWAYS AS (n*2)": {{"n", "integer", true}, {"twice", "integer", true}},
@@ -141,12 +144,50 @@ func TestSchemaSQLiteColumns(t *testing.T) {
 			columns, err := db.Columns(ctx, strings.ToUpper("vessel_lite")) // SQLite ignores case
 			require.NoError(t, err)
 			assert.Equal(t, want, columns, definition)
-			// What Nullable says is what the table does.
-			_, err = db.Exec(ctx, "INSERT INTO vessel_lite ("+want[0].Name+") VALUES (NULL)")
-			assert.Equal(t, want[0].Nullable, err == nil, definition)
+			// What Nullable says is what the table does: the row's own number is filled in.
+			_, _ = db.Exec(ctx, "INSERT INTO vessel_lite ("+want[0].Name+") VALUES (NULL)")
+			nulls, err := db.Query(ctx, "SELECT 1 FROM vessel_lite WHERE "+want[0].Name+" IS NULL")
+			require.NoError(t, err)
+			assert.Equal(t, want[0].Nullable, len(nulls) == 1, definition)
 		}
 		found, err := db.TableExists(ctx, "VESSEL_LITE")
 		require.NoError(t, err)
 		assert.True(t, found)
+	})
+}
+
+func TestSchemaPostgresRelations(t *testing.T) {
+	onPostgres(t, func(t *testing.T, db v1.DB) {
+		ctx := context.Background()
+		tx := begin(t, db)
+		for _, statement := range []string{
+			"CREATE DOMAIN vessel_code AS TEXT NOT NULL",
+			"CREATE TABLE vessel_wide (id INT, gone INT, code vessel_code, tags TEXT[], short VARCHAR(5)) PARTITION BY RANGE (id)",
+			"ALTER TABLE vessel_wide DROP COLUMN gone",
+			"CREATE MATERIALIZED VIEW vessel_report AS SELECT id, tags FROM vessel_wide",
+			"CREATE INDEX vessel_index ON vessel_report (id)",
+			"CREATE SEQUENCE vessel_sequence",
+		} {
+			_, err := tx.Exec(ctx, statement)
+			require.NoError(t, err, statement)
+		}
+		for name, want := range map[string][]v1.Column{
+			"vessel_wide": {
+				{"id", "integer", true},
+				{"code", "vessel_code", false},
+				{"tags", "text[]", true},
+				{"short", "character varying", true},
+			},
+			"vessel_report":   {{"id", "integer", true}, {"tags", "text[]", true}},
+			"vessel_index":    {},
+			"vessel_sequence": {},
+		} {
+			found, err := tx.TableExists(ctx, name)
+			require.NoError(t, err)
+			assert.Equal(t, len(want) > 0, found, name)
+			columns, err := tx.Columns(ctx, name)
+			require.NoError(t, err)
+			assert.Equal(t, want, columns, name)
+		}
 	})
 }
