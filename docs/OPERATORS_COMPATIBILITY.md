@@ -214,10 +214,12 @@ Some differences come from a database's configuration, its storage or its
 types, not from the SQL vessel writes. For each, what vessel does: renders the
 same, refuses, or cannot help.
 
-- **Version floors.** Vessel is tested on MySQL 8.0, PostgreSQL 15, MSSQL 2022
-  and SQLite through `modernc.org/sqlite` v1.64.0, and relies on
-  them: window functions, `IS NOT DISTINCT FROM` on MSSQL, `DATETRUNC`.
-  Older versions are not supported.
+- **Versions.** Vessel supports PostgreSQL 15 and later, MySQL 8.0 and later,
+  MSSQL 2022 and later, and SQLite through `modernc.org/sqlite` v1.64.0. It
+  relies on what those have: window functions, `IS NOT DISTINCT FROM` on MSSQL,
+  `DATETRUNC`. Older versions are not supported. CI runs the oldest of each; the
+  integration tests also passed on PostgreSQL 18 and 19, MySQL 8.4 and 9.7, and
+  MSSQL 2025 in December 2026.
 - **Collation.** The test MySQL (`utf8mb4_0900_ai_ci`) and MSSQL (`..._CI_AS`)
   collations ignore case. Only the MySQL collation also ignores accents.
   `cdt.Compare(cdt.Col("email"), "=", "Ann@x.io")` matches `ann@x.io` on

@@ -58,7 +58,7 @@ Related to #(issue number)
 - [ ] Tested against MySQL 8.0+
 - [ ] Tested against PostgreSQL 15+
 - [ ] Tested against SQLite
-- [ ] Tested against MSSQL 2022
+- [ ] Tested against MSSQL 2022+
 - [ ] All existing tests pass
 
 ## File Changes Summary
@@ -93,7 +93,7 @@ Related to #(issue number)
 - [ ] MySQL 8.0+
 - [ ] PostgreSQL 15+
 - [ ] SQLite (all versions)
-- [ ] MSSQL 2022
+- [ ] MSSQL 2022+
 
 ## Breaking Changes
 

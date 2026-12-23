@@ -6,7 +6,7 @@ routing, priority-based selection, async operations, and error handling.
 ## Prerequisites
 
 - Go 1.20+
-- PostgreSQL 12+ running locally
+- PostgreSQL 15+ running locally
 - Three PostgreSQL databases on different ports (for replication simulation)
 
 ### Setup PostgreSQL for Examples

@@ -181,7 +181,7 @@ Supported database versions in tests:
 - MySQL 8.0+
 - PostgreSQL 15+
 - SQLite (latest)
-- MSSQL 2022
+- MSSQL 2022+
 
 ## Code Style
 
