@@ -5,6 +5,16 @@ All notable changes to Vessel are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`CopyTo`** (#75) on `DB` and `Tx` streams a PostgreSQL `COPY ... TO STDOUT` into
+  an `io.Writer`, in the transaction that locked or wrote the rows when called on a
+  `Tx`. The other databases have no such statement and return an error wrapping the
+  new `dberror.ErrUnsupported`. **Breaking** for a type of your own that implements
+  `DB` or `Tx`: it needs the method.
+
 ## [0.6.0] - 2026-12-23
 
 ### Upgrading from 0.5.2

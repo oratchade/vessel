@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"time"
@@ -511,6 +512,25 @@ type namedLocker interface {
 	TryLockNamed(ctx context.Context, key string) (bool, error)
 }
 
+// copier streams a result in the database's own text format.
+type copier interface {
+	// CopyTo runs a PostgreSQL COPY ... TO STDOUT statement, streams its output
+	// into w and returns the number of rows. In a transaction it sees what the
+	// transaction wrote, locked and set.
+	//
+	// sql is raw SQL, as in QueryRaw, and COPY takes no parameters: quote
+	// identifiers yourself and never put a value from outside into it. It must be a
+	// COPY ... TO STDOUT: any other statement runs and writes nothing, and a
+	// COPY ... FROM STDIN waits until ctx ends.
+	//
+	// An error from w stops the copy and is returned wrapped; w then holds part of
+	// the output, and a transaction can still be rolled back. If the server cannot be
+	// told to stop, the connection is closed instead, which rolls back too, and
+	// Rollback reports it closed. The other databases have no such statement: the
+	// error wraps dberror.ErrUnsupported, and nothing is sent.
+	CopyTo(ctx context.Context, w io.Writer, sql string) (int64, error)
+}
+
 // healthCheck provides connection health diagnostics and monitoring.
 type healthCheck interface {
 	// Ping checks the database connection.
@@ -547,6 +567,7 @@ type DB interface {
 	writer
 	upserter
 	introspector
+	copier
 	transactional
 	healthCheck
 	closer
@@ -558,6 +579,7 @@ type Tx interface {
 	writer
 	upserter
 	introspector
+	copier
 	savepointer
 	namedLocker
 

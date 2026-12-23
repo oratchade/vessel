@@ -53,6 +53,11 @@ var (
 	// timeout. It is detected on PostgreSQL (SQLSTATE 55P03), MySQL (error 3572)
 	// and MSSQL (error 1222).
 	ErrLockNotAvailable = errors.New("lock not available")
+
+	// ErrUnsupported is returned when the database cannot do what was asked.
+	// Nothing was sent to it. An expression or a clause that a dialect cannot
+	// render is condition.ErrUnsupportedFeature instead.
+	ErrUnsupported = errors.New("not supported by this database")
 )
 
 // ErrorMapper is the interface for mapping database-specific errors to sentinel errors.

@@ -14,6 +14,7 @@ type Capabilities struct {
 	JoinedUpdate           bool
 	JoinedDelete           bool
 	JoinedDeleteWithUsing  bool
+	CopyTo                 bool
 	MutationOrderLimitName string
 }
 

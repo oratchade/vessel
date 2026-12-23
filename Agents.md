@@ -149,6 +149,9 @@ entries are new in v0.6.0.
   `FromSelect` take one: do not reach for `RawExpr` to write a subquery.
 - **`v1.Tx` has `LockNamed` and `TryLockNamed`**; row locks are `ForUpdate`,
   `ForShare`, `SkipLocked` and `NoWait` on a SELECT inside a transaction.
+- **What a database cannot do at all is `dberror.ErrUnsupported`** (`CopyTo` outside
+  PostgreSQL); an expression or clause it cannot render stays
+  `condition.ErrUnsupportedFeature`.
 - Times are UTC on every database: sessions, stored values and values read back.
 
 ---

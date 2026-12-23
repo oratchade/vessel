@@ -314,6 +314,7 @@ SQL:
 
 - `DB.QueryRaw`
 - `DB.Exec`
+- `DB.CopyTo`
 - `ColumnRaw`
 - `ColumnRawAs`
 - `HavingRaw`

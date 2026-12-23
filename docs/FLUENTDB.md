@@ -602,6 +602,32 @@ always true, even when another transaction asked for the same name. Don't rely o
 either to keep two processes from doing the same work there. Write a row first
 instead: only one transaction can write at a time.
 
+## Streaming an Export
+
+`CopyTo` runs a PostgreSQL `COPY ... TO STDOUT` and streams its output, whatever its
+size, in the database's own format: `COPY ... FROM` loads it back unchanged. In a
+transaction it sees that transaction's rows, locks and settings:
+
+```go
+err := database.WithTransaction(ctx, func(tx db.Tx) error {
+    if _, err := tx.Exec(ctx, "SET LOCAL TIME ZONE 'UTC'"); err != nil {
+        return err
+    }
+    rows, err := tx.CopyTo(ctx, file,
+        "COPY (SELECT * FROM events_2025) TO STDOUT WITH (FORMAT csv, HEADER true)")
+    if err != nil {
+        return err
+    }
+    log.Printf("archived %d rows", rows)
+    return nil
+})
+```
+
+The statement is raw SQL and takes no parameters: quote identifiers yourself and
+keep values from outside out of it. If the writer fails, the copy stops, its error
+is returned and the transaction can still roll back; what was written so far is
+incomplete. MySQL, SQLite and MSSQL return `dberror.ErrUnsupported`.
+
 ## Production Practices
 
 - Put timeouts or deadlines on contexts passed to fluent terminal methods.

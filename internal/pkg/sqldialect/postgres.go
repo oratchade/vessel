@@ -94,5 +94,6 @@ func (d PostgresDialect) Capabilities() Capabilities {
 		JoinedUpdate:          true,
 		JoinedDelete:          true,
 		JoinedDeleteWithUsing: true,
+		CopyTo:                true,
 	}
 }

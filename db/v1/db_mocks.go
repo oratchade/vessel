@@ -7,6 +7,7 @@ package v1
 
 import (
 	context "context"
+	io "io"
 	reflect "reflect"
 
 	gomock "github.com/golang/mock/gomock"
@@ -694,6 +695,44 @@ func (mr *MocknamedLockerMockRecorder) TryLockNamed(ctx, key interface{}) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TryLockNamed", reflect.TypeOf((*MocknamedLocker)(nil).TryLockNamed), ctx, key)
 }
 
+// Mockcopier is a mock of copier interface.
+type Mockcopier struct {
+	ctrl     *gomock.Controller
+	recorder *MockcopierMockRecorder
+}
+
+// MockcopierMockRecorder is the mock recorder for Mockcopier.
+type MockcopierMockRecorder struct {
+	mock *Mockcopier
+}
+
+// NewMockcopier creates a new mock instance.
+func NewMockcopier(ctrl *gomock.Controller) *Mockcopier {
+	mock := &Mockcopier{ctrl: ctrl}
+	mock.recorder = &MockcopierMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *Mockcopier) EXPECT() *MockcopierMockRecorder {
+	return m.recorder
+}
+
+// CopyTo mocks base method.
+func (m *Mockcopier) CopyTo(ctx context.Context, w io.Writer, sql string) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CopyTo", ctx, w, sql)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CopyTo indicates an expected call of CopyTo.
+func (mr *MockcopierMockRecorder) CopyTo(ctx, w, sql interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CopyTo", reflect.TypeOf((*Mockcopier)(nil).CopyTo), ctx, w, sql)
+}
+
 // MockhealthCheck is a mock of healthCheck interface.
 type MockhealthCheck struct {
 	ctrl     *gomock.Controller
@@ -838,6 +877,21 @@ func (m *MockDB) Close() error {
 func (mr *MockDBMockRecorder) Close() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Close", reflect.TypeOf((*MockDB)(nil).Close))
+}
+
+// CopyTo mocks base method.
+func (m *MockDB) CopyTo(ctx context.Context, w io.Writer, sql string) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CopyTo", ctx, w, sql)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CopyTo indicates an expected call of CopyTo.
+func (mr *MockDBMockRecorder) CopyTo(ctx, w, sql interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CopyTo", reflect.TypeOf((*MockDB)(nil).CopyTo), ctx, w, sql)
 }
 
 // Delete mocks base method.
@@ -1281,6 +1335,21 @@ func (m *MockTx) Commit(ctx context.Context) error {
 func (mr *MockTxMockRecorder) Commit(ctx interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Commit", reflect.TypeOf((*MockTx)(nil).Commit), ctx)
+}
+
+// CopyTo mocks base method.
+func (m *MockTx) CopyTo(ctx context.Context, w io.Writer, sql string) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CopyTo", ctx, w, sql)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CopyTo indicates an expected call of CopyTo.
+func (mr *MockTxMockRecorder) CopyTo(ctx, w, sql interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CopyTo", reflect.TypeOf((*MockTx)(nil).CopyTo), ctx, w, sql)
 }
 
 // Delete mocks base method.
