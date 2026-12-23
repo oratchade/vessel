@@ -1246,7 +1246,7 @@ func TestInsertBuilderInsertAndFetch(t *testing.T) {
 	db.EXPECT().Insert(context.Background(), "asset_sessions", data, nil).
 		Return(&v1.ExecResult{RowsAffected: 1}, nil)
 	db.EXPECT().
-		Get(context.Background(), "asset_sessions", cdt.Cols("id", "status"), nil, gomock.Any(), nil).
+		Get(gomock.Any(), "asset_sessions", cdt.Cols("id", "status"), nil, gomock.Any(), nil).
 		DoAndReturn(func(_ context.Context, _ string, _ []cdt.Expression, _ []cdt.Join, cond cdt.Condition, _ *options.QueryOptions) ([]map[string]any, error) {
 			sql, args, err := cond.ToSQL(testDialect{}, 1)
 			require.NoError(t, err)
@@ -1274,7 +1274,7 @@ func TestInsertBuilderInsertAndFetchWithTx(t *testing.T) {
 	data := map[string]any{"id": "asset-session-1"}
 	tx.EXPECT().Insert(context.Background(), "asset_sessions", data, nil).
 		Return(&v1.ExecResult{RowsAffected: 1}, nil)
-	tx.EXPECT().Get(context.Background(), "asset_sessions", cdt.Cols("*"), nil, gomock.Any(), nil).
+	tx.EXPECT().Get(gomock.Any(), "asset_sessions", cdt.Cols("*"), nil, gomock.Any(), nil).
 		Return([]map[string]any{{"id": "asset-session-1"}}, nil)
 
 	row, err := fluentDB.Insert().

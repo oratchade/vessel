@@ -10,6 +10,7 @@ import (
 	"time"
 
 	db "tounilab.com/vessel/db/v1"
+	"tounilab.com/vessel/internal/pkg/primary"
 	"tounilab.com/vessel/internal/redact"
 	"tounilab.com/vessel/manager/v1/config"
 	"tounilab.com/vessel/pkg/query/condition"
@@ -166,7 +167,7 @@ func (dm *DBManager) enqueueRead(
 		return nil, fmt.Errorf("%s: %w", operation, err)
 	}
 
-	dbEntry := dm.readEntry()
+	dbEntry := dm.readEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-only database entries available")
 	}
@@ -846,7 +847,7 @@ func (dm *DBManager) GetAsync(
 		return nil, fmt.Errorf("GetAsync: %w", err)
 	}
 
-	dbEntry := dm.readEntry()
+	dbEntry := dm.readEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-only database entries available")
 	}
@@ -886,7 +887,7 @@ func (dm *DBManager) GetRawAsync(
 		return nil, fmt.Errorf("GetRawAsync: %w", err)
 	}
 
-	dbEntry := dm.readEntry()
+	dbEntry := dm.readEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-only database entries available")
 	}
@@ -925,7 +926,7 @@ func (dm *DBManager) GetByIDAsync(
 		return nil, fmt.Errorf("GetByIDAsync: %w", err)
 	}
 
-	dbEntry := dm.readEntry()
+	dbEntry := dm.readEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-only database entries available")
 	}
@@ -963,7 +964,7 @@ func (dm *DBManager) GetByIDRawAsync(
 		return nil, fmt.Errorf("GetByIDRawAsync: %w", err)
 	}
 
-	dbEntry := dm.readEntry()
+	dbEntry := dm.readEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-only database entries available")
 	}
@@ -1148,7 +1149,7 @@ func (dm *DBManager) QueryAsync(ctx context.Context, query string, args ...any) 
 		return nil, fmt.Errorf("QueryAsync: %w", err)
 	}
 
-	dbEntry := dm.readEntry()
+	dbEntry := dm.readEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-only database entries available")
 	}
@@ -1178,7 +1179,7 @@ func (dm *DBManager) QueryRawAsync(ctx context.Context, query string, args ...an
 		return nil, fmt.Errorf("QueryRawAsync: %w", err)
 	}
 
-	dbEntry := dm.readEntry()
+	dbEntry := dm.readEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-only database entries available")
 	}
@@ -1199,7 +1200,12 @@ func (dm *DBManager) QueryRawAsync(ctx context.Context, query string, args ...an
 	return q.ResponseCh, nil
 }
 
-func (dm *DBManager) readEntry() *DBEntry {
+func (dm *DBManager) readEntry(ctx context.Context) *DBEntry {
+	if primary.IsRead(ctx) {
+		if entry := dm.readWriteEntry(); entry != nil {
+			return entry
+		}
+	}
 	dbEntry := dm.readOnlyEntry()
 	if dbEntry == nil {
 		dbEntry = dm.readWriteEntry()

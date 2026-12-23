@@ -126,7 +126,7 @@ func (dm *DBManager) Explain(ctx context.Context, query string, args ...any) (*d
 	if err := dm.ensureRunning(); err != nil {
 		return nil, fmt.Errorf("Explain: %w", err)
 	}
-	entry := dm.readEntry()
+	entry := dm.readEntry(ctx)
 	if entry == nil {
 		return nil, fmt.Errorf("Explain: no database entries available")
 	}
