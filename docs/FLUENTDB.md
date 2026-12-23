@@ -613,10 +613,12 @@ exists, err = database.DatabaseExists(ctx, "tenant_42")
 Give a name as the database stores it: PostgreSQL folds an unquoted `CREATE TABLE
 Companies` to `companies`. Tables and views of the connection's own schema count,
 temporary ones do not, and a missing table has no columns rather than an error.
-PostgreSQL lists only what the user may use. `Type` is the database's own name for
+MySQL and MSSQL list only what the user may use. `Type` is the database's own name for
 the type, so compare it per dialect.
 
-On SQLite a database is a file beside the connection's own, with its extension.
+On SQLite a database is a file beside the connection's own, with its extension. If that has
+none, a name ending in `-journal`, `-wal` or `-shm` is refused: SQLite gives those
+names to files of its own.
 
 ## Creating and Dropping Databases
 

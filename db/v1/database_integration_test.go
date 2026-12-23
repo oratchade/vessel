@@ -265,6 +265,18 @@ func TestSQLiteDropsOnlyDatabases(t *testing.T) {
 	left, err := filepath.Glob(filepath.Join(folder, "gone*"))
 	require.NoError(t, err)
 	assert.Empty(t, left)
+
+	// Dropping "main" would remove "main-wal", which could then be a database, or ours.
+	for _, name := range []string{"main-wal", "main-shm", "main-journal", "main-WAL"} {
+		require.ErrorContains(t, db.CreateDatabase(ctx, name, nil), "beside another database", name)
+	}
+	side, err := v1.NewDB(v1.SQLiteConfig{FilePath: filepath.Join(folder, "main-wal")}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = side.Close() })
+	_, err = side.Exec(ctx, "CREATE TABLE t (id INTEGER)")
+	require.NoError(t, err)
+	require.Error(t, side.DropDatabase(ctx, "main", &options.DropDatabase{IfExists: true}))
+	assert.FileExists(t, filepath.Join(folder, "main-wal"))
 }
 
 // A forced drop closes the database to everyone first, and can still be refused.

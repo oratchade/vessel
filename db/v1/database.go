@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"tounilab.com/vessel/db/v1/dberror"
@@ -99,11 +101,25 @@ func (m *SQLITE) databaseFile(ctx context.Context, name string) (folder *os.Root
 			"sqlite: a database in memory has no folder for others: %w", dberror.ErrUnsupported)
 	}
 	own = found[0].File
+	if filepath.Ext(own) == "" && (sqliteSideFile(name) || sqliteSideFile(filepath.Base(own))) {
+		return nil, "", "", fmt.Errorf("sqlite: without a file extension, a name ending in %s is the name of "+
+			"a file SQLite keeps beside another database", strings.Join(sqliteSuffixes(), ", "))
+	}
 	folder, err = os.OpenRoot(filepath.Dir(own))
 	if err != nil {
 		return nil, "", "", fmt.Errorf("sqlite: %w", err)
 	}
 	return folder, name + filepath.Ext(own), own, nil
+}
+
+// sqliteSuffixes are what SQLite adds to a database's file name for its own files.
+func sqliteSuffixes() []string { return []string{"-journal", "-wal", "-shm"} }
+
+// sqliteSideFile ignores case, as some file systems do.
+func sqliteSideFile(name string) bool {
+	return slices.ContainsFunc(sqliteSuffixes(), func(suffix string) bool {
+		return strings.HasSuffix(strings.ToLower(name), suffix)
+	})
 }
 
 var errOwnDatabase = errors.New("this connection's own database cannot be dropped")
@@ -298,7 +314,7 @@ func removeSQLiteFile(folder *os.Root, file, own string) error {
 	}
 	// The database last: a journal left behind would be played into the next file of
 	// that name.
-	for _, suffix := range []string{"-journal", "-wal", "-shm"} {
+	for _, suffix := range sqliteSuffixes() {
 		if err := folder.Remove(file + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("remove the file: %w", err)
 		}
