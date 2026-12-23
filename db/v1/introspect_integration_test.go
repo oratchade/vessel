@@ -153,6 +153,20 @@ func TestSchemaSQLiteColumns(t *testing.T) {
 		found, err := db.TableExists(ctx, "VESSEL_LITE")
 		require.NoError(t, err)
 		assert.True(t, found)
+
+		// SQLite's own tables and functions are not the database's.
+		for _, name := range []string{"sqlite_master", "json_each", "pragma_table_info"} {
+			columns, err := db.Columns(ctx, name)
+			require.NoError(t, err)
+			assert.Empty(t, columns, name)
+		}
+		_, _ = db.Exec(ctx, "DROP TABLE vessel_search")
+		_, err = db.Exec(ctx, "CREATE VIRTUAL TABLE vessel_search USING fts5(body)")
+		require.NoError(t, err)
+		t.Cleanup(func() { _, _ = db.Exec(ctx, "DROP TABLE vessel_search") })
+		columns, err := db.Columns(ctx, "vessel_search")
+		require.NoError(t, err)
+		assert.Equal(t, []v1.Column{{"body", "", true}}, columns, "without the hidden ones")
 	})
 }
 

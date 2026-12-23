@@ -37,8 +37,9 @@ WHERE type IN ('table', 'view') AND name = ? COLLATE NOCASE`,
 // columnsSQL reads pg_class on PostgreSQL: information_schema leaves materialized views
 // out, and tables the user has no right to. On SQLite it reads table_xinfo, because
 // table_info leaves generated columns out; that also lists the hidden columns of a
-// virtual table (1). A primary key without an index is the row's own number, which is
-// never NULL; "notnull" does not say so.
+// virtual table (1), and what SQLite has of its own, such as json_each. A primary key
+// without an index is the row's own number, which is never NULL; "notnull" does not
+// say so.
 func columnsSQL() RawBy {
 	return RawBy{
 		cdt.DialectPostgres: `SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
@@ -58,7 +59,8 @@ WHERE TABLE_SCHEMA = SCHEMA_NAME() AND TABLE_NAME = @p1 ORDER BY ORDINAL_POSITIO
 		cdt.DialectSQLite: `SELECT name, LOWER(TRIM(SUBSTR(type, 1, INSTR(type || '(', '(') - 1))) AS type,
 CASE WHEN "notnull" = 1 OR pk = 1 AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, 'main') WHERE origin = 'pk')
 THEN 0 ELSE 1 END AS nullable
-FROM pragma_table_xinfo(?1, 'main') WHERE hidden <> 1 ORDER BY cid`,
+FROM pragma_table_xinfo(?1, 'main') WHERE hidden <> 1 AND EXISTS (SELECT 1 FROM main.sqlite_master
+WHERE type IN ('table', 'view') AND name = ?1 COLLATE NOCASE) ORDER BY cid`,
 	}
 }
 
