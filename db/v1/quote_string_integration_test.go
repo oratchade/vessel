@@ -4,6 +4,7 @@ package v1_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,6 +31,7 @@ func TestQuotedLiteralsReadBackAsWritten(t *testing.T) {
 	}
 	// PostgreSQL reads a backslash as an escape too when a server turns
 	// standard_conforming_strings off: one connection, so the setting holds.
+	// PostgreSQL 19 no longer lets it be turned off.
 	for _, testDB := range fluentMatrixDatabases() {
 		if testDB.name != "PostgreSQL" {
 			continue
@@ -49,6 +51,9 @@ func readBack(t *testing.T, testDB fluentMatrixDB, dialect cdt.SQLDialect, value
 	defer db.Close()
 	for _, stmt := range setup {
 		_, err := db.Exec(context.Background(), stmt)
+		if err != nil && strings.Contains(err.Error(), "SQLSTATE 0A000") {
+			t.Skipf("this server does not support %q", stmt)
+		}
 		require.NoError(t, err)
 	}
 	for _, value := range values {
