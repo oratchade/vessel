@@ -77,3 +77,55 @@ func TestSchemaCallsHaveADeadline(t *testing.T) {
 	require.NoError(t, dm.DropDatabase(ctx, "x", nil))
 	assert.InDelta(t, time.Hour, d.left, float64(time.Second), "the caller's own wins")
 }
+
+// routedDB keeps the calls it got.
+type routedDB struct {
+	db.DB
+	calls []string
+}
+
+func (r *routedDB) TableExists(context.Context, string) (bool, error) {
+	r.calls = append(r.calls, "TableExists")
+	return true, nil
+}
+
+func (r *routedDB) Columns(context.Context, string) ([]db.Column, error) {
+	r.calls = append(r.calls, "Columns")
+	return nil, nil
+}
+
+func (r *routedDB) DatabaseExists(context.Context, string) (bool, error) {
+	r.calls = append(r.calls, "DatabaseExists")
+	return true, nil
+}
+
+func (r *routedDB) CreateDatabase(context.Context, string, *options.CreateDatabase) error {
+	r.calls = append(r.calls, "CreateDatabase")
+	return nil
+}
+
+func (r *routedDB) DropDatabase(context.Context, string, *options.DropDatabase) error {
+	r.calls = append(r.calls, "DropDatabase")
+	return nil
+}
+
+// A replica may be another server: databases are the primary's.
+func TestSchemaCallsReachTheRightDatabase(t *testing.T) {
+	ctx := context.Background()
+	primary, replica := &routedDB{}, &routedDB{}
+	dm := &DBManager{
+		readWriteEntries: map[string]*DBEntry{"a": {db: primary}},
+		readOnlyEntries:  map[string]*DBEntry{"b": {db: replica}},
+	}
+	dm.lifecycle.store(lifecycleStarted)
+	_, err := dm.TableExists(ctx, "x")
+	require.NoError(t, err)
+	_, err = dm.Columns(ctx, "x")
+	require.NoError(t, err)
+	_, err = dm.DatabaseExists(ctx, "x")
+	require.NoError(t, err)
+	require.NoError(t, dm.CreateDatabase(ctx, "x", nil))
+	require.NoError(t, dm.DropDatabase(ctx, "x", nil))
+	assert.Equal(t, []string{"TableExists", "Columns"}, replica.calls)
+	assert.Equal(t, []string{"DatabaseExists", "CreateDatabase", "DropDatabase"}, primary.calls)
+}

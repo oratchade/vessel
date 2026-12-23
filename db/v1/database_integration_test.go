@@ -263,6 +263,7 @@ func TestSQLiteDropsOnlyDatabases(t *testing.T) {
 	require.NoError(t, db.CreateDatabase(ctx, "gone", nil))
 	write("gone-wal", "left by a crash")
 	write("gone-journal", "left by a crash")
+	write("gone-shm", "left by a crash")
 	require.NoError(t, db.DropDatabase(ctx, "gone", nil))
 	left, err := filepath.Glob(filepath.Join(folder, "gone*"))
 	require.NoError(t, err)
@@ -279,6 +280,19 @@ func TestSQLiteDropsOnlyDatabases(t *testing.T) {
 	require.NoError(t, err)
 	require.Error(t, side.DropDatabase(ctx, "main", &options.DropDatabase{IfExists: true}))
 	assert.FileExists(t, filepath.Join(folder, "main-wal"))
+
+	// Without its own file it cannot tell which one that is. A connection that is kept
+	// does not make the file again.
+	folder = t.TempDir()
+	kept, err := v1.NewDB(v1.SQLiteConfig{FilePath: filepath.Join(folder, "own"), MaxOpenConns: 1, MaxIdleConns: 1}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = kept.Close() })
+	_, err = kept.Exec(ctx, "CREATE TABLE t (id INTEGER)")
+	require.NoError(t, err)
+	require.NoError(t, kept.CreateDatabase(ctx, "other", nil))
+	require.NoError(t, os.Remove(filepath.Join(folder, "own")))
+	require.Error(t, kept.DropDatabase(ctx, "other", &options.DropDatabase{IfExists: true}))
+	assert.FileExists(t, filepath.Join(folder, "other"))
 }
 
 // A forced drop closes the database to everyone first, and can still be refused.

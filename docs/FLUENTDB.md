@@ -618,7 +618,7 @@ the type, so compare it per dialect.
 
 On SQLite a database is a file beside the connection's own, with its extension. If that has
 none, a name ending in `-journal`, `-wal` or `-shm` is refused: SQLite gives those
-names to files of its own.
+names to files of its own. A new file is readable by its owner only.
 
 ## Creating and Dropping Databases
 
