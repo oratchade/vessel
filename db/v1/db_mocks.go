@@ -695,6 +695,83 @@ func (mr *MocknamedLockerMockRecorder) TryLockNamed(ctx, key interface{}) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TryLockNamed", reflect.TypeOf((*MocknamedLocker)(nil).TryLockNamed), ctx, key)
 }
 
+// MockdialectRunner is a mock of dialectRunner interface.
+type MockdialectRunner struct {
+	ctrl     *gomock.Controller
+	recorder *MockdialectRunnerMockRecorder
+}
+
+// MockdialectRunnerMockRecorder is the mock recorder for MockdialectRunner.
+type MockdialectRunnerMockRecorder struct {
+	mock *MockdialectRunner
+}
+
+// NewMockdialectRunner creates a new mock instance.
+func NewMockdialectRunner(ctrl *gomock.Controller) *MockdialectRunner {
+	mock := &MockdialectRunner{ctrl: ctrl}
+	mock.recorder = &MockdialectRunnerMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockdialectRunner) EXPECT() *MockdialectRunnerMockRecorder {
+	return m.recorder
+}
+
+// Dialect mocks base method.
+func (m *MockdialectRunner) Dialect() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Dialect")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// Dialect indicates an expected call of Dialect.
+func (mr *MockdialectRunnerMockRecorder) Dialect() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Dialect", reflect.TypeOf((*MockdialectRunner)(nil).Dialect))
+}
+
+// ExecFor mocks base method.
+func (m *MockdialectRunner) ExecFor(ctx context.Context, by RawBy, args ...any) (*ExecResult, error) {
+	m.ctrl.T.Helper()
+	varargs := []interface{}{ctx, by}
+	for _, a := range args {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "ExecFor", varargs...)
+	ret0, _ := ret[0].(*ExecResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ExecFor indicates an expected call of ExecFor.
+func (mr *MockdialectRunnerMockRecorder) ExecFor(ctx, by interface{}, args ...interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]interface{}{ctx, by}, args...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExecFor", reflect.TypeOf((*MockdialectRunner)(nil).ExecFor), varargs...)
+}
+
+// QueryRawFor mocks base method.
+func (m *MockdialectRunner) QueryRawFor(ctx context.Context, by RawBy, args ...any) (*RowsAdapter, error) {
+	m.ctrl.T.Helper()
+	varargs := []interface{}{ctx, by}
+	for _, a := range args {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "QueryRawFor", varargs...)
+	ret0, _ := ret[0].(*RowsAdapter)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// QueryRawFor indicates an expected call of QueryRawFor.
+func (mr *MockdialectRunnerMockRecorder) QueryRawFor(ctx, by interface{}, args ...interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]interface{}{ctx, by}, args...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryRawFor", reflect.TypeOf((*MockdialectRunner)(nil).QueryRawFor), varargs...)
+}
+
 // Mockcopier is a mock of copier interface.
 type Mockcopier struct {
 	ctrl     *gomock.Controller
@@ -925,6 +1002,20 @@ func (mr *MockDBMockRecorder) DeleteQuery(table, joins, conditions, opts interfa
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteQuery", reflect.TypeOf((*MockDB)(nil).DeleteQuery), table, joins, conditions, opts)
 }
 
+// Dialect mocks base method.
+func (m *MockDB) Dialect() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Dialect")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// Dialect indicates an expected call of Dialect.
+func (mr *MockDBMockRecorder) Dialect() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Dialect", reflect.TypeOf((*MockDB)(nil).Dialect))
+}
+
 // Exec mocks base method.
 func (m *MockDB) Exec(ctx context.Context, query string, args ...any) (*ExecResult, error) {
 	m.ctrl.T.Helper()
@@ -943,6 +1034,26 @@ func (mr *MockDBMockRecorder) Exec(ctx, query interface{}, args ...interface{}) 
 	mr.mock.ctrl.T.Helper()
 	varargs := append([]interface{}{ctx, query}, args...)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Exec", reflect.TypeOf((*MockDB)(nil).Exec), varargs...)
+}
+
+// ExecFor mocks base method.
+func (m *MockDB) ExecFor(ctx context.Context, by RawBy, args ...any) (*ExecResult, error) {
+	m.ctrl.T.Helper()
+	varargs := []interface{}{ctx, by}
+	for _, a := range args {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "ExecFor", varargs...)
+	ret0, _ := ret[0].(*ExecResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ExecFor indicates an expected call of ExecFor.
+func (mr *MockDBMockRecorder) ExecFor(ctx, by interface{}, args ...interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]interface{}{ctx, by}, args...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExecFor", reflect.TypeOf((*MockDB)(nil).ExecFor), varargs...)
 }
 
 // Explain mocks base method.
@@ -1188,6 +1299,26 @@ func (mr *MockDBMockRecorder) QueryRaw(ctx, query interface{}, args ...interface
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryRaw", reflect.TypeOf((*MockDB)(nil).QueryRaw), varargs...)
 }
 
+// QueryRawFor mocks base method.
+func (m *MockDB) QueryRawFor(ctx context.Context, by RawBy, args ...any) (*RowsAdapter, error) {
+	m.ctrl.T.Helper()
+	varargs := []interface{}{ctx, by}
+	for _, a := range args {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "QueryRawFor", varargs...)
+	ret0, _ := ret[0].(*RowsAdapter)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// QueryRawFor indicates an expected call of QueryRawFor.
+func (mr *MockDBMockRecorder) QueryRawFor(ctx, by interface{}, args ...interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]interface{}{ctx, by}, args...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryRawFor", reflect.TypeOf((*MockDB)(nil).QueryRawFor), varargs...)
+}
+
 // Update mocks base method.
 func (m *MockDB) Update(ctx context.Context, table string, data map[string]any, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*ExecResult, error) {
 	m.ctrl.T.Helper()
@@ -1383,6 +1514,20 @@ func (mr *MockTxMockRecorder) DeleteQuery(table, joins, conditions, opts interfa
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteQuery", reflect.TypeOf((*MockTx)(nil).DeleteQuery), table, joins, conditions, opts)
 }
 
+// Dialect mocks base method.
+func (m *MockTx) Dialect() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Dialect")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// Dialect indicates an expected call of Dialect.
+func (mr *MockTxMockRecorder) Dialect() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Dialect", reflect.TypeOf((*MockTx)(nil).Dialect))
+}
+
 // Exec mocks base method.
 func (m *MockTx) Exec(ctx context.Context, query string, args ...any) (*ExecResult, error) {
 	m.ctrl.T.Helper()
@@ -1401,6 +1546,26 @@ func (mr *MockTxMockRecorder) Exec(ctx, query interface{}, args ...interface{}) 
 	mr.mock.ctrl.T.Helper()
 	varargs := append([]interface{}{ctx, query}, args...)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Exec", reflect.TypeOf((*MockTx)(nil).Exec), varargs...)
+}
+
+// ExecFor mocks base method.
+func (m *MockTx) ExecFor(ctx context.Context, by RawBy, args ...any) (*ExecResult, error) {
+	m.ctrl.T.Helper()
+	varargs := []interface{}{ctx, by}
+	for _, a := range args {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "ExecFor", varargs...)
+	ret0, _ := ret[0].(*ExecResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ExecFor indicates an expected call of ExecFor.
+func (mr *MockTxMockRecorder) ExecFor(ctx, by interface{}, args ...interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]interface{}{ctx, by}, args...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExecFor", reflect.TypeOf((*MockTx)(nil).ExecFor), varargs...)
 }
 
 // Explain mocks base method.
@@ -1629,6 +1794,26 @@ func (mr *MockTxMockRecorder) QueryRaw(ctx, query interface{}, args ...interface
 	mr.mock.ctrl.T.Helper()
 	varargs := append([]interface{}{ctx, query}, args...)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryRaw", reflect.TypeOf((*MockTx)(nil).QueryRaw), varargs...)
+}
+
+// QueryRawFor mocks base method.
+func (m *MockTx) QueryRawFor(ctx context.Context, by RawBy, args ...any) (*RowsAdapter, error) {
+	m.ctrl.T.Helper()
+	varargs := []interface{}{ctx, by}
+	for _, a := range args {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "QueryRawFor", varargs...)
+	ret0, _ := ret[0].(*RowsAdapter)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// QueryRawFor indicates an expected call of QueryRawFor.
+func (mr *MockTxMockRecorder) QueryRawFor(ctx, by interface{}, args ...interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]interface{}{ctx, by}, args...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryRawFor", reflect.TypeOf((*MockTx)(nil).QueryRawFor), varargs...)
 }
 
 // ReleaseSavepoint mocks base method.

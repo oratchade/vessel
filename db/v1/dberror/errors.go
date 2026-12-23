@@ -58,6 +58,10 @@ var (
 	// Nothing was sent to it. An expression or a clause that a dialect cannot
 	// render is condition.ErrUnsupportedFeature instead.
 	ErrUnsupported = errors.New("not supported by this database")
+
+	// ErrUnsupportedDialect is returned by QueryRawFor and ExecFor when they were
+	// given no statement for the database. It is an ErrUnsupported.
+	ErrUnsupportedDialect = fmt.Errorf("no statement for this dialect: %w", ErrUnsupported)
 )
 
 // ErrorMapper is the interface for mapping database-specific errors to sentinel errors.

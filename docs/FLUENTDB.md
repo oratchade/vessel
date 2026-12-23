@@ -602,6 +602,24 @@ always true, even when another transaction asked for the same name. Don't rely o
 either to keep two processes from doing the same work there. Write a row first
 instead: only one transaction can write at a time.
 
+## SQL for One Database
+
+Some statements exist on one database only: an extension's functions, a maintenance
+command. `QueryRawFor` and `ExecFor` take one statement per database and refuse to
+run where there is none, instead of failing on a syntax error:
+
+```go
+_, err := database.ExecFor(ctx, db.RawBy{
+    cdt.DialectPostgres: "SELECT drop_chunks($1::regclass, older_than => $2::timestamptz)",
+}, "events", cutoff)
+if errors.Is(err, dberror.ErrUnsupportedDialect) {
+    // This database has no chunks. Nothing was sent.
+}
+```
+
+The arguments are the same for every statement, so number the placeholders in each
+as its database does (`$1`, `?`, `@p1`). `database.Dialect()` returns the key in use.
+
 ## Streaming an Export
 
 `CopyTo` runs a PostgreSQL `COPY ... TO STDOUT` and streams its output, whatever its

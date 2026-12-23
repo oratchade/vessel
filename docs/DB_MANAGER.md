@@ -304,9 +304,9 @@ log.Printf("rows affected=%d", result.RowsAffected)
 Supported synchronous methods:
 
 - `Get`, `GetRaw`, `GetByID`, `GetByIDRaw`
-- `Query`, `QueryRaw`
+- `Query`, `QueryRaw`, `QueryRawFor`
 - `Insert`, `Inserts`, `Upsert`, `Upserts`, `Update`, `Delete`
-- `Exec`, `ExecReturning`
+- `Exec`, `ExecFor`, `ExecReturning`
 - `Ping`, `HealthStatus`
 
 `GetRaw`, `GetByIDRaw`, `QueryRaw`, and `ExecReturning` return

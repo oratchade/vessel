@@ -177,8 +177,8 @@ For production use, prefer one of these options:
 
 - Reuse an existing built-in implementation when the target database is
   wire-compatible and SQL-compatible enough for your workload.
-- Keep dialect-specific queries at the application layer with `DB.QueryRaw` or
-  `DB.Exec`.
+- Keep dialect-specific queries at the application layer with `DB.QueryRawFor` or
+  `DB.ExecFor`.
 - Open a PR if the dialect belongs in Vessel's built-in support matrix.
 
 ## Production Practices

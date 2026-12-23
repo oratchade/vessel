@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **Raw SQL by dialect** (#71). `QueryRawFor` and `ExecFor` on `DB`, `Tx` and the
+  manager take a `v1.RawBy` with one statement per database, and return the new
+  `dberror.ErrUnsupportedDialect`, without sending anything, when there is none for
+  this one. `Dialect()` names the database's SQL. **Breaking** for a type of your own
+  that implements `DB` or `Tx`: it needs the three methods.
 - **`CopyTo`** (#75) on `DB` and `Tx` streams a PostgreSQL `COPY ... TO STDOUT` into
   an `io.Writer`, in the transaction that locked or wrote the rows when called on a
   `Tx`. The other databases have no such statement and return an error wrapping the

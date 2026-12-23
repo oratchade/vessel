@@ -57,6 +57,8 @@ caller-owned inputs and should be trusted or allowlisted.
   `condition.Compare`/`Param` over raw SQL for computed values.
 - Use `ColumnRaw`, `ColumnRawAs`, `HavingRaw`, `RawExpr`, `QueryRaw`, `Exec`,
   and `CopyTo` only for trusted SQL fragments.
+- Run a statement written for some databases only with `QueryRawFor` or `ExecFor`,
+  which refuse it on the others, instead of `QueryRaw` or `Exec`.
 - Use app-generated IDs plus `InsertAndFetch` for portable create-and-fetch
   flows.
 - Pass `TransactionOptions` to `Begin` or `WithTransaction` when isolation

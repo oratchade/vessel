@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 
 	db "tounilab.com/vessel/db/v1"
@@ -119,6 +120,40 @@ func (dm *DBManager) UpsertsQuery(
 	return statement("UpsertsQuery", dm.readWriteEntries, nil, func(d db.DB) (string, []any, error) {
 		return d.UpsertsQuery(table, data, upsert, opts)
 	})
+}
+
+// QueryRawFor is QueryRaw with the statement by holds for the manager's databases.
+// Without one it returns an error wrapping dberror.ErrUnsupportedDialect, and sends
+// nothing.
+func (dm *DBManager) QueryRawFor(ctx context.Context, by db.RawBy, args ...any) (*db.RowsAdapter, error) {
+	// A read can go to any entry, so all of them must share the statement.
+	all := map[string]*DBEntry{}
+	maps.Copy(all, dm.readWriteEntries)
+	maps.Copy(all, dm.readOnlyEntries)
+	query, err := rawFor("QueryRawFor", all, by)
+	if err != nil {
+		return nil, err
+	}
+	return dm.QueryRaw(ctx, query, args...)
+}
+
+// ExecFor is Exec with the statement by holds for the manager's read-write
+// databases. Without one it returns an error wrapping
+// dberror.ErrUnsupportedDialect, and sends nothing.
+func (dm *DBManager) ExecFor(ctx context.Context, by db.RawBy, args ...any) (*db.ExecResult, error) {
+	query, err := rawFor("ExecFor", dm.readWriteEntries, by)
+	if err != nil {
+		return nil, err
+	}
+	return dm.Exec(ctx, query, args...)
+}
+
+func rawFor(operation string, entries map[string]*DBEntry, by db.RawBy) (string, error) {
+	query, _, err := statement(operation, entries, nil, func(d db.DB) (string, []any, error) {
+		query, err := by.For(d.Dialect())
+		return query, nil, err //nolint:wrapcheck // statement wraps it
+	})
+	return query, err
 }
 
 // Explain returns the plan of query on the database a read would go to.

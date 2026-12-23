@@ -152,6 +152,9 @@ entries are new in v0.6.0.
 - **What a database cannot do at all is `dberror.ErrUnsupported`** (`CopyTo` outside
   PostgreSQL); an expression or clause it cannot render stays
   `condition.ErrUnsupportedFeature`.
+- **SQL that only some databases have goes through `QueryRawFor`/`ExecFor`** with a
+  `v1.RawBy` keyed by `condition.DialectPostgres` and the others (`"mssql"`, not the
+  driver name `"sqlserver"`). `db.Dialect()` returns the same names.
 - Times are UTC on every database: sessions, stored values and values read back.
 
 ---

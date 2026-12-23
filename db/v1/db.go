@@ -512,6 +512,19 @@ type namedLocker interface {
 	TryLockNamed(ctx context.Context, key string) (bool, error)
 }
 
+// dialectRunner runs statements that are written for some databases only.
+type dialectRunner interface {
+	// Dialect names the database's SQL: condition.DialectPostgres, DialectMySQL,
+	// DialectSQLite or DialectMSSQL.
+	Dialect() string
+
+	// QueryRawFor is QueryRaw with the statement by holds for this database, and
+	// ExecFor is Exec with it. Without one they return an error wrapping
+	// dberror.ErrUnsupportedDialect and send nothing.
+	QueryRawFor(ctx context.Context, by RawBy, args ...any) (*RowsAdapter, error)
+	ExecFor(ctx context.Context, by RawBy, args ...any) (*ExecResult, error)
+}
+
 // copier streams a result in the database's own text format.
 type copier interface {
 	// CopyTo runs a PostgreSQL COPY ... TO STDOUT statement, streams its output
@@ -568,6 +581,7 @@ type DB interface {
 	upserter
 	introspector
 	copier
+	dialectRunner
 	transactional
 	healthCheck
 	closer
@@ -580,6 +594,7 @@ type Tx interface {
 	upserter
 	introspector
 	copier
+	dialectRunner
 	savepointer
 	namedLocker
 
