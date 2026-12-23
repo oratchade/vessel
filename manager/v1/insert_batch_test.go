@@ -581,6 +581,8 @@ func TestWriteBatchingWorkerFansOutBatchError(t *testing.T) {
 
 	assert.ErrorIs(t, readBatchResponse(t, q1).Error, batchErr)
 	assert.ErrorIs(t, readBatchResponse(t, q2).Error, batchErr)
+	_, insertsCalls, _ := fake.calls()
+	assert.Equal(t, 1, insertsCalls, "a statement that may have run is not sent again")
 }
 
 func TestWriteBatchingWorkerFlushesOnStop(t *testing.T) {

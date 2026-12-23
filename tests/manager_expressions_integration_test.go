@@ -309,3 +309,34 @@ func TestIntegration_ManagerIsolatesUnsupportedInsert(t *testing.T) {
 		})
 	}
 }
+
+// Each insert fits in a statement and the three together do not.
+func TestIntegration_ManagerSplitsABatchThatIsTooLarge(t *testing.T) {
+	limits := map[string]int{"sqlserver": 2098, "sqlite": 32766, "mysql": 65535, "postgres": 65535}
+	for _, testDB := range getFilteredDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			dm, raw := startExpressionManager(t, testDB, batchesOfThree)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			numbers := make([][]any, limits[testDB.driver]/3)
+			for i := range numbers {
+				numbers[i] = []any{i + 1}
+			}
+			lowest := v1.NewFluentDB(raw).SelectFrom(cdt.ValuesTable([]string{"n"}, numbers), "v").
+				ColumnExpr(cdt.Min(cdt.Col("n")), "").Subquery()
+			var pending []<-chan *manager.QueryResponse
+			for id := 10; id < 13; id++ {
+				ch, err := dm.InsertAsync(ctx, managerExprTable, map[string]any{"id": id, "n": lowest}, nil)
+				require.NoError(t, err)
+				pending = append(pending, ch)
+			}
+			for _, ch := range pending {
+				resp := <-ch
+				require.NoError(t, resp.Error)
+				assert.EqualValues(t, 1, resp.ExecData.RowsAffected)
+			}
+			rows, err := raw.Get(ctx, managerExprTable, cdt.Cols("id", "n"), nil, byID(">", 3), orderedBy(cdt.Col("id")))
+			assert.Equal(t, []string{"10|1", "11|1", "12|1"}, cells(t, rows, err, "id", "n"))
+		})
+	}
+}

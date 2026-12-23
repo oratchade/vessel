@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sort"
 	"strings"
@@ -26,13 +27,13 @@ type insertBatch struct {
 // batchable reports whether a write can share one INSERT with those of other
 // callers. One that reads the table it writes cannot: it would not see their
 // rows, and MySQL refuses the statement for all of them.
-func (de *DBEntry) batchable(q *Query) bool {
+func batchable(q *Query) bool {
 	if q.Request != ReqInsert || (q.Data.Opts != nil && q.Data.Opts.Select != nil) {
 		return false
 	}
 	reads := false
-	// A value supported only by another engine must fail for its caller alone.
-	dialect := condition.WithScope(batchDialect(de.db), func(s *scope.Scope) {
+	// Any dialect finds the queries. A value this one cannot render goes alone.
+	dialect := condition.WithScope(sqldialect.PostgresDialect{}, func(s *scope.Scope) {
 		s.Target, s.TargetRead = q.Data.Table, func(bool) { reads = true }
 		s.Raw = func(sql string) { reads = reads || strings.Contains(strings.ToUpper(sql), "SELECT") }
 	})
@@ -44,19 +45,6 @@ func (de *DBEntry) batchable(q *Query) bool {
 		}
 	}
 	return !reads
-}
-
-func batchDialect(database db.DB) condition.SQLDialect {
-	switch database.(type) {
-	case *db.MySQL:
-		return sqldialect.MySQLDialect{}
-	case *db.MSSQL:
-		return sqldialect.MSSQLDialect{}
-	case *db.SQLITE:
-		return sqldialect.SQLiteDialect{}
-	default:
-		return sqldialect.PostgresDialect{}
-	}
 }
 
 func (b *insertBatch) len() int {
@@ -109,6 +97,14 @@ func (b *insertBatch) flush(ctx context.Context, de *DBEntry) {
 
 	result, err := de.db.Inserts(ctx, b.table, b.rows, b.opts)
 	responses := b.responses(result, err)
+	// A refused statement never ran, so each insert can still run on its own: it
+	// may fit where all of them do not, and only the one at fault is refused.
+	if len(b.requests) > 1 && errors.Is(err, condition.ErrUnsupportedFeature) {
+		for i, row := range b.rows {
+			result, err := de.db.Inserts(ctx, b.table, []map[string]any{row}, b.opts)
+			responses[i] = &QueryResponse{ExecData: result, Error: err}
+		}
+	}
 	for i, q := range b.requests {
 		de.sendResponseWithTimeout(ctx, q, responses[i])
 	}
