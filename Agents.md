@@ -2,8 +2,8 @@
 
 **Project:** Vessel — multi-database SQL toolkit for Go services  
 **Language:** Go 1.27.5+  
-**Current version:** v0.5.2  
-**Last updated:** 2026-10-22
+**Current version:** v0.6.0  
+**Last updated:** 2026-12-23
 
 Instructions for AI agents and automation working on this repository.
 Human contributors should read [CONTRIBUTING.md](CONTRIBUTING.md); this file
@@ -111,7 +111,7 @@ commit and document the migration in the changelog.
 ## Current API Facts
 
 Signatures agents get wrong when trained on older code. The typed-expression
-entries are on `main` after v0.5.2 and not in a release yet.
+entries are new in v0.6.0.
 
 - `db.NewFluentDB(db)` takes **one** argument (the old `(db, ctx)` form is
   gone; `ctx` goes to terminal calls like `Get(ctx)`).
