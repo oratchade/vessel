@@ -272,6 +272,41 @@ func TestNestedLock(t *testing.T) {
 	})
 }
 
+// A locked query cannot read a copy of the changed table, as MySQL needs when
+// it may name a row around it: raw SQL, or an alias that differs only in case.
+func TestLockedQueryThatMayNameARowAroundIt(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		for name, tc := range map[string]struct {
+			alias  string
+			points cdt.Expression
+		}{
+			"raw": {"r", cdt.RawExpr("points")}, "case": {"S", cdt.Col("s.points")},
+		} {
+			if name == "case" && driver != "mysql" {
+				continue // the others do not tell S and s apart here
+			}
+			fillRoutes(t, db)
+			tx := begin(t, db)
+			fdb := v1.NewFluentDB(tx)
+			route := fdb.Select("vessel_routes", tc.alias+".id").As(tc.alias).
+				Where(cdt.Compare(tc.points, ">=", 5)).ForUpdate().Subquery()
+			best := fdb.Select("vessel_stops", "s.points").As("s").Where(cdt.Exists(route)).
+				OrderByAsc("s.points").Limit(1).Subquery()
+			_, err := fdb.Update("vessel_routes").Set("total", best).
+				Where(cdt.Compare(cdt.Col("id"), "<", 3)).Exec(context.Background())
+			want := []string{"5", "5", "30", "40"}
+			if driver == "mysql" {
+				assert.ErrorIs(t, err, cdt.ErrUnsupportedFeature, name)
+				want = []string{"10", "20", "30", "40"}
+			} else {
+				require.NoError(t, err, name)
+			}
+			assert.Equal(t, want, read(t, fdb.Select("vessel_routes", "total").OrderByAsc("id"), "total"), name)
+			require.NoError(t, tx.Rollback(context.Background()))
+		}
+	})
+}
+
 // A lock taken outside a transaction would be gone before the next statement.
 func TestLockNeedsATransaction(t *testing.T) {
 	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {

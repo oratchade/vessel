@@ -159,8 +159,7 @@ func (q Select) mysqlNested(
 // recursive step, which may not name its own query in there.
 func (q Select) derivable(outer scope.Scope, used *references) bool {
 	// A raw name or a qualifier differing only in case can belong to an enclosing row.
-	// Prefer copying just the table where a lock does not require the original.
-	if (used.caseMismatch || (outer.Joined && len(used.fragments) > 0)) && lockOf(q.Opts) == nil {
+	if used.caseMismatch || (outer.Joined && len(used.fragments) > 0) {
 		return false
 	}
 	return !outer.RecursiveStep && !used.mayReachOut(outer.Joined) && !q.repeatsNames()
