@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- JSON strings read into slices of a named byte type keep their base64 contents,
+  even when the encoded text is itself valid JSON such as `"null"`.
+
 - A wrapper passing the same `InsertAndFetch` context to another manager no
   longer sends that manager’s statements to the first database.
 

@@ -183,3 +183,14 @@ func TestJSONLongWholeNumberIsFound(t *testing.T) {
 		assert.False(t, hasLongWholeNumber(text), text)
 	}
 }
+
+func TestJSONStringIntoNamedBytes(t *testing.T) {
+	type level uint8
+	for _, text := range []string{`"null"`, `"AQI="`, `""`} {
+		var want []level
+		require.NoError(t, json.Unmarshal([]byte(text), &want))
+		assert.Equal(t, want, readJSON[[]level](t, text), text)
+		assert.Equal(t, &want, readJSON[*[]level](t, text), text)
+	}
+	assert.Equal(t, []level{1, 2}, readJSON[[]level](t, `"[1,2]"`))
+}

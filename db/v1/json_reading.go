@@ -132,7 +132,7 @@ func unmarshalJSONField(f reflect.Value, text string) error {
 	}
 	var inner string
 	quoted := strings.HasPrefix(strings.TrimSpace(text), `"`) && json.Unmarshal([]byte(text), &inner) == nil
-	if quoted && f.Kind() != reflect.Interface && !decodesItself(f.Addr().Interface()) {
+	if quoted && !takesJSONString(f) {
 		return decodeJSONField(f, inner)
 	}
 	err := decodeJSONField(f, text)
@@ -143,6 +143,12 @@ func unmarshalJSONField(f reflect.Value, text string) error {
 		}
 	}
 	return err
+}
+
+func takesJSONString(f reflect.Value) bool {
+	// A slice of a named byte type can read a JSON string as base64.
+	return f.Kind() == reflect.Interface || f.Kind() == reflect.Slice && f.Type().Elem().Kind() == reflect.Uint8 ||
+		decodesItself(f.Addr().Interface())
 }
 
 func decodeJSONField(f reflect.Value, text string) error {
