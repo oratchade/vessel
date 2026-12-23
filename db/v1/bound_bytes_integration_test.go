@@ -64,3 +64,31 @@ func TestBoundBytesComeBackAsBytes(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+func TestBoundBytesInGroupAndOrder(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, dialect string) {
+		if dialect != "postgres" {
+			return
+		}
+		fillTable(t, db, "byte_keys", "id INTEGER", "(1)")
+		fdb := v1.NewFluentDB(db)
+		binary := []byte{0xff, 0x00}
+		key := cdt.Param(binary)
+		for name, q := range map[string]*v1.SelectBuilder{
+			"order": fdb.Select("byte_keys").ColumnExpr(key, "v").OrderByExpr(key, "ASC"),
+			"group": fdb.Select("byte_keys").ColumnExpr(cdt.Count(cdt.Col("id")), "n").GroupByExpr(key),
+			"both":  fdb.Select("byte_keys").ColumnExpr(key, "v").GroupByExpr(key).OrderByExpr(key, "ASC"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				rows, err := q.Get(context.Background())
+				require.NoError(t, err)
+				require.Len(t, rows, 1)
+				if name == "group" {
+					assert.EqualValues(t, 1, rows[0]["n"])
+				} else {
+					assert.Equal(t, string(binary), rows[0]["v"])
+				}
+			})
+		}
+	})
+}

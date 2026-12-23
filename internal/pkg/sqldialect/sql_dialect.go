@@ -2,7 +2,6 @@ package sqldialect
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"tounilab.com/vessel/internal/pkg/operator"
@@ -163,7 +162,7 @@ func getOrderByFragment(
 // PostgreSQL and SQLite; MySQL and MSSQL get a CASE key on the same
 // expression first, so the expression is rendered, and bound, twice.
 func orderKey(dialect condition.SQLDialect, order options.OrderBy, direction string, next int) (string, []any, error) {
-	key, args, err := order.Expr.ToSQL(dialect, next)
+	key, args, err := condition.Selected(dialect, order.Expr).ToSQL(dialect, next)
 	if err != nil {
 		return "", nil, fmt.Errorf("ORDER BY: %w", err)
 	}
@@ -206,7 +205,7 @@ func renderExpressions(
 		if expr == nil {
 			return nil, nil, fmt.Errorf("%s entry %d is nil", clause, i)
 		}
-		sql, exprArgs, err := expr.ToSQL(dialect, next)
+		sql, exprArgs, err := condition.Selected(dialect, expr).ToSQL(dialect, next)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", clause, err)
 		}
@@ -225,10 +224,6 @@ func returningFragments(
 ) ([]string, []any, error) {
 	prefix := getPrefix(dialect, queryType)
 	if prefix == "" {
-		exprs = slices.Clone(exprs)
-		for i, expr := range exprs {
-			exprs[i] = condition.Selected(dialect, expr)
-		}
 		return renderExpressions(dialect, "RETURNING", exprs, next)
 	}
 	out, args, err := renderExpressions(dialect, "RETURNING", exprs, next)
