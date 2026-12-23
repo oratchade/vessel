@@ -84,7 +84,7 @@ func setJSONField(f reflect.Value, doc jsonDoc) error {
 	case f.Kind() == reflect.Pointer:
 		return setPtrField(f, doc)
 	case isScalarField(f):
-		value, err := jsonScalar(text)
+		value, err := jsonScalar(f, text)
 		if err != nil {
 			return err
 		}
@@ -207,16 +207,18 @@ func isScalarField(f reflect.Value) bool {
 	}
 }
 
-// jsonScalar decodes text, a whole number as an integer field can parse it.
-func jsonScalar(text string) (any, error) {
+// jsonScalar decodes text for f, a whole number as an integer field can parse it.
+func jsonScalar(f reflect.Value, text string) (any, error) {
 	value, err := decodeJSON(text)
-	if number, ok := value.(json.Number); ok {
+	float := f.CanFloat() || f.Type() == reflect.TypeFor[sql.NullFloat64]()
+	if number, ok := value.(json.Number); ok && !float {
 		return wholeNumber(number), nil
 	}
 	return value, err
 }
 
-// wholeNumber rewrites a whole number written with a fraction or an exponent.
+// wholeNumber rewrites a whole number written with a fraction or an exponent,
+// or zero with a sign.
 func wholeNumber(n json.Number) json.Number {
 	if strings.ContainsAny(n.String(), "eE") {
 		if f, err := n.Float64(); err == nil && f == math.Trunc(f) && math.Abs(f) < 1<<53 {
@@ -225,6 +227,9 @@ func wholeNumber(n json.Number) json.Number {
 		return n
 	}
 	if whole, fraction, _ := strings.Cut(n.String(), "."); strings.Trim(fraction, "0") == "" {
+		if whole == "-0" {
+			return "0"
+		}
 		return json.Number(whole)
 	}
 	return n

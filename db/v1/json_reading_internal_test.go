@@ -3,8 +3,10 @@
 package v1
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"testing"
 
@@ -120,5 +122,16 @@ func TestJSONNumberThatMustBeQuoted(t *testing.T) {
 	for _, refused := range []string{`{"n":2}`, `{"n":2.0}`, `{"n":2e0}`} {
 		var got doc
 		require.Error(t, setFieldFromValue(reflect.ValueOf(&got).Elem(), jsonDoc(refused)), refused)
+	}
+}
+
+// Zero has no sign in an integer, and keeps it in a float.
+func TestJSONNegativeZero(t *testing.T) {
+	for _, zero := range []string{"-0", "-0.0", "-0e0", "-0.00E+2"} {
+		assert.Zero(t, readJSON[uint8](t, zero), zero)
+		assert.Zero(t, readJSON[int](t, zero), zero)
+		assert.Zero(t, readJSON[struct{ N uint }](t, `{"N":`+zero+`}`), zero)
+		assert.True(t, math.Signbit(readJSON[float64](t, zero)), zero)
+		assert.True(t, math.Signbit(readJSON[sql.NullFloat64](t, zero).Float64), zero)
 	}
 }
