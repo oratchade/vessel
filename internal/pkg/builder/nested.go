@@ -235,7 +235,12 @@ func (r *references) column(name string) {
 	}
 }
 
-func (r *references) raw(sql string) { r.fragments = append(r.fragments, sql) }
+// raw notes raw SQL, unless it is a plain number, which names nothing.
+func (r *references) raw(sql string) {
+	if strings.Trim(sql, "0123456789") != "" {
+		r.fragments = append(r.fragments, sql)
+	}
+}
 
 // report passes what the query takes from the statement around it to that
 // statement's own notes.

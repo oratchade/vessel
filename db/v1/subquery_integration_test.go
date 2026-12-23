@@ -363,3 +363,22 @@ func TestOuterReferenceThroughAnotherCase(t *testing.T) {
 		}
 	})
 }
+
+// A number in raw SQL cannot name a row around the query.
+func TestLockedQueryThatSelectsANumber(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" && driver != "postgres" {
+			return
+		}
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		route := fdb.Select("vessel_routes").As("r").ColumnExpr(cdt.RawExpr("1"), "one").
+			Where(cdt.Compare(cdt.Col("r.id"), "=", 1)).ForUpdate()
+		first := fdb.Select("vessel_stops", "s.points").As("s").Where(cdt.Exists(route.Subquery())).
+			OrderByAsc("s.points").Limit(1).Subquery()
+		_, err := fdb.Update("vessel_routes").Set("total", first).
+			Where(cdt.Compare(cdt.Col("id"), "=", 1)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, "1|open|1", routes(t, db)[0])
+	})
+}
