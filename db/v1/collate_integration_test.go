@@ -51,6 +51,11 @@ func TestCollateAcrossDatabases(t *testing.T) {
 			assert.EqualValues(t, 1, count(cdt.Compare(name, "=", cdt.Collate(cdt.Param("ann"), exact[testDB.name]))))
 			if ci := folding[testDB.name]; ci != "" {
 				assert.EqualValues(t, 2, count(cdt.Compare(cdt.Collate(name, ci), "=", "ann")))
+				ann := cdt.Collate(cdt.Param("ann"), ci)
+				assert.EqualValues(t, 2, count(cdt.In("name", ann)))
+				assert.EqualValues(t, 3, count(cdt.In("name", ann, "École")))
+				assert.EqualValues(t, 1, count(cdt.NotIn("name", ann, "bob")))
+				assert.EqualValues(t, 0, count(cdt.NotIn("name", ann, nil)), "nothing is known not to be NULL")
 				return
 			}
 			// On PostgreSQL the collation also decides what LOWER folds: C folds

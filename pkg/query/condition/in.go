@@ -2,6 +2,7 @@ package condition
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -51,11 +52,6 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 		return "", nil, fmt.Errorf("invalid expression")
 	}
 
-	list, args, err := i.list(dialect, paramBase)
-	if err != nil {
-		return "", nil, err
-	}
-
 	op, err := requireOperator(dialect, i.operator)
 	if err != nil {
 		return "", nil, err
@@ -65,23 +61,41 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 	if err != nil {
 		return "", nil, err
 	}
-	return fmt.Sprintf("%s %s (%s)", column, op, list), args, nil
+
+	if q, ok := i.values[0].(Query); ok && len(i.values) == 1 {
+		query, args, err := inQuery(dialect, q, paramBase)
+		if err != nil {
+			return "", nil, err
+		}
+		return fmt.Sprintf("%s %s (%s)", column, op, query), args, nil
+	}
+	return i.list(dialect, column, op, paramBase)
 }
 
-func (i *InCondition) list(dialect SQLDialect, paramBase int) (string, []any, error) {
-	if q, ok := i.values[0].(Query); ok && len(i.values) == 1 {
-		return inQuery(dialect, q, paramBase)
-	}
-	placeholder := make([]string, len(i.values))
+func (i *InCondition) list(dialect SQLDialect, column, op string, paramBase int) (string, []any, error) {
+	list := make([]string, len(i.values))
 	var args []any
 	for n, value := range i.values {
 		sql, valueArgs, err := renderValue(dialect, value, paramBase)
 		if err != nil {
 			return "", nil, err
 		}
-		placeholder[n] = sql
+		list[n] = sql
 		args = append(args, valueArgs...)
 		paramBase += len(valueArgs)
 	}
-	return strings.Join(placeholder, ", "), args, nil
+	// SQLite compares a list under the column's collation and ignores a value's own.
+	if dialect.Name() == DialectSQLite && slices.ContainsFunc(i.values, isCollated) {
+		compare, join := column+" = ", " OR "
+		if i.operator == "NOT IN" {
+			compare, join = column+" <> ", " AND "
+		}
+		return "(" + compare + strings.Join(list, join+compare) + ")", args, nil
+	}
+	return fmt.Sprintf("%s %s (%s)", column, op, strings.Join(list, ", ")), args, nil
+}
+
+func isCollated(value any) bool {
+	_, ok := value.(collated)
+	return ok
 }
