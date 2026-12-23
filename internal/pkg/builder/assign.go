@@ -58,10 +58,16 @@ func (a *assignments) read(reads map[string]bool, name string) {
 	reads[strings.ToLower(column)] = true
 }
 
-// rawIdentifier matches a bare or backtick-quoted MySQL identifier.
+// MySQL identifiers. The double quotes are those of its ANSI_QUOTES mode.
 const (
-	quotedRawName = `\x60(?:[^\x60]|\x60\x60)+\x60`
-	rawIdentifier = quotedRawName + `|[a-zA-Z0-9_$\x{80}-\x{FFFF}]+`
+	quotedRawName = `\x60(?:[^\x60]|\x60\x60)+\x60|"(?:[^"]|"")+"`
+	bareRawName   = `[a-zA-Z0-9_$\x{80}-\x{FFFF}]+`
+	rawIdentifier = quotedRawName + `|` + bareRawName
+)
+
+var (
+	anyBareName     = regexp.MustCompile(bareRawName)
+	quotedNameFirst = regexp.MustCompile(`^(?:` + quotedRawName + `)`)
 )
 
 // nameInRaw matches a name in raw SQL, quoted or not, with its qualifier.
@@ -71,7 +77,9 @@ var nameInRaw = regexp.MustCompile(
 
 // Match quoted names before stripping text and incoming values. Either can
 // contain the punctuation of the other.
-var rawPart = regexp.MustCompile(`(` + quotedRawName + `)|'[^']*'|(?i)\bVALUES\s*\([^()']*\)`)
+var rawPart = regexp.MustCompile(
+	`(` + quotedRawName + `)|'[^']*'|(?i)\bVALUES\s*\((?:` + quotedRawName + `|[^()'\x60])*\)`,
+)
 
 // mayHideQuote matches what can hold a quote that begins or ends no text.
 var mayHideQuote = regexp.MustCompile(`[\\"#]|--|/\*`)
@@ -79,11 +87,19 @@ var mayHideQuote = regexp.MustCompile(`[\\"#]|--|/\*`)
 // readRaw notes every word of raw SQL that may be a column of the changed
 // table, keywords included: at worst two columns that do not read each other
 // are refused, never assigned a wrong value. Text is left out only where no
-// escape, comment or other quote can hide where it ends.
+// escape, comment or other quote can hide where it ends. Elsewhere every word
+// counts, and every name that any of the quotes may begin.
 func (a *assignments) readRaw(reads map[string]bool, sql string) {
-	if !mayHideQuote.MatchString(sql) {
-		sql = rawPart.ReplaceAllString(sql, " $1 ")
+	if mayHideQuote.MatchString(sql) {
+		for i := range sql {
+			reads[strings.ToLower(rawName(quotedNameFirst.FindString(sql[i:])))] = true
+		}
+		for _, name := range anyBareName.FindAllString(sql, -1) {
+			reads[strings.ToLower(name)] = true
+		}
+		return
 	}
+	sql = rawPart.ReplaceAllString(sql, " $1 ")
 	for _, m := range nameInRaw.FindAllStringSubmatch(sql, -1) {
 		if m[1] == "" || strings.EqualFold(rawName(m[1]), a.table) {
 			reads[strings.ToLower(rawName(m[2]))] = true
@@ -93,10 +109,10 @@ func (a *assignments) readRaw(reads map[string]bool, sql string) {
 
 // rawName decodes one identifier already separated from its qualifier.
 func rawName(token string) string {
-	if strings.HasPrefix(token, "`") {
-		return strings.ReplaceAll(token[1:len(token)-1], "``", "`")
+	if token == "" || (token[0] != '`' && token[0] != '"') {
+		return token
 	}
-	return token
+	return strings.ReplaceAll(token[1:len(token)-1], token[:1]+token[:1], token[:1])
 }
 
 // sql joins the list. MySQL assigns from left to right, and a value sees the

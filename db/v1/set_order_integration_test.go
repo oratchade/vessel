@@ -4,6 +4,7 @@ package v1_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -111,6 +112,29 @@ func TestRawSetWithBackticksInText(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"11|0"}, read(t, fdb.Select("vessel_stops").
 			Where(cdt.Compare(cdt.Col("id"), "=", 3)), "route_id", "points"))
+	})
+}
+
+// Where a comment, an escape or a double quote hides which backtick begins a
+// name, every name one of them may begin counts.
+func TestMySQLRawSetWithHiddenBackticks(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" {
+			return
+		}
+		for _, raw := range []cdt.RawExpr{
+			"/* ` */ points + LENGTH('`') - 1",
+			"LENGTH(\"`\") + points - LENGTH(\"`\")",
+			"LENGTH('\\'`') + points + LENGTH('`')",
+			"GREATEST(1, # see x.\n points)",
+			"VALUES(`a)b`) + points + LENGTH('`')",
+		} {
+			fillRoutes(t, db)
+			fdb := v1.NewFluentDB(db)
+			sql, _, err := fdb.Update("vessel_stops").Set("points", 0).Set("route_id", raw).Query()
+			require.NoError(t, err)
+			assert.Less(t, strings.Index(sql, "`route_id` ="), strings.Index(sql, "`points` ="), string(raw))
+		}
 	})
 }
 
