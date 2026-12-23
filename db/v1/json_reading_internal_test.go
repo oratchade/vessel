@@ -158,3 +158,17 @@ func TestJSONWholeNumberByItsDigits(t *testing.T) {
 		require.Error(t, setFieldFromValue(reflect.ValueOf(&got).Elem(), jsonDoc(`{"N":`+refused+`}`)), refused)
 	}
 }
+
+// A json.Number holds a number, not the document's text: quotes around it
+// would make it one that does not encode again.
+func TestJSONIntoANumber(t *testing.T) {
+	for text, want := range map[string]json.Number{`"42"`: "42", "2.00": "2.00", "9007199254740993": "9007199254740993"} {
+		assert.Equal(t, want, readJSON[json.Number](t, text), text)
+		assert.Equal(t, &want, readJSON[*json.Number](t, text), text)
+		assert.Equal(t, []json.Number{want}, readJSON[[]json.Number](t, "["+text+"]"), text)
+	}
+	for _, refused := range []string{`"open"`, "true", `{"n":1}`} {
+		var n json.Number
+		require.Error(t, setFieldFromValue(reflect.ValueOf(&n).Elem(), jsonDoc(refused)), refused)
+	}
+}

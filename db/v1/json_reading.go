@@ -184,6 +184,8 @@ func decodesItself(target any) bool {
 
 func readsJSONText(f reflect.Value) bool {
 	switch t := f.Type(); {
+	case t == reflect.TypeFor[json.Number]():
+		return false
 	case t == reflect.TypeFor[sql.NullString](), f.Kind() == reflect.String:
 		return true
 	case isSQLNullType(t):
