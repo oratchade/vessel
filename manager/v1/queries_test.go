@@ -5,12 +5,15 @@ package v1
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	db "tounilab.com/vessel/db/v1"
 	"tounilab.com/vessel/db/v1/dberror"
 	"tounilab.com/vessel/pkg/query/condition"
+	"tounilab.com/vessel/pkg/query/options"
 )
 
 // A statement is built before the entry that runs it is chosen, so databases
@@ -48,4 +51,29 @@ func TestManagerRawForChecksEveryDatabaseItMayReach(t *testing.T) {
 
 	_, err = (&DBManager{readOnlyEntries: map[string]*DBEntry{"b": lite}}).ExecFor(ctx, only(condition.DialectSQLite))
 	require.ErrorContains(t, err, "no database entries available")
+}
+
+// deadlineDB keeps how long it was given.
+type deadlineDB struct {
+	db.DB
+	left time.Duration
+}
+
+func (d *deadlineDB) DropDatabase(ctx context.Context, _ string, _ *options.DropDatabase) error {
+	deadline, _ := ctx.Deadline()
+	d.left = time.Until(deadline)
+	return nil
+}
+
+func TestSchemaCallsHaveADeadline(t *testing.T) {
+	d := &deadlineDB{}
+	dm := &DBManager{readWriteEntries: map[string]*DBEntry{"a": {db: d}}}
+	dm.lifecycle.store(lifecycleStarted)
+	require.NoError(t, dm.DropDatabase(context.Background(), "x", nil))
+	assert.InDelta(t, defaultTimeout, d.left, float64(time.Second))
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	require.NoError(t, dm.DropDatabase(ctx, "x", nil))
+	assert.InDelta(t, time.Hour, d.left, float64(time.Second), "the caller's own wins")
 }
