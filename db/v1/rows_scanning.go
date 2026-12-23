@@ -609,7 +609,7 @@ func uuidString(b [16]byte) string {
 }
 
 func setIntField(f reflect.Value, s string) error {
-	n, err := strconv.ParseInt(s, 10, 64)
+	n, err := strconv.ParseInt(s, 10, f.Type().Bits())
 	if err != nil {
 		return fmt.Errorf("setFieldFromValue: cannot parse %q as int for field %s: %w", s, f.Type(), err)
 	}
@@ -618,7 +618,7 @@ func setIntField(f reflect.Value, s string) error {
 }
 
 func setUintField(f reflect.Value, s string) error {
-	n, err := strconv.ParseUint(s, 10, 64)
+	n, err := strconv.ParseUint(s, 10, f.Type().Bits())
 	if err != nil {
 		return fmt.Errorf("setFieldFromValue: cannot parse %q as uint for field %s: %w", s, f.Type(), err)
 	}

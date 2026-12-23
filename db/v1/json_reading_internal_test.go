@@ -208,3 +208,18 @@ func TestJSONStringNumberSyntax(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONWholeNumberFitsField(t *testing.T) {
+	type level uint16
+	for _, target := range []any{new(int8), new(*int32), new(uint8), new(level), new([]level)} {
+		text := jsonDoc("9007199254740993e0")
+		field := reflect.ValueOf(target).Elem()
+		if field.Kind() == reflect.Slice {
+			text = "[" + text + "]"
+		}
+		err := setFieldFromValue(field, text)
+		assert.Error(t, err, "%s read into %T as %v", text, target, field.Interface())
+	}
+	assert.Equal(t, level(65535), readJSON[level](t, "65535e0"))
+	assert.Equal(t, int8(-128), readJSON[int8](t, "-128.0"))
+}
