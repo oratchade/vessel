@@ -4,6 +4,7 @@ package v1
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -55,4 +56,57 @@ func TestJSONWholeNumberLeavesTheRestAsStored(t *testing.T) {
 		var got doc
 		require.Error(t, setFieldFromValue(reflect.ValueOf(&got).Elem(), jsonDoc(refused)), refused)
 	}
+}
+
+// tally adds up what it is given, so a second run shows.
+type tally int
+
+func (a *tally) UnmarshalJSON(text []byte) error {
+	var n int
+	if err := json.Unmarshal(text, &n); err != nil {
+		return fmt.Errorf("tally: %w", err)
+	}
+	*a += tally(n)
+	return nil
+}
+
+// A type's own UnmarshalJSON runs once, whatever else the document holds.
+func TestJSONTypeDecodesItselfOnce(t *testing.T) {
+	type part struct {
+		N     int
+		Total tally
+	}
+	type doc struct{ part }
+	assert.Equal(t, part{2, 7}, readJSON[part](t, `{"N":2.0,"Total":7}`))
+	assert.Equal(t, part{2, 7}, readJSON[part](t, `{"Total":7,"N":2.0}`))
+	assert.Equal(t, doc{part{2, 7}}, readJSON[doc](t, `{"N":2.0,"Total":7}`))
+	assert.Equal(t, part{2, 7}, readJSON[part](t, `"{\"N\":2.0,\"Total\":7}"`))
+}
+
+// word takes a string, and shape does not: its document is inside the string.
+type (
+	word  struct{ text string }
+	shape struct{ sides int }
+)
+
+func (w *word) UnmarshalJSON(text []byte) error {
+	w.text = string(text)
+	return nil
+}
+
+func (s *shape) UnmarshalJSON(text []byte) error {
+	s.sides++
+	var doc struct{ Sides int }
+	if err := json.Unmarshal(text, &doc); err != nil {
+		return fmt.Errorf("shape: %w", err)
+	}
+	s.sides += doc.Sides
+	return nil
+}
+
+func TestJSONStringForATypeThatDecodesItself(t *testing.T) {
+	assert.Equal(t, word{`"open"`}, readJSON[word](t, `"open"`))
+	assert.Equal(t, any("open"), readJSON[any](t, `"open"`))
+	assert.Equal(t, []any{"open", 2.0}, readJSON[[]any](t, `["open",2.0]`))
+	assert.Equal(t, shape{4}, readJSON[shape](t, `"{\"Sides\":3}"`))
 }

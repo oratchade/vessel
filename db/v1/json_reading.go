@@ -123,23 +123,35 @@ func isTextElement(f reflect.Value) bool {
 	return t != reflect.TypeFor[json.RawMessage]() && readsJSONText(reflect.New(t).Elem())
 }
 
-// unmarshalJSONField unmarshals text into f. encoding/json refuses two
-// documents the driver's own decoding made readable: a whole number written as
-// 2.00, for an integer, and a document stored as a JSON string.
+// unmarshalJSONField unmarshals text into f, once: a type's own UnmarshalJSON
+// run again would start from what the first run left. It reads two documents
+// encoding/json refuses, a whole number written as 2.00, for an integer, and a
+// document stored as a JSON string.
 func unmarshalJSONField(f reflect.Value, text string) error {
-	err := setFieldByJSON(f, text)
-	if err == nil {
-		return nil
+	if !f.CanAddr() {
+		return fmt.Errorf("setFieldFromValue: cannot unmarshal into non-addressable field of type %s", f.Type())
 	}
 	var inner string
-	if json.Unmarshal([]byte(text), &inner) == nil {
-		text = inner
+	quoted := json.Unmarshal([]byte(text), &inner) == nil
+	if quoted && f.Kind() != reflect.Interface && !decodesItself(f.Addr().Interface()) {
+		return decodeJSONField(f, inner)
 	}
-	integers := jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(readWholeInteger))
-	if jsonv2.Unmarshal([]byte(text), f.Addr().Interface(), json.DefaultOptionsV1(), integers) == nil {
-		return nil
+	err := decodeJSONField(f, text)
+	if err != nil && quoted { // the type does not take a string
+		f.SetZero()
+		if decodeJSONField(f, inner) == nil {
+			return nil
+		}
 	}
 	return err
+}
+
+func decodeJSONField(f reflect.Value, text string) error {
+	integers := jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(readWholeInteger))
+	if err := jsonv2.Unmarshal([]byte(text), f.Addr().Interface(), json.DefaultOptionsV1(), integers); err != nil {
+		return fmt.Errorf("setFieldFromValue: failed to unmarshal JSON for field of type %s: %w", f.Type(), err)
+	}
+	return nil
 }
 
 // readWholeInteger reads an integer that may be written with a fraction or an
