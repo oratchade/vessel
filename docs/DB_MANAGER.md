@@ -391,7 +391,8 @@ Automatic insert batching is disabled by default. When enabled, compatible
 worker. `UpsertAsync`, `UpsertsAsync`, and `ExecReturningAsync` requests are not
 coalesced; they flush any pending insert batch first, then execute directly. So
 does an insert that computes a value from the table it writes, which would not
-see the rows it is batched with.
+see the rows it is batched with. A value the target database cannot render
+runs separately so that only its caller receives the build error.
 
 Requests are compatible when they target the same worker, table, query options,
 and column set. A batch flushes when it reaches `write_batch_max_rows`, waits

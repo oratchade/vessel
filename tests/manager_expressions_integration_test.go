@@ -279,3 +279,33 @@ func TestIntegration_ManagerDoesNotBatchAnInsertThatReadsTheTable(t *testing.T) 
 		})
 	}
 }
+
+func TestIntegration_ManagerIsolatesUnsupportedInsert(t *testing.T) {
+	for _, testDB := range getFilteredDatabases() {
+		if testDB.driver == "postgres" {
+			continue // InZone is supported here.
+		}
+		t.Run(testDB.name, func(t *testing.T) {
+			dm, raw := startExpressionManager(t, testDB, batchesOfThree)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			var pending []<-chan *manager.QueryResponse
+			for i, at := range []any{cdt.Now(), cdt.Now(), cdt.InZone(cdt.Now(), "Europe/Paris")} {
+				ch, err := dm.InsertAsync(ctx, managerExprTable, map[string]any{"id": 10 + i, "at": at}, nil)
+				require.NoError(t, err)
+				pending = append(pending, ch)
+			}
+			for _, ch := range pending[:2] {
+				received(t, ch, nil)
+			}
+			select {
+			case resp := <-pending[2]:
+				require.ErrorIs(t, resp.Error, cdt.ErrUnsupportedFeature)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			rows, err := raw.Get(ctx, managerExprTable, cdt.Cols("id"), nil, byID(">", 3), orderedBy(cdt.Col("id")))
+			assert.Equal(t, []string{"10", "11"}, cells(t, rows, err, "id"))
+		})
+	}
+}

@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The manager isolates inserts containing expressions unsupported by the target database.
+
 - MySQL preserves outer references in raw expressions in nested updates.
 
 - A column in `Returning` is the changed table's when the statement joins others.

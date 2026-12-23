@@ -432,7 +432,7 @@ func (de *DBEntry) handleBatchingWrite(
 	startTimer func(),
 	flush func(context.Context),
 ) {
-	if !batchable(qd) {
+	if !de.batchable(qd) {
 		flush(ctx)
 		de.execute(ctx, qd, de.processWriteRequest)
 		return

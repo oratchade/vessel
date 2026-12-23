@@ -26,14 +26,13 @@ type insertBatch struct {
 // batchable reports whether a write can share one INSERT with those of other
 // callers. One that reads the table it writes cannot: it would not see their
 // rows, and MySQL refuses the statement for all of them.
-func batchable(q *Query) bool {
+func (de *DBEntry) batchable(q *Query) bool {
 	if q.Request != ReqInsert || (q.Data.Opts != nil && q.Data.Opts.Select != nil) {
 		return false
 	}
 	reads := false
-	// Any dialect finds the queries. A value this one cannot render goes alone,
-	// as does one that fails, which is then its own caller's error only.
-	dialect := condition.WithScope(sqldialect.PostgresDialect{}, func(s *scope.Scope) {
+	// A value supported only by another engine must fail for its caller alone.
+	dialect := condition.WithScope(batchDialect(de.db), func(s *scope.Scope) {
 		s.Target, s.TargetRead = q.Data.Table, func(bool) { reads = true }
 		s.Raw = func(sql string) { reads = reads || strings.Contains(strings.ToUpper(sql), "SELECT") }
 	})
@@ -45,6 +44,19 @@ func batchable(q *Query) bool {
 		}
 	}
 	return !reads
+}
+
+func batchDialect(database db.DB) condition.SQLDialect {
+	switch database.(type) {
+	case *db.MySQL:
+		return sqldialect.MySQLDialect{}
+	case *db.MSSQL:
+		return sqldialect.MSSQLDialect{}
+	case *db.SQLITE:
+		return sqldialect.SQLiteDialect{}
+	default:
+		return sqldialect.PostgresDialect{}
+	}
 }
 
 func (b *insertBatch) len() int {
