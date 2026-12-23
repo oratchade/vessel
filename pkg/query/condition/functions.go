@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 var errTooFewValues = errors.New("needs at least two values")
@@ -190,8 +191,10 @@ func (e extreme) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
 // Lower and Upper use the database's case mapping for columns and bound
 // strings alike, so equal inputs still match under the database locale.
 //
-// Lower folds a text expression to lower case, Unicode-aware on every
-// database. SQLite's lower() folds ASCII only, so there it calls
+// Lower folds a text expression to lower case. What it folds follows the
+// collation: PostgreSQL's C locale folds ASCII letters only, so there "École"
+// keeps its É unless Collate names another. SQLite's lower() folds ASCII only,
+// so for every Unicode letter it calls
 // vessel_lower, which vessel registers on the SQLite connections it opens; an
 // index that serves it on SQLite is built on vessel_lower(col), and only a
 // connection with the function registered can then write to that table.
@@ -199,8 +202,7 @@ func (e extreme) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error)
 //	cdt.Compare(cdt.Lower(cdt.Col("name")), "=", cdt.Lower(cdt.Param(q)))
 func Lower(expr Expression) Expression { return fold{expr: expr, name: "LOWER"} }
 
-// Upper folds a text expression to upper case, Unicode-aware on every
-// database, as Lower does.
+// Upper folds a text expression to upper case, as Lower does to lower case.
 func Upper(expr Expression) Expression { return fold{expr: expr, name: "UPPER"} }
 
 type fold struct {
@@ -225,6 +227,51 @@ func (f fold) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
 	default:
 		return "", nil, fmt.Errorf("%s %s: %w", dialect.Name(), name, ErrUnsupportedFeature)
 	}
+}
+
+// Collate reads a text expression under a named collation, which decides how it
+// is compared, sorted and folded. Collations belong to a database, so the name
+// does too. An index serves the expression only when it was built with the same
+// collation.
+//
+//	cdt.Lower(cdt.Collate(cdt.Col("name"), "und-x-icu")) // PostgreSQL
+//	cdt.Compare(cdt.Collate(cdt.Col("code"), "utf8mb4_bin"), "=", code) // MySQL
+func Collate(expr Expression, collation string) Expression {
+	return collated{expr: expr, collation: collation}
+}
+
+type collated struct {
+	expr      Expression
+	collation string
+}
+
+func (c collated) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
+	if c.expr == nil {
+		return "", nil, fmt.Errorf("collate: %w", errNilCondition)
+	}
+	if c.collation == "" || strings.ContainsFunc(c.collation, unicode.IsControl) {
+		return "", nil, fmt.Errorf("collation %q is empty or holds a control character", c.collation)
+	}
+	sql, args, err := c.expr.ToSQL(dialect, paramBase)
+	if err != nil {
+		return "", nil, fmt.Errorf("collate: %w", err)
+	}
+	name := c.collation
+	switch dialect.Name() {
+	case DialectPostgres, DialectSQLite, DialectMySQL:
+		name = dialect.QuoteIdentifier(name)
+	case DialectMSSQL: // takes no quoted name
+		if strings.ContainsFunc(name, notCollationRune) {
+			return "", nil, fmt.Errorf("collation %q is not an MSSQL name", name)
+		}
+	default:
+		return "", nil, fmt.Errorf("%s collate: %w", dialect.Name(), ErrUnsupportedFeature)
+	}
+	return "((" + sql + ") COLLATE " + name + ")", args, nil
+}
+
+func notCollationRune(r rune) bool {
+	return r != '_' && (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z')
 }
 
 // Concat joins two or more text values, NULL when any of them is NULL, as

@@ -1,0 +1,65 @@
+//go:build integration
+
+package v1_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	v1 "tounilab.com/vessel/db/v1"
+	cdt "tounilab.com/vessel/pkg/query/condition"
+)
+
+// Collate decides how a comparison and a case mapping read text, whatever the
+// column's own collation, for columns and bound values.
+func TestCollateAcrossDatabases(t *testing.T) {
+	exact := map[string]string{
+		"SQLite": "BINARY", "MySQL": "utf8mb4_bin", "PostgreSQL": "C", "MSSQL": "Latin1_General_BIN2",
+	}
+	folding := map[string]string{
+		"SQLite": "NOCASE", "MySQL": "utf8mb4_0900_as_ci", "MSSQL": "Latin1_General_CI_AS",
+	}
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			table := "vessel_collate"
+			_, _ = db.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+			text := "VARCHAR(20)"
+			if testDB.name == "MSSQL" {
+				text = "NVARCHAR(20)" // VARCHAR holds no É under every collation
+			}
+			_, err := db.Exec(ctx, "CREATE TABLE "+table+" (id INTEGER, name "+text+")")
+			require.NoError(t, err)
+			t.Cleanup(func() { _, _ = db.Exec(context.Background(), "DROP TABLE "+table) })
+			fdb := v1.NewFluentDB(db)
+			for i, name := range []string{"Ann", "ann", "École"} {
+				_, err := fdb.Insert().Into(table).Values(map[string]any{"id": i, "name": name}).Exec(ctx)
+				require.NoError(t, err)
+			}
+			count := func(where cdt.Condition) int64 {
+				n, err := fdb.Select(table).Where(where).Count(ctx)
+				require.NoError(t, err)
+				return n
+			}
+			name := cdt.Col("name")
+			assert.EqualValues(t, 1, count(cdt.Compare(cdt.Collate(name, exact[testDB.name]), "=", "ann")))
+			assert.EqualValues(t, 1, count(cdt.Compare(name, "=", cdt.Collate(cdt.Param("ann"), exact[testDB.name]))))
+			if ci := folding[testDB.name]; ci != "" {
+				assert.EqualValues(t, 2, count(cdt.Compare(cdt.Collate(name, ci), "=", "ann")))
+				return
+			}
+			// On PostgreSQL the collation also decides what LOWER folds: C folds
+			// ASCII alone, so a database in that locale misses the accented name.
+			lower := func(collation string) cdt.Condition {
+				return cdt.Compare(cdt.Lower(cdt.Collate(name, collation)), "=", cdt.Lower(cdt.Collate(cdt.Param("école"), collation)))
+			}
+			assert.EqualValues(t, 0, count(lower("C")))
+			assert.EqualValues(t, 1, count(lower("und-x-icu")))
+		})
+	}
+}

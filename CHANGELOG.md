@@ -143,6 +143,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **`cdt.Collate(expr, name)`** reads text under a named collation, which decides how
+  it is compared, sorted and folded: `Lower(Collate(Col("name"), "und-x-icu"))` folds
+  every letter in a PostgreSQL database whose locale is C, where `Lower` alone folds
+  ASCII only.
 - **`ReturningExpr(expr, alias)`** on the insert, update and delete builders returns
   a computed value for each changed row, with bound values. PostgreSQL only; MSSQL
   refuses it with `ErrUnsupportedFeature`. `QueryOptions.Returning` binds values too.

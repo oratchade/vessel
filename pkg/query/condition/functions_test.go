@@ -157,3 +157,28 @@ func TestExplicitParamStaysBound(t *testing.T) {
 		assert.Equal(t, value, args[0])
 	}
 }
+
+func TestCollateQuotesItsName(t *testing.T) {
+	pg := named{name: DialectPostgres}
+	sql, args, err := Collate(Param("x"), `a"b`).ToSQL(pg, 2)
+	require.NoError(t, err)
+	assert.Equal(t, `(($2) COLLATE "a""b")`, sql)
+	assert.Equal(t, []any{"x"}, args)
+
+	for _, name := range []string{"", "a\x00b"} {
+		_, _, err = Collate(Col("a"), name).ToSQL(pg, 1)
+		require.ErrorContains(t, err, "collation")
+	}
+	_, _, err = Collate(nil, "C").ToSQL(pg, 1)
+	require.ErrorIs(t, err, errNilCondition)
+
+	// MSSQL takes the name bare, so only what a name is made of gets through.
+	ms := named{name: DialectMSSQL}
+	sql, _, err = Collate(Col("a"), "Latin1_General_BIN2").ToSQL(ms, 1)
+	require.NoError(t, err)
+	assert.Equal(t, `(("a") COLLATE Latin1_General_BIN2)`, sql)
+	_, _, err = Collate(Col("a"), "x) OR (1=1").ToSQL(ms, 1)
+	require.ErrorContains(t, err, "not an MSSQL name")
+	_, _, err = Collate(Col("a"), "C").ToSQL(numbered{}, 1)
+	require.ErrorIs(t, err, ErrUnsupportedFeature)
+}
