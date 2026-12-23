@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 
 	"tounilab.com/vessel/db/v1/dberror"
 	"tounilab.com/vessel/internal/pkg/sqldialect"
@@ -187,18 +188,26 @@ OR @@lower_case_table_names > 0 AND LOWER(name) = LOWER(DATABASE())`,
 	}
 }
 
-// dropDatabase runs DROP DATABASE between before and after, in one round trip: before
-// and what it prepares must reach the same session.
+// checkDrop refuses a name no database can have, and the connection's own database.
+func checkDrop(ctx context.Context, db databaseServer, name string) error {
+	if err := checkDatabaseName(name); err != nil {
+		return err
+	}
+	own, err := catalog[struct{ Found int }](ctx, db, ownDatabaseSQL(), name)
+	if err != nil {
+		return err
+	}
+	if len(own) > 0 {
+		return fmt.Errorf("%q: %w", name, errOwnDatabase)
+	}
+	return nil
+}
+
+// dropDatabase runs before, DROP DATABASE and after in one round trip, and so in one
+// session.
 func dropDatabase(
 	ctx context.Context, db databaseServer, name string, opts *options.DropDatabase, before, after string,
 ) error {
-	own, err := catalog[struct{ Found int }](ctx, db, ownDatabaseSQL(), name)
-	if err != nil {
-		return fmt.Errorf("DropDatabase: %w", err)
-	}
-	if len(own) > 0 {
-		return fmt.Errorf("DropDatabase: %q: %w", name, errOwnDatabase)
-	}
 	drop := "DROP DATABASE "
 	if opts != nil && opts.IfExists {
 		drop += "IF EXISTS "
@@ -211,7 +220,7 @@ func dropDatabase(
 
 // DropDatabase implements DB.
 func (pg *Postgres) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
-	if err := checkDatabaseName(name); err != nil {
+	if err := checkDrop(ctx, pg, name); err != nil {
 		return fmt.Errorf("DropDatabase: %w", err)
 	}
 	force := ""
@@ -223,7 +232,7 @@ func (pg *Postgres) DropDatabase(ctx context.Context, name string, opts *options
 
 // DropDatabase implements DB.
 func (m *MySQL) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
-	if err := checkDatabaseName(name); err != nil {
+	if err := checkDrop(ctx, m, name); err != nil {
 		return fmt.Errorf("DropDatabase: %w", err)
 	}
 	return dropDatabase(ctx, m, name, opts, "", "")
@@ -231,16 +240,40 @@ func (m *MySQL) DropDatabase(ctx context.Context, name string, opts *options.Dro
 
 // DropDatabase implements DB.
 func (m *MSSQL) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {
-	if err := checkDatabaseName(name); err != nil {
+	if err := checkDrop(ctx, m, name); err != nil {
 		return fmt.Errorf("DropDatabase: %w", err)
 	}
-	force := ""
-	if opts != nil && opts.Force {
-		force = "IF DB_ID(N'" + name + "') IS NOT NULL ALTER DATABASE " + m.quote(name) +
-			" SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+	if opts == nil || !opts.Force {
+		return dropDatabase(ctx, m, name, opts, "", "")
 	}
-	return dropDatabase(ctx, m, name, opts, force, "")
+	found, err := catalog[struct{ Mode string }](ctx, m, RawBy{
+		cdt.DialectMSSQL: "SELECT user_access_desc AS mode FROM sys.databases WHERE name = @p1",
+	}, name)
+	if err != nil {
+		return fmt.Errorf("DropDatabase: %w", err)
+	}
+	if len(found) == 0 { // nobody to disconnect
+		return dropDatabase(ctx, m, name, opts, "", "")
+	}
+	setMode := "ALTER DATABASE " + m.quote(name) + " SET "
+	err = dropDatabase(ctx, m, name, opts, setMode+"SINGLE_USER WITH ROLLBACK IMMEDIATE; ", "")
+	if err == nil {
+		return nil
+	}
+	// The drop can still be refused, by a snapshot or replication, or ctx end between
+	// the two: do not leave a database that lives on closed to everyone.
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
+	defer cancel()
+	if left, existsErr := m.DatabaseExists(c, name); existsErr == nil && !left {
+		return err
+	}
+	if _, reopenErr := m.Exec(c, setMode+found[0].Mode); reopenErr != nil {
+		return errors.Join(err, fmt.Errorf("DropDatabase: %q may still be in SINGLE_USER mode: %w", name, reopenErr))
+	}
+	return err
 }
+
+const reopenTimeout = 10 * time.Second
 
 // DropDatabase implements DB. It removes the file and the ones SQLite keeps beside it.
 func (m *SQLITE) DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error {

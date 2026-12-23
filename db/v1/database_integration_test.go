@@ -266,3 +266,27 @@ func TestSQLiteDropsOnlyDatabases(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, left)
 }
+
+// A forced drop closes the database to everyone first, and can still be refused.
+func TestDropDatabaseRefusedReopensIt(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "sqlserver" {
+			t.Skip("the others drop in one step")
+		}
+		ctx := context.Background()
+		const name, snapshot = "vessel_kept", "vessel_kept_snapshot"
+		dropAtEnd(t, db, snapshot, name)
+		require.NoError(t, db.CreateDatabase(ctx, name, nil))
+		_, err := db.Exec(ctx, `DECLARE @sql nvarchar(max) = (SELECT 'CREATE DATABASE `+snapshot+` ON (NAME = [' + name +
+			'], FILENAME = ''' + physical_name + '.ss'') AS SNAPSHOT OF `+name+`' FROM `+name+`.sys.database_files WHERE type = 0);
+			EXEC (@sql)`)
+		require.NoError(t, err)
+
+		err = db.DropDatabase(ctx, name, &options.DropDatabase{Force: true})
+		require.ErrorContains(t, err, "snapshot")
+		rows, err := db.Query(ctx, "SELECT user_access_desc AS mode FROM sys.databases WHERE name = @p1", name)
+		require.NoError(t, err)
+		assert.Equal(t, []map[string]any{{"mode": "MULTI_USER"}}, rows)
+		require.NoError(t, db.DropDatabase(ctx, snapshot, nil))
+	})
+}
