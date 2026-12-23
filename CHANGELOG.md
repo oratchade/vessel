@@ -19,6 +19,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   field (`5.0` still does, but not in a Scanner). `Get`, which returns maps,
   decodes as before.
 
+- `InsertAndFetch` on a manager reads the row from the read-write entry it was
+  inserted on. With replicas or several such entries it could miss the row, or
+  return a different one under the same key.
+
 - An insert the manager merged with others no longer fails them when the database
   cannot run the merged statement: each then runs on its own.
 
@@ -35,7 +39,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   time of a named Go type, behind pointers or in a `driver.Valuer` does too. A
   `time.Duration`, and a type of its own that yields a time, such as `pgtype.Date`,
   get no type: with nothing but parameters around it, name the one you mean with
-  `cdt.Cast`. `cdt.UUID` selected by a nested query is a UUID.
+  `cdt.Cast`. Bytes are `BYTEA`, but for JSON held in bytes: any that are not UTF-8
+  were refused. `cdt.UUID` selected by a nested query is a UUID.
 - **An MSSQL transaction whose context ends is rolled back.** The driver gave up on
   its rollback, and the pool kept the connection with the transaction open and
   its locks held until something used that connection again.
@@ -140,6 +145,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   as a `time.Time`, a pointer, a `sql.NullTime`, a `sql.Null[time.Time]` or inside
   `sql.Named`. A `driver.Valuer` of your own that yields a time is not seen: send
   it in UTC.
+
+- A PostgreSQL `uuid` reads into a string ten times faster.
 
 ### Added
 
