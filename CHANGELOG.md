@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Concurrent operations sharing an `InsertAndFetch` context now agree on the
+  selected writer without a data race.
+
 - On SQLite, adding a collated value to an `IN` list no longer makes an integer
   column in the list match text such as `01` against `1`.
 

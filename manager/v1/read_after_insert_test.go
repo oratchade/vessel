@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	db "tounilab.com/vessel/db/v1"
+	"tounilab.com/vessel/internal/pkg/primary"
 	"tounilab.com/vessel/manager/v1/config"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -115,4 +116,21 @@ func TestInsertAndFetchStaysOnTheEntryItWroteTo(t *testing.T) {
 		first.db = afterInsert{first.db, func() { first.healthy.Store(false); second.healthy.Store(true) }}
 		insertAda(t, fdb, 1)
 	})
+}
+
+func TestConcurrentWriteEntryOnOnePin(t *testing.T) {
+	ctx := primary.Pin(context.Background())
+	counter, err := NewAtomicWrapCounter(2)
+	require.NoError(t, err)
+	dm := &DBManager{
+		readWriteEntries: map[string]*DBEntry{"first": {name: "first"}, "second": {name: "second"}},
+		writeEntryIdx:    counter,
+	}
+	entries := make(chan *DBEntry, 8)
+	for range cap(entries) {
+		go func() { entries <- dm.writeEntry(ctx) }()
+	}
+	for range cap(entries) {
+		assert.Same(t, dm.writeEntry(ctx), <-entries)
+	}
 }
