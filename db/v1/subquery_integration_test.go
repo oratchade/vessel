@@ -325,3 +325,41 @@ func TestChangeASubtree(t *testing.T) {
 		}
 	})
 }
+
+// aliasesDifferByCase reports whether s and S name two tables here.
+func aliasesDifferByCase(t *testing.T, db v1.DB, driver string) bool {
+	if driver != "mysql" {
+		return driver == "postgres"
+	}
+	rows, err := db.Query(context.Background(), "SELECT @@lower_case_table_names AS folded")
+	require.NoError(t, err)
+	return flatten(rows, "folded")[0] == "0"
+}
+
+// The innermost query names S and reads s, two levels up.
+func TestOuterReferenceThroughAnotherCase(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if !aliasesDifferByCase(t, db, driver) {
+			return
+		}
+		for _, locked := range []bool{false, true} {
+			fillRoutes(t, db)
+			fdb := v1.NewFluentDB(db)
+			check := fdb.Select("vessel_stops", "S.id").As("S").Where(cdt.Compare(cdt.Col("s.points"), ">=", 5))
+			route := fdb.Select("vessel_routes", "r.id").As("r").Where(cdt.Exists(check.Subquery()))
+			if locked {
+				route.ForUpdate()
+			}
+			best := fdb.Select("vessel_stops", "s.points").As("s").Where(cdt.Exists(route.Subquery())).
+				OrderByAsc("s.points").Limit(1).Subquery()
+			_, err := fdb.Update("vessel_routes").Set("total", best).
+				Where(cdt.Compare(cdt.Col("id"), "<", 3)).Exec(context.Background())
+			if locked && driver == "mysql" {
+				require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+				continue
+			}
+			require.NoError(t, err)
+			assert.Equal(t, []string{"1|open|5", "2|open|5", "3|done|30", "4|done|40"}, routes(t, db))
+		}
+	})
+}

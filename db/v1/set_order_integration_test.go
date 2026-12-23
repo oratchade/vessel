@@ -138,6 +138,25 @@ func TestMySQLRawSetWithHiddenBackticks(t *testing.T) {
 	})
 }
 
+// A query whose alias differs only in case from the table's still reads the row
+// around it.
+func TestSetReadsTheOldRowThroughAnotherCase(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if !aliasesDifferByCase(t, db, driver) {
+			return
+		}
+		fillRoutes(t, db)
+		fdb := v1.NewFluentDB(db)
+		count := fdb.Select("vessel_routes").As("S").ColumnExpr(cdt.Count(cdt.Col("*")), "n").
+			Where(cdt.Compare(cdt.Col("s.points"), ">", 5)).Subquery()
+		_, err := fdb.Update("vessel_stops").As("s").Set("points", 0).Set("route_id", count).
+			Where(cdt.Compare(cdt.Col("s.id"), "=", 3)).Exec(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, []string{"4|0"}, read(t, fdb.Select("vessel_stops").
+			Where(cdt.Compare(cdt.Col("id"), "=", 3)), "route_id", "points"))
+	})
+}
+
 func TestRawSetReadsCurrencyColumn(t *testing.T) {
 	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
 		if driver != "mysql" && driver != "postgres" {
