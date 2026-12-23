@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"database/sql"
 	"database/sql/driver"
+	"encoding"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -352,10 +354,30 @@ func Selected(dialect SQLDialect, expr Expression) Expression {
 		}
 		return a
 	}
+	if p, ok := expr.(param); ok && dialect.Name() == DialectPostgres && isBinary(p.value) {
+		if s := ScopeOf(dialect); !s.Nested && !s.UnionMember { // else what surrounds it says what the bytes are
+			return Cast(p, typeBytes)
+		}
+	}
 	if typed, ok := conditionalValue(dialect, expr).(Expression); ok {
 		return typed
 	}
 	return expr
+}
+
+// isBinary tells bytes from a type of bytes that has a text form, such as
+// json.RawMessage, or that says itself what is sent.
+func isBinary(value any) bool {
+	value = unwrapPointers(value)
+	switch value.(type) {
+	case json.Marshaler, encoding.TextMarshaler, driver.Valuer:
+		return false
+	}
+	t := reflect.TypeOf(value)
+	if t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t != nil && t.Kind() == reflect.Slice && t.Elem() == reflect.TypeFor[byte]()
 }
 
 // parameterType is the type of what the driver sends for value, TypeText for nil.
