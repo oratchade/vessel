@@ -158,6 +158,11 @@ func (q Select) mysqlNested(
 // of the statement around it, its columns have names of their own, and it is no
 // recursive step, which may not name its own query in there.
 func (q Select) derivable(outer scope.Scope, used *references) bool {
+	// A raw name can belong to an enclosing row even without a dot.
+	// Prefer copying just the table where a lock does not require the original.
+	if outer.Joined && len(used.fragments) > 0 && lockOf(q.Opts) == nil {
+		return false
+	}
 	return !outer.RecursiveStep && !used.mayReachOut(outer.Joined) && !q.repeatsNames()
 }
 

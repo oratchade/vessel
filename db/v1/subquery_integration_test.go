@@ -267,15 +267,17 @@ func TestLateSubqueryWhereTheChangedTableIsReadFirst(t *testing.T) {
 func TestSubqueryNamesTheQueryAroundIt(t *testing.T) {
 	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {
 		fdb := v1.NewFluentDB(db)
-		for _, points := range []string{"points", "s.points"} {
+		for _, points := range []cdt.Expression{
+			cdt.Col("points"), cdt.Col("s.points"), cdt.RawExpr("points"), cdt.RawExpr("s.points"),
+		} {
 			fillRoutes(t, db)
-			route := fdb.Select("vessel_routes", "r.id").As("r").Where(cdt.Compare(cdt.Col(points), ">=", 5)).Subquery()
+			route := fdb.Select("vessel_routes", "r.id").As("r").Where(cdt.Compare(points, ">=", 5)).Subquery()
 			best := fdb.Select("vessel_stops", "s.points").As("s").Where(cdt.Exists(route)).
 				OrderByAsc("s.points").Limit(1).Subquery()
 			_, err := fdb.Update("vessel_routes").Set("total", best).
 				Where(cdt.Compare(cdt.Col("id"), "<", 3)).Exec(context.Background())
 			require.NoError(t, err)
-			assert.Equal(t, []string{"1|open|5", "2|open|5", "3|done|30", "4|done|40"}, routes(t, db), points)
+			assert.Equal(t, []string{"1|open|5", "2|open|5", "3|done|30", "4|done|40"}, routes(t, db), "%#v", points)
 		}
 	})
 }

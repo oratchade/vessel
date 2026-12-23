@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- MySQL preserves outer references in raw expressions in nested updates.
+
 - A column in `Returning` is the changed table's when the statement joins others.
   PostgreSQL refused it as ambiguous when a joined table had one of that name.
   **Breaking:** qualify a joined table's column there, as in `s.points`.
