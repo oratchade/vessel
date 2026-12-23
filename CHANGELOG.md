@@ -31,6 +31,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   new `dberror.ErrUnsupported`. **Breaking** for a type of your own that implements
   `DB` or `Tx`: it needs the method.
 
+### Fixed
+
+- A MySQL, PostgreSQL or MSSQL error whose code Vessel does not map no longer takes
+  its kind from digits or words in a name the message quotes: dropping a missing
+  MySQL database called `tenant_1062` was reported as `dberror.ErrDuplicateKey`.
+
 ## [0.6.0] - 2026-12-23
 
 ### Upgrading from 0.5.2

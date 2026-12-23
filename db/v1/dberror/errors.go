@@ -3,6 +3,7 @@ package dberror
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	mssql "github.com/denisenkom/go-mssqldb"
@@ -75,6 +76,15 @@ func wrapError(prefix string, sentinel, original error) error {
 	return fmt.Errorf("%s %w: %w", prefix, sentinel, original)
 }
 
+// quotedOrDigits is what a server's message repeats from the statement: names and
+// values, mostly in quotes, and their digits.
+var quotedOrDigits = regexp.MustCompile("'[^']*'|\"[^\"]*\"|`[^`]*`|[0-9]+")
+
+// serverText is the message of an error whose code the driver gave and the mapper does
+// not list, without what it quotes: a database called "tenant_1062" that is missing is
+// no duplicate key. The words around it still count.
+func serverText(err error) string { return quotedOrDigits.ReplaceAllString(err.Error(), "") }
+
 // MySQLErrorMapper maps MySQL error codes to sentinel errors.
 type MySQLErrorMapper struct{}
 
@@ -97,13 +107,13 @@ func (m MySQLErrorMapper) MapError(err error) error {
 		case 3572:
 			return wrapError(MySQLPrefix, ErrLockNotAvailable, err)
 		}
+		return mysqlMapErrorOnString(err, serverText(err))
 	}
 
-	return mysqlMapErrorOnString(err)
+	return mysqlMapErrorOnString(err, err.Error())
 }
 
-func mysqlMapErrorOnString(err error) error {
-	errMsg := err.Error()
+func mysqlMapErrorOnString(err error, errMsg string) error {
 	if checkMySQLDuplicateKey(errMsg) {
 		return wrapError(MySQLPrefix, ErrDuplicateKey, err)
 	}
@@ -153,14 +163,13 @@ func (m PostgresErrorMapper) MapError(err error) error {
 		case "55P03":
 			return wrapError(PostgresPrefix, ErrLockNotAvailable, err)
 		}
+		return pgMapErrorOnString(err, serverText(err))
 	}
 
-	return pgMapErrorOnString(err)
+	return pgMapErrorOnString(err, err.Error())
 }
 
-func pgMapErrorOnString(err error) error {
-	errMsg := err.Error()
-
+func pgMapErrorOnString(err error, errMsg string) error {
 	if checkPostgresDuplicateKey(errMsg) {
 		return wrapError(PostgresPrefix, ErrDuplicateKey, err)
 	}
@@ -328,14 +337,13 @@ func (m MSSQLErrorMapper) MapError(err error) error {
 		case 1222:
 			return wrapError(MSSQLPrefix, ErrLockNotAvailable, err)
 		}
+		return mssqlMapErrorOnString(err, serverText(err))
 	}
 
-	return mssqlMapErrorOnString(err)
+	return mssqlMapErrorOnString(err, err.Error())
 }
 
-func mssqlMapErrorOnString(err error) error {
-	errMsg := err.Error()
-
+func mssqlMapErrorOnString(err error, errMsg string) error {
 	if checkMSSQLDuplicateKey(errMsg) {
 		return wrapError(MSSQLPrefix, ErrDuplicateKey, err)
 	}

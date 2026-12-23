@@ -302,3 +302,23 @@ func TestDropDatabaseRefusedReopensIt(t *testing.T) {
 		require.NoError(t, db.DropDatabase(ctx, snapshot, nil))
 	})
 }
+
+// The server's message quotes the name, digits and all.
+func TestDatabaseNameIsNoErrorCode(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, _ string) {
+		ctx := context.Background()
+		for _, name := range []string{"tenant-2", "tenant_1547", "tenant_1062", "tenant_23505"} {
+			dropAtEnd(t, db, name)
+			missing := db.DropDatabase(ctx, name, nil)
+			require.NoError(t, db.CreateDatabase(ctx, name, nil))
+			for _, err := range []error{missing, db.CreateDatabase(ctx, name, nil)} {
+				require.Error(t, err)
+				for _, sentinel := range []error{
+					dberror.ErrQueryTimeout, dberror.ErrForeignKeyViolation, dberror.ErrDuplicateKey, dberror.ErrSyntaxError,
+				} {
+					assert.NotErrorIs(t, err, sentinel)
+				}
+			}
+		}
+	})
+}

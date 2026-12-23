@@ -6,6 +6,9 @@ import (
 	"errors"
 	"testing"
 
+	mssql "github.com/denisenkom/go-mssqldb"
+	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	dberror "tounilab.com/vessel/db/v1/dberror"
 )
@@ -244,4 +247,28 @@ func TestErrorChaining(t *testing.T) {
 
 	// Should preserve the original error in the chain
 	assert.ErrorIs(t, mappedErr, originalErr)
+}
+
+// When the driver gives a code the mapper does not list, a name or a value the message
+// quotes decides nothing. Its own words still do.
+func TestQuotedTextIsNoErrorCode(t *testing.T) {
+	for _, tc := range []struct {
+		mapper dberror.ErrorMapper
+		err    error
+		want   error
+	}{
+		{dberror.MySQLErrorMapper{}, &mysql.MySQLError{Number: 1008, Message: "Can't drop database 'tenant_1062'; database doesn't exist"}, nil},
+		{dberror.MySQLErrorMapper{}, &mysql.MySQLError{Number: 1146, Message: "Table 'app.query timeout' doesn't exist"}, nil},
+		{dberror.MySQLErrorMapper{}, &mysql.MySQLError{Number: 1451, Message: "Cannot delete or update a parent row: a foreign key constraint fails (`a`.`b`)"}, dberror.ErrForeignKeyViolation},
+		{dberror.PostgresErrorMapper{}, &pgconn.PgError{Code: "3D000", Message: `database "t_23505" does not exist`}, nil},
+		{dberror.MSSQLErrorMapper{}, mssql.Error{Number: 1801, Message: "Database 'tenant-2' already exists. Choose a different database name."}, nil},
+		{dberror.MSSQLErrorMapper{}, mssql.Error{Number: 3701, Message: "Cannot drop the table 'orders_547', because it does not exist"}, nil},
+	} {
+		got := tc.mapper.MapError(tc.err)
+		if tc.want == nil {
+			assert.Equal(t, tc.err, got)
+		} else {
+			assert.ErrorIs(t, got, tc.want)
+		}
+	}
 }
