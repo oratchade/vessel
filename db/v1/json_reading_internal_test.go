@@ -7,8 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -222,4 +226,65 @@ func TestJSONWholeNumberFitsField(t *testing.T) {
 	}
 	assert.Equal(t, level(65535), readJSON[level](t, "65535e0"))
 	assert.Equal(t, int8(-128), readJSON[int8](t, "-128.0"))
+}
+
+type upperStatus string
+
+func (s *upperStatus) UnmarshalJSON(b []byte) error {
+	var text string
+	if err := json.Unmarshal(b, &text); err != nil {
+		return fmt.Errorf("status: %w", err)
+	}
+	*s = upperStatus(strings.ToUpper(text))
+	return nil
+}
+
+type namedLevel int
+
+func (l *namedLevel) UnmarshalText(b []byte) error {
+	i := slices.Index([]string{"low", "high"}, string(b))
+	if i < 0 {
+		return fmt.Errorf("no level %q", b)
+	}
+	*l = namedLevel(i + 1)
+	return nil
+}
+
+type commaList []string
+
+func (l *commaList) UnmarshalJSON(b []byte) error {
+	var text string
+	if err := json.Unmarshal(b, &text); err != nil {
+		return fmt.Errorf("list: %w", err)
+	}
+	*l = strings.Split(text, ",")
+	return nil
+}
+
+type scannedStatus struct{ upperStatus }
+
+func (s *scannedStatus) Scan(value any) error {
+	s.upperStatus = upperStatus(fmt.Sprintf("%s", value))
+	return nil
+}
+
+// A type that reads JSON itself does so whatever it is made from.
+func TestJSONTypeWithItsOwnDecoder(t *testing.T) {
+	open, high := upperStatus("OPEN"), namedLevel(2)
+	assert.Equal(t, open, readJSON[upperStatus](t, `"open"`))
+	assert.Equal(t, &open, readJSON[*upperStatus](t, `"open"`))
+	assert.Equal(t, []upperStatus{open, ""}, readJSON[[]upperStatus](t, `["open",null]`))
+	assert.Equal(t, []*upperStatus{&open, nil}, readJSON[[]*upperStatus](t, `["open",null]`))
+	assert.Equal(t, high, readJSON[namedLevel](t, `"high"`))
+	assert.Equal(t, []namedLevel{1, high}, readJSON[[]namedLevel](t, `["low","high"]`))
+	assert.Equal(t, commaList{"a", "b"}, readJSON[commaList](t, `"a,b"`))
+	assert.Equal(t, net.IPv4(10, 0, 0, 1), readJSON[net.IP](t, `"10.0.0.1"`))
+
+	var got namedLevel
+	require.ErrorContains(t, setFieldFromValue(reflect.ValueOf(&got).Elem(), jsonDoc(`"none"`)), `no level "none"`)
+
+	// These have a decoder too, but are read as before.
+	assert.Equal(t, scannedStatus{`"open"`}, readJSON[scannedStatus](t, `"open"`))
+	assert.Equal(t, json.RawMessage(` {"b": 1.0} `), readJSON[json.RawMessage](t, ` {"b": 1.0} `))
+	assert.Equal(t, 2026, readJSON[time.Time](t, `"2026-12-23 10:00:00+00:00"`).Year())
 }

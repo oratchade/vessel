@@ -85,29 +85,33 @@ func setJSONField(f reflect.Value, doc jsonDoc) error {
 	case f.Type() == reflect.TypeFor[json.Number]():
 		// json.Number validates the contents of a quoted number itself.
 		return setFieldByJSON(f, text)
+	case hasOwnDecoder(f):
+		return unmarshalJSONField(f, text)
 	case isScalarField(f):
 		value, err := jsonScalar(f, text)
 		if err != nil {
 			return err
 		}
 		return setFieldFromValue(f, value)
-	}
-	var elements []json.RawMessage
-	if f.Kind() == reflect.Slice && json.Unmarshal([]byte(text), &elements) == nil {
-		return setJSONSlice(f, elements)
+	case f.Kind() == reflect.Slice:
+		return setJSONSlice(f, text)
 	}
 	return unmarshalJSONField(f, text)
 }
 
 // setJSONSlice sets each element of f as a column holding that element would
 // be, but for a JSON string, which goes into a text element without its quotes.
-func setJSONSlice(f reflect.Value, elements []json.RawMessage) error {
+func setJSONSlice(f reflect.Value, text string) error {
+	var elements []json.RawMessage
+	if json.Unmarshal([]byte(text), &elements) != nil {
+		return unmarshalJSONField(f, text)
+	}
 	out := reflect.MakeSlice(f.Type(), len(elements), len(elements))
 	for i, element := range elements {
 		var value any = jsonDoc(element)
-		var text string
-		if isTextElement(out.Index(i)) && json.Unmarshal(element, &text) == nil && string(element) != "null" {
-			value = text
+		var unquoted string
+		if isTextElement(out.Index(i)) && json.Unmarshal(element, &unquoted) == nil && string(element) != "null" {
+			value = unquoted
 		}
 		if err := setFieldFromValue(out.Index(i), value); err != nil {
 			return fmt.Errorf("setFieldFromValue: slice element %d for field of type %s: %w", i, f.Type(), err)
@@ -213,9 +217,24 @@ func decodesItself(target any) bool {
 	}
 }
 
+// hasOwnDecoder tells whether f's type says how it is read from JSON, as
+// encoding/json asks it. A Scanner gets the text instead, a json.RawMessage is
+// that text, and a time.Time also takes a space for its T, as SQLite writes it.
+func hasOwnDecoder(f reflect.Value) bool {
+	if !f.CanAddr() {
+		return false
+	}
+	switch target := f.Addr().Interface().(type) {
+	case sql.Scanner, *json.RawMessage, *time.Time:
+		return false
+	default:
+		return decodesItself(target)
+	}
+}
+
 func readsJSONText(f reflect.Value) bool {
 	switch t := f.Type(); {
-	case t == reflect.TypeFor[json.Number]():
+	case t == reflect.TypeFor[json.Number](), hasOwnDecoder(f):
 		return false
 	case t == reflect.TypeFor[sql.NullString](), f.Kind() == reflect.String:
 		return true

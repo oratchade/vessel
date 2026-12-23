@@ -251,7 +251,9 @@ fields by column name. Matching is case-insensitive and uses `db` tags first,
 then `json` tags, then the Go field name.
 
 A JSON column gives a `string`, `[]byte`, `json.RawMessage`, `sql.NullString` or
-`sql.Scanner` field the document's text, quotes of a JSON string included. Any
+`sql.Scanner` field the document's text, quotes of a JSON string included. On
+PostgreSQL a type with its own `UnmarshalJSON` or `UnmarshalText` that is not a
+Scanner decodes the document itself, as with `encoding/json`. Any
 other field gets its value, each element of a list by the rules of its own type:
 a struct or map is unmarshaled, and a number keeps all its digits, except in an
 `any`, where `encoding/json` makes it a `float64`. `sql.NullInt32` and

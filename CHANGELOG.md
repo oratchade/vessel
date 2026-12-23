@@ -45,6 +45,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   field (`5.0` still does, but not in a Scanner). `Get`, which returns maps,
   decodes as before.
 
+- A type made from a string, a number or a slice that has its own `UnmarshalJSON`
+  or `UnmarshalText` now decodes a PostgreSQL `json` or `jsonb` column with it.
+  It was ignored, so a check in it never ran. **Breaking:** what the type refuses
+  is now an error, a number for a type with only `UnmarshalText` included.
+
 - `InsertAndFetch` on a manager reads the row from the read-write entry it was
   inserted on. With replicas or several such entries it could miss the row, or
   return a different one under the same key.
