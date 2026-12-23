@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Row locks prefer the exact table alias when two joined names differ only in case.
+
 - MySQL SET expressions that read a backtick-quoted column containing a dot or escaped backtick now see its original value.
 
 - Nested PostgreSQL CASE and COALESCE expressions preserve the UUID type of cdt.UUID.

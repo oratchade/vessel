@@ -69,7 +69,10 @@ func (q Select) lockedTables(dialect cdt.SQLDialect) ([]string, error) {
 	}
 	locked := make([]string, len(wanted))
 	for n, name := range wanted {
-		i := slices.IndexFunc(names, func(own string) bool { return strings.EqualFold(own, name) })
+		i := slices.Index(names, name)
+		if i < 0 {
+			i = slices.IndexFunc(names, func(own string) bool { return strings.EqualFold(own, name) })
+		}
 		if i < 0 {
 			return nil, fmt.Errorf("lock: %q is not a table of this query, or has an alias", name)
 		}

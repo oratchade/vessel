@@ -317,3 +317,22 @@ func TestLockNeedsATransaction(t *testing.T) {
 		assert.EqualValues(t, 1, result.RowsAffected)
 	})
 }
+
+func TestLockExactAlias(t *testing.T) {
+	onLockingDatabases(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "postgres" {
+			t.Skip("requires case-sensitive aliases")
+		}
+		holder := begin(t, db)
+		query := v1.NewFluentDB(holder).Select("vessel_jobs", "j.id").As("J").
+			InnerJoinOn("vessel_jobs", "j", cdt.Compare(cdt.Col("j.id"), "=", 2)).
+			Where(cdt.Compare(cdt.Col("J.id"), "=", 1)).ForUpdate("j")
+		assert.Equal(t, []string{"2"}, read(t, query, "id"))
+		for _, id := range []int{1, 2} {
+			assert.Equal(t, id == 2, waits(t, db, func(ctx context.Context, tx v1.Tx) error {
+				_, err := jobs(tx, id).ForUpdate().Get(ctx)
+				return err
+			}), "job %d", id)
+		}
+	})
+}
