@@ -194,3 +194,17 @@ func TestJSONStringIntoNamedBytes(t *testing.T) {
 	}
 	assert.Equal(t, []level{1, 2}, readJSON[[]level](t, `"[1,2]"`))
 }
+
+func TestJSONStringNumberSyntax(t *testing.T) {
+	for _, text := range []string{`"null"`, `" 42 "`, `"\"42\""`, `"42"`, `"1.25E+5"`} {
+		var want, got json.Number
+		err := json.Unmarshal([]byte(text), &want)
+		readErr := setFieldFromValue(reflect.ValueOf(&got).Elem(), jsonDoc(text))
+		if err != nil {
+			assert.Error(t, readErr, "%s read as %q", text, got)
+		} else {
+			require.NoError(t, readErr, text)
+			assert.Equal(t, want, got, text)
+		}
+	}
+}

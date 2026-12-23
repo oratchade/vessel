@@ -82,6 +82,9 @@ func setJSONField(f reflect.Value, doc jsonDoc) error {
 		return setFieldFromValue(f, text)
 	case f.Kind() == reflect.Pointer:
 		return setPtrField(f, doc)
+	case f.Type() == reflect.TypeFor[json.Number]():
+		// json.Number validates the contents of a quoted number itself.
+		return setFieldByJSON(f, text)
 	case isScalarField(f):
 		value, err := jsonScalar(f, text)
 		if err != nil {

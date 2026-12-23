@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A string read into `json.Number` must contain a valid number. The string
+  `"null"` could silently become the zero value.
+
 - JSON strings read into slices of a named byte type keep their base64 contents,
   even when the encoded text is itself valid JSON such as `"null"`.
 
