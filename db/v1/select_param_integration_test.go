@@ -82,12 +82,14 @@ func TestPostgresTypesAreNotCast(t *testing.T) {
 		fillTable(t, db, "vessel_params", "id INTEGER PRIMARY KEY, grace INTERVAL, due DATE, at TIMESTAMP", "(1, NULL, NULL, NULL)")
 		day := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
 		grace := 90 * time.Minute
+		ptr := &grace
 		for _, tc := range []struct {
 			column string
 			value  any
 			want   string
 		}{
 			{"grace", grace, "01:30:00"},
+			{"grace", &ptr, "01:30:00"},
 			{"due", pgtype.Date{Time: day, Valid: true}, "2026-03-04"},
 			{"due", ownDay{day}, "2026-03-04"},
 			{"due", struct{ pgtype.Date }{pgtype.Date{Time: day, Valid: true}}, "2026-03-04"},
@@ -114,7 +116,10 @@ func TestTimesInOtherTypes(t *testing.T) {
 		if instant == "" {
 			instant = "DATETIME"
 		}
-		for name, value := range map[string]any{"plain": day, "pointer": &day, "null": &sql.Null[time.Time]{V: day.Time, Valid: true}} {
+		ptr := &day.Time
+		for name, value := range map[string]any{
+			"indirect": &ptr, "plain": day, "pointer": &day, "null": &sql.Null[time.Time]{V: day.Time, Valid: true},
+		} {
 			fillTable(t, db, "vessel_params", "id INTEGER PRIMARY KEY, at "+instant, "(1, NULL)")
 			fdb := v1.NewFluentDB(db)
 			isOne := cdt.Compare(cdt.Col("id"), "=", 1)

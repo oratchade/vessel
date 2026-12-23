@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -317,6 +318,7 @@ func parameterType(value any) SQLType { return cmp.Or(sentType(value), TypeText)
 // type, a pointer or a driver.Valuer. A duration, which PostgreSQL gets as an
 // interval, counts as text: it is not cast.
 func sentType(value any) SQLType {
+	value = unwrapPointers(value)
 	switch value.(type) {
 	case time.Duration, *time.Duration:
 		return TypeText
@@ -343,4 +345,17 @@ func sentType(value any) SQLType {
 	default:
 		return TypeText
 	}
+}
+
+// unwrapPointers keeps the last pointer for types with a Value method on it.
+func unwrapPointers(value any) any {
+	v := reflect.ValueOf(value)
+	for v.Kind() == reflect.Pointer && v.Type().Elem().Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return nil
+		}
+		v = v.Elem()
+		value = v.Interface()
+	}
+	return value
 }

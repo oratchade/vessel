@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL keeps timestamps and intervals behind multiple pointers in CASE and COALESCE.
+
 - Concurrent MySQL named lock requests on one transaction no longer race while reading the lock result.
 
 - Row locks prefer the exact table alias when two joined names differ only in case.
