@@ -143,7 +143,7 @@ func readsJSONText(f reflect.Value) bool {
 		return true
 	case isSQLNullType(t):
 		return false
-	case f.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8:
+	case f.Kind() == reflect.Slice && t.Elem() == reflect.TypeFor[byte]():
 		return true
 	default:
 		return f.CanAddr() && f.Addr().Type().Implements(reflect.TypeFor[sql.Scanner]())
