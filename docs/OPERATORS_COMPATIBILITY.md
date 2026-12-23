@@ -251,6 +251,12 @@ same, refuses, or cannot help.
 - **Raw SQL that reads the changed table.** MySQL refuses a statement that reads
   the table it changes (error 1093). Vessel rewrites its own subqueries, but not
   a `SELECT` written in raw SQL, which fails there. Use `Subquery()`.
+- **A constant from an outer-joined query on MySQL.** A `LEFT JOIN` that finds
+  nothing gives `NULL` in every column of the joined query. When such a column is
+  a literal, a parameter or a scalar subquery, MySQL 8.0 and 9.7 can still see the
+  constant inside `In`, `Exists` or `NotExists`, and match a row that has none.
+  Selecting the column is correct. Cannot help: test a real column of the joined
+  query there, or compare the constant directly.
 - **Names that differ only in case.** Two results of a query in `FROM`, named `i`
   and `İ`, are refused on MySQL and MSSQL, and so is a `With` query `ROUTES` that
   reads a table `routes` next to a recursive one on every database, even where
