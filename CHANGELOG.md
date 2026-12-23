@@ -9,21 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
-- MySQL nested updates preserve outer references when the inner alias differs only in case.
-
-- PostgreSQL keeps timestamps and intervals behind multiple pointers in CASE and COALESCE.
-
-- Concurrent MySQL named lock requests on one transaction no longer race while reading the lock result.
-
-- Row locks prefer the exact table alias when two joined names differ only in case.
-
-- MySQL SET expressions that read a backtick-quoted column containing a dot or escaped backtick now see its original value.
-
-- Nested PostgreSQL CASE and COALESCE expressions preserve the UUID type of cdt.UUID.
-
-- The manager isolates inserts containing expressions unsupported by the target database.
-
-- MySQL preserves outer references in raw expressions in nested updates.
+- An insert the manager merged with others no longer fails them when the database
+  cannot run the merged statement: each then runs on its own.
 
 - A column in `Returning` is the changed table's when the statement joins others.
   PostgreSQL refused it as ambiguous when a joined table had one of that name.
@@ -35,7 +22,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - **A bare `cdt.Param` in the select list keeps its type on PostgreSQL**, which read a
   number as text and refused it. There and in functions, a number, boolean or
-  time of a named Go type, behind a pointer or in a `driver.Valuer` does too. A
+  time of a named Go type, behind pointers or in a `driver.Valuer` does too. A
   `time.Duration`, and a type of its own that yields a time, such as `pgtype.Date`,
   get no type: with nothing but parameters around it, name the one you mean with
   `cdt.Cast`. `cdt.UUID` selected by a nested query is a UUID.

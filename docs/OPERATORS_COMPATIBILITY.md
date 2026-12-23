@@ -245,6 +245,16 @@ same, refuses, or cannot help.
   `uniqueidentifier` converted to text in upper case, so compare UUIDs as UUIDs,
   not as text; never bind one as `[]byte` on MSSQL, whose byte order differs. A
   column storing 16 raw bytes on MySQL or SQLite needs its own conversion.
+  On PostgreSQL a `Case` or `Coalesce` of nothing but parameters is text: to
+  compare it with a UUID column, or store it in one, write
+  `Cast(UUID(id), TypeUUID)`. Inside a nested query vessel does that itself.
+- **Raw SQL that reads the changed table.** MySQL refuses a statement that reads
+  the table it changes (error 1093). Vessel rewrites its own subqueries, but not
+  a `SELECT` written in raw SQL, which fails there. Use `Subquery()`.
+- **Names that differ only in case.** Two results of a query in `FROM`, named `i`
+  and `İ`, are refused on MySQL and MSSQL, and so is a `With` query `ROUTES` that
+  reads a table `routes` next to a recursive one on every database, even where
+  the server could tell them apart. Choose names that differ in more than case.
 - **Parameter types on PostgreSQL.** Vessel supplies types for numeric,
   boolean and time parameters in conditional expressions. Use `Cast` to
   specify a different type explicitly.
