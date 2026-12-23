@@ -583,7 +583,9 @@ lock.
 
 `tx.LockNamed(ctx, "purge:"+tenantID)` waits for a name of your choosing and holds
 it until the transaction ends, for work that has no row to lock.
-`tx.TryLockNamed` returns false instead of waiting.
+`tx.TryLockNamed` returns false if another transaction holds the name. MySQL
+serializes named lock requests on one transaction. A queued request can still
+return when its context expires.
 
 ## Production Practices
 

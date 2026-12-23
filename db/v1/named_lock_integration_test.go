@@ -175,3 +175,37 @@ func TestMySQLConcurrentNamedLocks(t *testing.T) {
 		}
 	})
 }
+
+func TestMySQLQueuedNamedLockHonorsDeadline(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" {
+			return
+		}
+		ctx := context.Background()
+		holder, waiter := begin(t, db), begin(t, db)
+		require.NoError(t, holder.LockNamed(ctx, "held"))
+		waiting := make(chan error, 1)
+		go func() { waiting <- waiter.LockNamed(ctx, "held") }()
+		defer func() {
+			require.NoError(t, holder.Rollback(ctx))
+			require.NoError(t, <-waiting)
+		}()
+		require.Eventually(t, func() bool {
+			rows, err := db.Query(ctx, "SELECT ID FROM information_schema.PROCESSLIST WHERE INFO LIKE 'SELECT GET_LOCK(%'")
+			return err == nil && len(rows) > 0
+		}, 2*time.Second, 10*time.Millisecond)
+		short, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			_, err := waiter.TryLockNamed(short, "other")
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		case <-time.After(time.Second):
+			t.Fatal("30ms deadline still blocked after 1s")
+		}
+	})
+}
