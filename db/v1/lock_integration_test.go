@@ -307,6 +307,20 @@ func TestLockedQueryThatMayNameARowAroundIt(t *testing.T) {
 	})
 }
 
+// MSSQL finds a With query whatever the case of its name, and a lock on one
+// locks nothing.
+func TestLockOnAWithQueryInAnotherCase(t *testing.T) {
+	onLockingDatabases(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "sqlserver" {
+			t.Skip("another case is another name")
+		}
+		fdb := v1.NewFluentDB(begin(t, db))
+		_, err := fdb.Select("queue", "id").With("Queue", fdb.Select("vessel_jobs", "id").Subquery()).
+			ForUpdate().Get(context.Background())
+		require.ErrorIs(t, err, cdt.ErrUnsupportedFeature)
+	})
+}
+
 // A lock taken outside a transaction would be gone before the next statement.
 func TestLockNeedsATransaction(t *testing.T) {
 	onEveryDatabase(t, func(t *testing.T, db v1.DB, _ string) {

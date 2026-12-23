@@ -83,8 +83,8 @@ func (q Select) lockedTables(dialect cdt.SQLDialect) ([]string, error) {
 		if query != nil {
 			return nil, lockRefused(fmt.Sprintf("%q, a query; lock inside that query", name))
 		}
-		// PostgreSQL and MySQL accept this and lock nothing.
-		if slices.Contains(cdt.ScopeOf(dialect).WithNames, table) {
+		// The database accepts this and locks nothing.
+		if namedByWith(dialect, table) {
 			return nil, lockRefused(fmt.Sprintf("%q, a query named by With; lock inside that query", table))
 		}
 		if isPostgresDialect(dialect) && q.optional(i) {
@@ -93,6 +93,13 @@ func (q Select) lockedTables(dialect cdt.SQLDialect) ([]string, error) {
 		locked[n] = names[i]
 	}
 	return locked, nil
+}
+
+// namedByWith reports whether the name is a With query's; MSSQL ignores case.
+func namedByWith(dialect cdt.SQLDialect, name string) bool {
+	return slices.ContainsFunc(cdt.ScopeOf(dialect).WithNames, func(with string) bool {
+		return with == name || (isMSSQLDialect(dialect) && strings.EqualFold(with, name))
+	})
 }
 
 // optional reports whether an outer join can leave names()[i] without a row.
