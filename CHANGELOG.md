@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- SQLite honors a collation nested in an `IN` or `NOT IN` value, including
+  inside `Cast` and `Coalesce`.
+
 - Reading an integer from text or a JSON number now reports overflow instead
   of silently wrapping the value in a narrower integer field.
 

@@ -2,8 +2,9 @@ package condition
 
 import (
 	"fmt"
-	"slices"
 	"strings"
+
+	"tounilab.com/vessel/internal/pkg/scope"
 )
 
 // InCondition represents a SQL IN condition (column IN (...)).
@@ -73,6 +74,12 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 }
 
 func (i *InCondition) list(dialect SQLDialect, column, op string, paramBase int) (string, []any, error) {
+	var hasCollation bool
+	if dialect.Name() == DialectSQLite {
+		dialect = WithScope(dialect, func(s *scope.Scope) {
+			s.Collate = func() { hasCollation = true }
+		})
+	}
 	list := make([]string, len(i.values))
 	var args []any
 	for n, value := range i.values {
@@ -85,7 +92,7 @@ func (i *InCondition) list(dialect SQLDialect, column, op string, paramBase int)
 		paramBase += len(valueArgs)
 	}
 	// SQLite compares a list under the column's collation and ignores a value's own.
-	if dialect.Name() == DialectSQLite && slices.ContainsFunc(i.values, isCollated) {
+	if hasCollation {
 		// SQLite gives the right side of IN no type affinity, as in x = +y.
 		for n, value := range i.values {
 			expr, ok := value.(Expression)
@@ -115,9 +122,4 @@ func compareList(list []string, compare, join string) string {
 	}
 	mid := len(list) / 2
 	return "(" + compareList(list[:mid], compare, join) + join + compareList(list[mid:], compare, join) + ")"
-}
-
-func isCollated(value any) bool {
-	_, ok := value.(collated)
-	return ok
 }

@@ -109,3 +109,21 @@ func TestCollatePreservesListAffinity(t *testing.T) {
 		assert.Equal(t, []string{"01"}, labels(cdt.NotIn("label", ann, n)))
 	})
 }
+
+func TestCollateInsideListExpression(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "sqlite" {
+			return
+		}
+		fillTable(t, db, "list_expr", "name TEXT", "('Ann')", "('ann')", "('Bob')", "(NULL)")
+		fdb := v1.NewFluentDB(db)
+		ann := cdt.Collate(cdt.Param("ann"), "NOCASE")
+		for _, expr := range []cdt.Expression{cdt.Cast(ann, cdt.TypeText), cdt.Coalesce(ann, "x")} {
+			names := func(cond cdt.Condition) []string {
+				return read(t, fdb.Select("list_expr", "name").Where(cond).OrderByAsc("name"), "name")
+			}
+			assert.Equal(t, []string{"Ann", "ann"}, names(cdt.In("name", expr, "x", "y")))
+			assert.Equal(t, []string{"Bob"}, names(cdt.NotIn("name", expr, "x", "y")))
+		}
+	})
+}

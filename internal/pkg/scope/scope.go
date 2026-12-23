@@ -60,6 +60,8 @@ type Scope struct {
 	LockHint string
 	// NoLocks refuses every lock, for a SELECT outside a transaction.
 	NoLocks bool
+	// Collate reports an explicit collation inside a SQLite list value.
+	Collate func()
 	// Aggregate, when set, is told of every aggregate and window function.
 	Aggregate func()
 	// Column, when set, is told the name of every column rendered, as the

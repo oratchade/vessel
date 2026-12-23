@@ -258,6 +258,9 @@ func (c collated) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error
 	if err != nil {
 		return "", nil, fmt.Errorf("collate: %w", err)
 	}
+	if mark := ScopeOf(dialect).Collate; mark != nil {
+		mark()
+	}
 	name := c.collation
 	switch dialect.Name() {
 	case DialectPostgres, DialectSQLite, DialectMySQL:
