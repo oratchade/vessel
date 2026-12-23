@@ -142,5 +142,15 @@ func TestSelectedUUIDKeepsItsType(t *testing.T) {
 			JoinSubquery(chosen, "c", same("c.id", "p.id")), "n"), "join")
 		assert.Equal(t, []string{"1"}, read(t, fdb.Select("vessel_params", "n").Where(cdt.In("id", chosen)), "n"), "in")
 		assert.Equal(t, []string{id}, read(t, fdb.Select("vessel_params").ColumnExpr(cdt.UUID(id), "id"), "id"), "result")
+		for name, value := range map[string]cdt.Expression{
+			"coalesce": cdt.Coalesce(nil, cdt.UUID(id)),
+			"case":     cdt.Case().When(cdt.Compare(cdt.Col("n"), "=", 1), cdt.UUID(id)).Else(nil),
+		} {
+			t.Run(name, func(t *testing.T) {
+				chosen := fdb.Select("vessel_params").ColumnExpr(value, "id").Subquery()
+				assert.Equal(t, []string{"1"}, read(t, fdb.Select("vessel_params", "n").
+					Where(cdt.In("id", chosen)), "n"))
+			})
+		}
 	})
 }

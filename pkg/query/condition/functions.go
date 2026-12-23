@@ -281,6 +281,9 @@ func conditionalValue(dialect SQLDialect, value any) any {
 	bound := value
 	switch v := value.(type) {
 	case param:
+		if v.typ != 0 && ScopeOf(dialect).Nested {
+			return Cast(v, v.typ) // Keep UUIDs comparable inside queries and readable as text in results.
+		}
 		bound = v.value
 	case Expression: // whatever its Go type, it brings its own
 		return value
@@ -300,12 +303,6 @@ func Selected(dialect SQLDialect, expr Expression) Expression {
 			a.expr = Selected(dialect, a.expr)
 		}
 		return a
-	}
-	if p, ok := expr.(param); ok && p.typ != 0 {
-		if dialect.Name() == DialectPostgres && ScopeOf(dialect).Nested {
-			return Cast(p, p.typ) // for the statement around it to compare with; a result stays text
-		}
-		return expr
 	}
 	if typed, ok := conditionalValue(dialect, expr).(Expression); ok {
 		return typed

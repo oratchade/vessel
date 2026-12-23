@@ -9,6 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Nested PostgreSQL CASE and COALESCE expressions preserve the UUID type of cdt.UUID.
+
 - The manager isolates inserts containing expressions unsupported by the target database.
 
 - MySQL preserves outer references in raw expressions in nested updates.
