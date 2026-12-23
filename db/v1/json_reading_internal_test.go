@@ -172,3 +172,14 @@ func TestJSONIntoANumber(t *testing.T) {
 		require.Error(t, setFieldFromValue(reflect.ValueOf(&n).Elem(), jsonDoc(refused)), refused)
 	}
 }
+
+// Reading whole numbers costs a call for every value of a document, so one
+// without any such number is left to encoding/json.
+func TestJSONLongWholeNumberIsFound(t *testing.T) {
+	for _, text := range []string{"2.0", "-0", `{"a":[1,2e3]}`, `[ -20.00 ]`, `{"id":"a-b","n":1E0}`, "[1.5,\n10e-1]"} {
+		assert.True(t, hasLongWholeNumber(text), text)
+	}
+	for _, text := range []string{"", "2", "-2", "1.5", "[1,2,-3.25,1e-2]", `{"a":"open","b":true}`} {
+		assert.False(t, hasLongWholeNumber(text), text)
+	}
+}

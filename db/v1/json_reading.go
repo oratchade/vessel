@@ -131,7 +131,7 @@ func unmarshalJSONField(f reflect.Value, text string) error {
 		return fmt.Errorf("setFieldFromValue: cannot unmarshal into non-addressable field of type %s", f.Type())
 	}
 	var inner string
-	quoted := json.Unmarshal([]byte(text), &inner) == nil
+	quoted := strings.HasPrefix(strings.TrimSpace(text), `"`) && json.Unmarshal([]byte(text), &inner) == nil
 	if quoted && f.Kind() != reflect.Interface && !decodesItself(f.Addr().Interface()) {
 		return decodeJSONField(f, inner)
 	}
@@ -146,11 +146,33 @@ func unmarshalJSONField(f reflect.Value, text string) error {
 }
 
 func decodeJSONField(f reflect.Value, text string) error {
-	integers := jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(readWholeInteger))
-	if err := jsonv2.Unmarshal([]byte(text), f.Addr().Interface(), json.DefaultOptionsV1(), integers); err != nil {
+	opts := json.DefaultOptionsV1()
+	if hasLongWholeNumber(text) { // the function is called for every value of the document
+		opts = jsonv2.JoinOptions(opts, jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(readWholeInteger)))
+	}
+	if err := jsonv2.Unmarshal([]byte(text), f.Addr().Interface(), opts); err != nil {
 		return fmt.Errorf("setFieldFromValue: failed to unmarshal JSON for field of type %s: %w", f.Type(), err)
 	}
 	return nil
+}
+
+// hasLongWholeNumber tells whether text may hold a number wholeNumber rewrites.
+// It does not tell a number from one inside a string.
+func hasLongWholeNumber(text string) bool {
+	for i := 0; i < len(text); i++ {
+		if text[i] != '-' && (text[i] < '0' || text[i] > '9') {
+			continue
+		}
+		start := i
+		for i < len(text) && strings.IndexByte("0123456789.-+eE", text[i]) >= 0 {
+			i++
+		}
+		number := text[start:i]
+		if strings.ContainsAny(number, "-.eE") && wholeNumber(json.Number(number)).String() != number {
+			return true
+		}
+	}
+	return false
 }
 
 // readWholeInteger reads an integer that may be written with a fraction or an
