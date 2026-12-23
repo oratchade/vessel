@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- **What a database holds** (#68). `TableExists` and `Columns` on `DB`, `Tx` and the
+  manager give the same answers on all four databases, apart from the types' own
+  names. `DatabaseExists` on `DB` and the manager looks for another database on the
+  server, or for a file beside its own on SQLite. **Breaking** for a type of your own
+  that implements `DB` or `Tx`: it needs the methods.
 - **Raw SQL by dialect** (#71). `QueryRawFor` and `ExecFor` on `DB`, `Tx` and the
   manager take a `v1.RawBy` with one statement per database, and return the new
   `dberror.ErrUnsupportedDialect`, without sending anything, when there is none for

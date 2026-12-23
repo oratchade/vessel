@@ -155,6 +155,9 @@ entries are new in v0.6.0.
 - **SQL that only some databases have goes through `QueryRawFor`/`ExecFor`** with a
   `v1.RawBy` keyed by `condition.DialectPostgres` and the others (`"mssql"`, not the
   driver name `"sqlserver"`). `db.Dialect()` returns the same names.
+- **Catalog questions have methods:** `TableExists` and `Columns` on `DB`, `Tx` and
+  the manager, `DatabaseExists` on `DB` and the manager. Do not query
+  `information_schema` by hand.
 - Times are UTC on every database: sessions, stored values and values read back.
 
 ---

@@ -307,6 +307,7 @@ Supported synchronous methods:
 - `Query`, `QueryRaw`, `QueryRawFor`
 - `Insert`, `Inserts`, `Upsert`, `Upserts`, `Update`, `Delete`
 - `Exec`, `ExecFor`, `ExecReturning`
+- `TableExists`, `Columns`, `DatabaseExists`
 - `Ping`, `HealthStatus`
 
 `GetRaw`, `GetByIDRaw`, `QueryRaw`, and `ExecReturning` return

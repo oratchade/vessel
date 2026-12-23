@@ -32,3 +32,26 @@ func TestIntegration_ManagerRawFor(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegration_ManagerReadsTheSchema(t *testing.T) {
+	for _, testDB := range getFilteredDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			dm, _ := startIntegrationManager(t, testDB)
+			ctx := context.Background()
+			found, err := dm.TableExists(ctx, managerTxTable)
+			require.NoError(t, err)
+			assert.True(t, found)
+			columns, err := dm.Columns(ctx, managerTxTable)
+			require.NoError(t, err)
+			require.Len(t, columns, 2)
+			assert.Equal(t, "balance", columns[1].Name)
+			found, err = dm.DatabaseExists(ctx, "vessel_missing")
+			if testDB.name == "SQLite" { // in memory
+				require.ErrorIs(t, err, dberror.ErrUnsupported)
+				return
+			}
+			require.NoError(t, err)
+			assert.False(t, found)
+		})
+	}
+}

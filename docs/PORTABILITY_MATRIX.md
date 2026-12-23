@@ -44,6 +44,8 @@ caller-owned inputs and should be trusted or allowlisted.
 | `Incoming` (upsert) | Yes | `excluded` | `excluded` | Unsupported, clear error |
 | Row locks (`ForUpdate`, `ForShare`) | Yes | Yes | No-op: one writer at a time | `XLOCK` / `REPEATABLEREAD` table hints |
 | Named locks (`LockNamed`) | `GET_LOCK` | Advisory lock | No-op: `TryLockNamed` is always true | `sp_getapplock` |
+| Tables and columns (`TableExists`, `Columns`) | Current database | Current schema, what the user may use | Main database, names in any case | Current schema |
+| Databases (`DatabaseExists`) | What the user may use | Yes | Files beside its own | Yes |
 | Streamed export (`CopyTo`) | Unsupported, clear error | `COPY ... TO STDOUT` | Unsupported, clear error | Unsupported, clear error |
 | Typed scanning | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` |
 | Transaction options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options |

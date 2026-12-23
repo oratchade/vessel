@@ -772,6 +772,97 @@ func (mr *MockdialectRunnerMockRecorder) QueryRawFor(ctx, by interface{}, args .
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryRawFor", reflect.TypeOf((*MockdialectRunner)(nil).QueryRawFor), varargs...)
 }
 
+// MockschemaReader is a mock of schemaReader interface.
+type MockschemaReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockschemaReaderMockRecorder
+}
+
+// MockschemaReaderMockRecorder is the mock recorder for MockschemaReader.
+type MockschemaReaderMockRecorder struct {
+	mock *MockschemaReader
+}
+
+// NewMockschemaReader creates a new mock instance.
+func NewMockschemaReader(ctrl *gomock.Controller) *MockschemaReader {
+	mock := &MockschemaReader{ctrl: ctrl}
+	mock.recorder = &MockschemaReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockschemaReader) EXPECT() *MockschemaReaderMockRecorder {
+	return m.recorder
+}
+
+// Columns mocks base method.
+func (m *MockschemaReader) Columns(ctx context.Context, table string) ([]Column, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Columns", ctx, table)
+	ret0, _ := ret[0].([]Column)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Columns indicates an expected call of Columns.
+func (mr *MockschemaReaderMockRecorder) Columns(ctx, table interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Columns", reflect.TypeOf((*MockschemaReader)(nil).Columns), ctx, table)
+}
+
+// TableExists mocks base method.
+func (m *MockschemaReader) TableExists(ctx context.Context, table string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TableExists", ctx, table)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TableExists indicates an expected call of TableExists.
+func (mr *MockschemaReaderMockRecorder) TableExists(ctx, table interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TableExists", reflect.TypeOf((*MockschemaReader)(nil).TableExists), ctx, table)
+}
+
+// MockdatabaseAdmin is a mock of databaseAdmin interface.
+type MockdatabaseAdmin struct {
+	ctrl     *gomock.Controller
+	recorder *MockdatabaseAdminMockRecorder
+}
+
+// MockdatabaseAdminMockRecorder is the mock recorder for MockdatabaseAdmin.
+type MockdatabaseAdminMockRecorder struct {
+	mock *MockdatabaseAdmin
+}
+
+// NewMockdatabaseAdmin creates a new mock instance.
+func NewMockdatabaseAdmin(ctrl *gomock.Controller) *MockdatabaseAdmin {
+	mock := &MockdatabaseAdmin{ctrl: ctrl}
+	mock.recorder = &MockdatabaseAdminMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockdatabaseAdmin) EXPECT() *MockdatabaseAdminMockRecorder {
+	return m.recorder
+}
+
+// DatabaseExists mocks base method.
+func (m *MockdatabaseAdmin) DatabaseExists(ctx context.Context, name string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DatabaseExists", ctx, name)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DatabaseExists indicates an expected call of DatabaseExists.
+func (mr *MockdatabaseAdminMockRecorder) DatabaseExists(ctx, name interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DatabaseExists", reflect.TypeOf((*MockdatabaseAdmin)(nil).DatabaseExists), ctx, name)
+}
+
 // Mockcopier is a mock of copier interface.
 type Mockcopier struct {
 	ctrl     *gomock.Controller
@@ -956,6 +1047,21 @@ func (mr *MockDBMockRecorder) Close() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Close", reflect.TypeOf((*MockDB)(nil).Close))
 }
 
+// Columns mocks base method.
+func (m *MockDB) Columns(ctx context.Context, table string) ([]Column, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Columns", ctx, table)
+	ret0, _ := ret[0].([]Column)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Columns indicates an expected call of Columns.
+func (mr *MockDBMockRecorder) Columns(ctx, table interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Columns", reflect.TypeOf((*MockDB)(nil).Columns), ctx, table)
+}
+
 // CopyTo mocks base method.
 func (m *MockDB) CopyTo(ctx context.Context, w io.Writer, sql string) (int64, error) {
 	m.ctrl.T.Helper()
@@ -969,6 +1075,21 @@ func (m *MockDB) CopyTo(ctx context.Context, w io.Writer, sql string) (int64, er
 func (mr *MockDBMockRecorder) CopyTo(ctx, w, sql interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CopyTo", reflect.TypeOf((*MockDB)(nil).CopyTo), ctx, w, sql)
+}
+
+// DatabaseExists mocks base method.
+func (m *MockDB) DatabaseExists(ctx context.Context, name string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DatabaseExists", ctx, name)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DatabaseExists indicates an expected call of DatabaseExists.
+func (mr *MockDBMockRecorder) DatabaseExists(ctx, name interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DatabaseExists", reflect.TypeOf((*MockDB)(nil).DatabaseExists), ctx, name)
 }
 
 // Delete mocks base method.
@@ -1319,6 +1440,21 @@ func (mr *MockDBMockRecorder) QueryRawFor(ctx, by interface{}, args ...interface
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "QueryRawFor", reflect.TypeOf((*MockDB)(nil).QueryRawFor), varargs...)
 }
 
+// TableExists mocks base method.
+func (m *MockDB) TableExists(ctx context.Context, table string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TableExists", ctx, table)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TableExists indicates an expected call of TableExists.
+func (mr *MockDBMockRecorder) TableExists(ctx, table interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TableExists", reflect.TypeOf((*MockDB)(nil).TableExists), ctx, table)
+}
+
 // Update mocks base method.
 func (m *MockDB) Update(ctx context.Context, table string, data map[string]any, joins []condition.Join, conditions condition.Condition, opts *options.QueryOptions) (*ExecResult, error) {
 	m.ctrl.T.Helper()
@@ -1452,6 +1588,21 @@ func NewMockTx(ctrl *gomock.Controller) *MockTx {
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockTx) EXPECT() *MockTxMockRecorder {
 	return m.recorder
+}
+
+// Columns mocks base method.
+func (m *MockTx) Columns(ctx context.Context, table string) ([]Column, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Columns", ctx, table)
+	ret0, _ := ret[0].([]Column)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Columns indicates an expected call of Columns.
+func (mr *MockTxMockRecorder) Columns(ctx, table interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Columns", reflect.TypeOf((*MockTx)(nil).Columns), ctx, table)
 }
 
 // Commit mocks base method.
@@ -1870,6 +2021,21 @@ func (m *MockTx) Savepoint(ctx context.Context, name string) error {
 func (mr *MockTxMockRecorder) Savepoint(ctx, name interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Savepoint", reflect.TypeOf((*MockTx)(nil).Savepoint), ctx, name)
+}
+
+// TableExists mocks base method.
+func (m *MockTx) TableExists(ctx context.Context, table string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TableExists", ctx, table)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TableExists indicates an expected call of TableExists.
+func (mr *MockTxMockRecorder) TableExists(ctx, table interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TableExists", reflect.TypeOf((*MockTx)(nil).TableExists), ctx, table)
 }
 
 // TryLockNamed mocks base method.

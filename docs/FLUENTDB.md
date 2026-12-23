@@ -602,6 +602,22 @@ always true, even when another transaction asked for the same name. Don't rely o
 either to keep two processes from doing the same work there. Write a row first
 instead: only one transaction can write at a time.
 
+## What the Database Holds
+
+```go
+exists, err := database.TableExists(ctx, "companies")
+columns, err := database.Columns(ctx, "assets") // Name, Type, Nullable, in order
+exists, err = database.DatabaseExists(ctx, "tenant_42")
+```
+
+Give a name as the database stores it: PostgreSQL folds an unquoted `CREATE TABLE
+Companies` to `companies`. Tables and views of the connection's own schema count,
+temporary ones do not, and a missing table has no columns rather than an error.
+PostgreSQL lists only what the user may use. `Type` is the database's own name for
+the type, so compare it per dialect.
+
+On SQLite a database is a file beside the connection's own, with its extension.
+
 ## SQL for One Database
 
 Some statements exist on one database only: an extension's functions, a maintenance

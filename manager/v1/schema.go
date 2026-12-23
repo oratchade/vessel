@@ -1,0 +1,49 @@
+package v1
+
+import (
+	"context"
+	"fmt"
+
+	db "tounilab.com/vessel/db/v1"
+)
+
+// TableExists reports whether the database a read would go to has a table or view of
+// that name, in the connection's own schema.
+func (dm *DBManager) TableExists(ctx context.Context, table string) (bool, error) {
+	return onEntry(dm, "TableExists", dm.readEntry(ctx), func(d db.DB) (bool, error) {
+		return d.TableExists(ctx, table)
+	})
+}
+
+// Columns returns the columns of a table or view of the database a read would go to,
+// in their order, and none when it does not exist.
+func (dm *DBManager) Columns(ctx context.Context, table string) ([]db.Column, error) {
+	return onEntry(dm, "Columns", dm.readEntry(ctx), func(d db.DB) ([]db.Column, error) {
+		return d.Columns(ctx, table)
+	})
+}
+
+// DatabaseExists reports whether the server of the manager's read-write database has a
+// database of that name. With several read-write entries it asks the one a write would
+// go to: give each server a manager of its own.
+func (dm *DBManager) DatabaseExists(ctx context.Context, name string) (bool, error) {
+	return onEntry(dm, "DatabaseExists", dm.writeEntry(ctx), func(d db.DB) (bool, error) {
+		return d.DatabaseExists(ctx, name)
+	})
+}
+
+// onEntry runs one call on entry's database.
+func onEntry[T any](dm *DBManager, operation string, entry *DBEntry, run func(db.DB) (T, error)) (T, error) {
+	var none T
+	if err := dm.ensureRunning(); err != nil {
+		return none, fmt.Errorf("%s: %w", operation, err)
+	}
+	if entry == nil {
+		return none, fmt.Errorf("%s: no database entries available", operation)
+	}
+	result, err := run(entry.db)
+	if err != nil {
+		return none, fmt.Errorf("DBManager(%s): %w", entry.name, err)
+	}
+	return result, nil
+}

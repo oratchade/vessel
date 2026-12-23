@@ -525,6 +525,31 @@ type dialectRunner interface {
 	ExecFor(ctx context.Context, by RawBy, args ...any) (*ExecResult, error)
 }
 
+// schemaReader says what the database holds.
+type schemaReader interface {
+	// TableExists reports whether the connection's own schema or database has a
+	// table or view of that name. The name is a value, not SQL: give it as it is
+	// stored, without quotes or a schema. PostgreSQL lists only what the user may
+	// use, and a temporary table counts nowhere.
+	TableExists(ctx context.Context, table string) (bool, error)
+
+	// Columns returns the columns of the table or view TableExists looks for, in
+	// their order, and none when it does not exist.
+	Columns(ctx context.Context, table string) ([]Column, error)
+}
+
+// databaseAdmin manages the databases beside the connection's own.
+type databaseAdmin interface {
+	// DatabaseExists reports whether the server has a database of that name. A name
+	// is 1 to 63 letters, digits, '_' and '-', and any other is an error. PostgreSQL
+	// and MSSQL list every database, MySQL those the user may use.
+	//
+	// On SQLite a database is a file beside the connection's own, with the same
+	// extension: from data/app.db, "archive" is data/archive.db. A database in
+	// memory has no such folder, and returns dberror.ErrUnsupported.
+	DatabaseExists(ctx context.Context, name string) (bool, error)
+}
+
 // copier streams a result in the database's own text format.
 type copier interface {
 	// CopyTo runs a PostgreSQL COPY ... TO STDOUT statement, streams its output
@@ -582,6 +607,8 @@ type DB interface {
 	introspector
 	copier
 	dialectRunner
+	schemaReader
+	databaseAdmin
 	transactional
 	healthCheck
 	closer
@@ -595,6 +622,7 @@ type Tx interface {
 	introspector
 	copier
 	dialectRunner
+	schemaReader
 	savepointer
 	namedLocker
 
