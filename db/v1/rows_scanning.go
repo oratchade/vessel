@@ -2,6 +2,7 @@ package v1
 
 import (
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -586,18 +587,25 @@ func tryScanner(f reflect.Value, cv any) (bool, error) {
 // setStringField sets a reflect.String field from cv.
 // pgx v5 delivers UUID columns (OID 2950) as [16]byte in the binary protocol;
 // only reformat to UUID string when the destination is a string field.
-func setStringField(f reflect.Value, cv any, s string) error {
+func setStringField(f reflect.Value, cv any) error {
 	if arr, ok := cv.([16]byte); ok {
 		f.SetString(uuidString(arr))
 		return nil
 	}
-	f.SetString(s)
+	f.SetString(fmt.Sprint(cv))
 	return nil
 }
 
 // uuidString formats 16 bytes in network order as a canonical lowercase UUID.
 func uuidString(b [16]byte) string {
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+	var text [36]byte
+	hex.Encode(text[:], b[:4])
+	at := 8
+	for _, group := range [][]byte{b[4:6], b[6:8], b[8:10], b[10:]} {
+		text[at] = '-'
+		at += 1 + hex.Encode(text[at+1:], group)
+	}
+	return string(text[:])
 }
 
 func setIntField(f reflect.Value, s string) error {
@@ -716,18 +724,17 @@ func setFieldByJSON(f reflect.Value, cv any) error {
 // setFieldByKind dispatches cv to the appropriate setter based on f's kind.
 // cv must not be nil and must not be []byte (both are handled upstream).
 func setFieldByKind(f reflect.Value, cv any) error {
-	s := fmt.Sprint(cv)
 	switch f.Kind() {
 	case reflect.String:
-		return setStringField(f, cv, s)
+		return setStringField(f, cv)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return setIntField(f, s)
+		return setIntField(f, fmt.Sprint(cv))
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return setUintField(f, s)
+		return setUintField(f, fmt.Sprint(cv))
 	case reflect.Float32, reflect.Float64:
-		return setFloatField(f, s)
+		return setFloatField(f, fmt.Sprint(cv))
 	case reflect.Bool:
-		return setBoolField(f, s)
+		return setBoolField(f, fmt.Sprint(cv))
 	case reflect.Pointer:
 		return setPtrField(f, cv)
 	case reflect.Slice:

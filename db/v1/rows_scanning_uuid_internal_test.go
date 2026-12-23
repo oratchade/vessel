@@ -104,3 +104,14 @@ func TestScanUUIDIntoByteSliceField(t *testing.T) {
 	require.NoError(t, setFieldFromValue(reflect.ValueOf(&b).Elem(), cell))
 	require.Equal(t, want[:], b)
 }
+
+// Most rows hold several UUIDs, so reading one into a string allocates the
+// string and nothing else.
+func TestPostgresUUIDIntoStringIsCheap(t *testing.T) {
+	raw := any([16]byte(uuid.MustParse(asymmetricUUID)))
+	var id string
+	field := reflect.ValueOf(&id).Elem()
+	allocs := testing.AllocsPerRun(100, func() { _ = setFieldFromValue(field, raw) })
+	require.Equal(t, asymmetricUUID, id)
+	require.LessOrEqual(t, allocs, 1.0)
+}
