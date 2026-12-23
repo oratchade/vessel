@@ -331,8 +331,8 @@ The insert and follow-up select are separate statements unless the builder is
 bound to a transaction with `WithTx`. For atomic create-and-fetch workflows, run
 it inside `WithTransaction`.
 
-On a manager, the row is read from a read-write entry, not from a replica that may
-not have it yet.
+On a manager, the row is read from the read-write entry it was inserted on: another
+may not have it yet, or may have a different row under that key.
 
 ## UPDATE
 

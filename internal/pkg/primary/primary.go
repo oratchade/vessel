@@ -1,13 +1,17 @@
-// Package primary marks the reads that must see what their caller has just
-// written, which a replica may not have yet.
+// Package primary keeps the statements of one operation on one database, for a
+// read that must see what its caller has just written.
 package primary
 
 import "context"
 
 type key struct{}
 
-// Read marks the reads made with ctx.
-func Read(ctx context.Context) context.Context { return context.WithValue(ctx, key{}, true) }
+// Pin makes the statements run one after the other with ctx go to the
+// read-write entry the first of them is given.
+func Pin(ctx context.Context) context.Context { return context.WithValue(ctx, key{}, new(any)) }
 
-// IsRead tells whether ctx was marked by Read.
-func IsRead(ctx context.Context) bool { return ctx.Value(key{}) != nil }
+// Pinned returns where the entry of a ctx from Pin is kept, nil for another ctx.
+func Pinned(ctx context.Context) *any {
+	entry, _ := ctx.Value(key{}).(*any)
+	return entry
+}

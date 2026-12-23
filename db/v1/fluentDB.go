@@ -1369,7 +1369,7 @@ func (i *InsertBuilder) Upserts(ctx context.Context) (*ExecResult, error) {
 // The insert and follow-up select are separate statements unless this builder is
 // bound to a transaction with WithTx. For atomic create-and-fetch workflows,
 // call InsertAndFetch inside WithTransaction and pass that transaction via WithTx.
-// A manager runs the select on a read-write entry, not on a replica.
+// A manager runs the select on the read-write entry that got the row.
 func (i *InsertBuilder) InsertAndFetch(
 	ctx context.Context,
 	keyColumn string,
@@ -1379,6 +1379,7 @@ func (i *InsertBuilder) InsertAndFetch(
 	if err != nil {
 		return nil, err
 	}
+	ctx = primary.Pin(ctx)
 	if _, err := i.Exec(ctx); err != nil {
 		return nil, err
 	}
@@ -1386,7 +1387,7 @@ func (i *InsertBuilder) InsertAndFetch(
 		columns = []string{"*"}
 	}
 	byKey := cdt.NewExpr().Column(keyColumn).Op("=").Value(keyValue)
-	rows, err := i.db.Get(primary.Read(ctx), i.table, cdt.Cols(columns...), nil, byKey, nil)
+	rows, err := i.db.Get(ctx, i.table, cdt.Cols(columns...), nil, byKey, nil)
 	if err != nil {
 		return nil, fmt.Errorf("InsertBuilder.InsertAndFetch: failed to fetch inserted row: %w", err)
 	}

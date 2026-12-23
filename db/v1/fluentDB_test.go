@@ -1243,7 +1243,7 @@ func TestInsertBuilderInsertAndFetch(t *testing.T) {
 	data := map[string]any{"id": "asset-session-1", "status": "open"}
 	inserted := map[string]any{"id": "asset-session-1", "status": "open"}
 
-	db.EXPECT().Insert(context.Background(), "asset_sessions", data, nil).
+	db.EXPECT().Insert(gomock.Any(), "asset_sessions", data, nil).
 		Return(&v1.ExecResult{RowsAffected: 1}, nil)
 	db.EXPECT().
 		Get(gomock.Any(), "asset_sessions", cdt.Cols("id", "status"), nil, gomock.Any(), nil).
@@ -1272,7 +1272,7 @@ func TestInsertBuilderInsertAndFetchWithTx(t *testing.T) {
 	fluentDB := v1.NewFluentDB(db)
 
 	data := map[string]any{"id": "asset-session-1"}
-	tx.EXPECT().Insert(context.Background(), "asset_sessions", data, nil).
+	tx.EXPECT().Insert(gomock.Any(), "asset_sessions", data, nil).
 		Return(&v1.ExecResult{RowsAffected: 1}, nil)
 	tx.EXPECT().Get(gomock.Any(), "asset_sessions", cdt.Cols("*"), nil, gomock.Any(), nil).
 		Return([]map[string]any{{"id": "asset-session-1"}}, nil)

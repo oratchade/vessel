@@ -145,7 +145,7 @@ func (dm *DBManager) enqueueWrite(
 		return nil, fmt.Errorf("%s: %w", operation, err)
 	}
 
-	dbEntry := dm.readWriteEntry()
+	dbEntry := dm.writeEntry(ctx)
 	if dbEntry == nil {
 		return nil, fmt.Errorf("no read-write database entries available")
 	}
@@ -1200,9 +1200,26 @@ func (dm *DBManager) QueryRawAsync(ctx context.Context, query string, args ...an
 	return q.ResponseCh, nil
 }
 
+// writeEntry selects a read-write entry, or returns the one ctx is pinned to:
+// another one may not have the row, or have a different row under its key.
+func (dm *DBManager) writeEntry(ctx context.Context) *DBEntry {
+	pinned := primary.Pinned(ctx)
+	if pinned == nil {
+		return dm.readWriteEntry()
+	}
+	if entry, ok := (*pinned).(*DBEntry); ok {
+		return entry
+	}
+	entry := dm.readWriteEntry()
+	if entry != nil {
+		*pinned = entry
+	}
+	return entry
+}
+
 func (dm *DBManager) readEntry(ctx context.Context) *DBEntry {
-	if primary.IsRead(ctx) {
-		if entry := dm.readWriteEntry(); entry != nil {
+	if primary.Pinned(ctx) != nil {
+		if entry := dm.writeEntry(ctx); entry != nil {
 			return entry
 		}
 	}
