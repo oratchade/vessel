@@ -115,16 +115,11 @@ func (b *insertBatch) flush(ctx context.Context, de *DBEntry) {
 		return
 	}
 
-	var responses []*QueryResponse
-	if len(b.requests) == 1 || b.parameters <= scope.MaxParameters(batchDialect(de.db).Name()) {
-		result, err := de.db.Inserts(ctx, b.table, b.rows, b.opts)
-		if len(b.requests) == 1 || !errors.Is(err, condition.ErrUnsupportedFeature) {
-			responses = b.responses(result, err)
-		}
-	}
-	// Only split a batch we know never ran.
-	if responses == nil {
-		responses = make([]*QueryResponse, len(b.requests))
+	result, err := de.db.Inserts(ctx, b.table, b.rows, b.opts)
+	responses := b.responses(result, err)
+	// A refused statement never ran, so each insert can still run on its own: it
+	// may fit where all of them do not, and only the one at fault is refused.
+	if len(b.requests) > 1 && errors.Is(err, condition.ErrUnsupportedFeature) {
 		for i, row := range b.rows {
 			result, err := de.db.Inserts(ctx, b.table, []map[string]any{row}, b.opts)
 			responses[i] = &QueryResponse{ExecData: result, Error: err}

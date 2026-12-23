@@ -315,7 +315,10 @@ func TestIntegration_ManagerSplitsABatchThatIsTooLarge(t *testing.T) {
 	limits := map[string]int{"sqlserver": 2098, "sqlite": 32766, "mysql": 65535, "postgres": 65535}
 	for _, testDB := range getFilteredDatabases() {
 		t.Run(testDB.name, func(t *testing.T) {
-			dm, raw := startExpressionManager(t, testDB, batchesOfThree)
+			dm, raw := startExpressionManager(t, testDB, func(entry *config.ConfigEntry) {
+				batchesOfThree(entry)
+				entry.WriteBatchMaxDelay = new(50 * time.Millisecond) // for what the full statement leaves
+			})
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			for _, trailing := range []bool{false, true} {
