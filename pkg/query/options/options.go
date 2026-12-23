@@ -180,7 +180,6 @@ type QueryOptions struct {
 	// Ignored in generated SQL by: SQLite, MySQL.
 	// Mutation Exec methods reject Returning because they return ExecResult, not rows;
 	// use the builders' ExecReturning to execute it and read the returned rows.
-	// An entry cannot carry arguments, and MSSQL's OUTPUT takes columns
-	// (condition.Col) only.
+	// MSSQL's OUTPUT takes columns (condition.Col) only.
 	Returning []condition.Expression
 }

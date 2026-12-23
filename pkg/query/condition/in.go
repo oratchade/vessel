@@ -3,6 +3,8 @@ package condition
 import (
 	"fmt"
 	"strings"
+
+	"tounilab.com/vessel/internal/pkg/scope"
 )
 
 // InCondition represents a SQL IN condition (column IN (...)).
@@ -51,11 +53,6 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 		return "", nil, fmt.Errorf("invalid expression")
 	}
 
-	list, args, err := i.list(dialect, paramBase)
-	if err != nil {
-		return "", nil, err
-	}
-
 	op, err := requireOperator(dialect, i.operator)
 	if err != nil {
 		return "", nil, err
@@ -65,23 +62,64 @@ func (i *InCondition) ToSQL(dialect SQLDialect, paramBase int) (string, []any, e
 	if err != nil {
 		return "", nil, err
 	}
-	return fmt.Sprintf("%s %s (%s)", column, op, list), args, nil
+
+	if q, ok := i.values[0].(Query); ok && len(i.values) == 1 {
+		query, args, err := inQuery(dialect, q, paramBase)
+		if err != nil {
+			return "", nil, err
+		}
+		return fmt.Sprintf("%s %s (%s)", column, op, query), args, nil
+	}
+	return i.list(dialect, column, op, paramBase)
 }
 
-func (i *InCondition) list(dialect SQLDialect, paramBase int) (string, []any, error) {
-	if q, ok := i.values[0].(Query); ok && len(i.values) == 1 {
-		return inQuery(dialect, q, paramBase)
+func (i *InCondition) list(dialect SQLDialect, column, op string, paramBase int) (string, []any, error) {
+	var hasCollation bool
+	if dialect.Name() == DialectSQLite {
+		dialect = WithScope(dialect, func(s *scope.Scope) {
+			s.Collate = func() { hasCollation = true }
+		})
 	}
-	placeholder := make([]string, len(i.values))
+	list := make([]string, len(i.values))
 	var args []any
 	for n, value := range i.values {
 		sql, valueArgs, err := renderValue(dialect, value, paramBase)
 		if err != nil {
 			return "", nil, err
 		}
-		placeholder[n] = sql
+		list[n] = sql
 		args = append(args, valueArgs...)
 		paramBase += len(valueArgs)
 	}
-	return strings.Join(placeholder, ", "), args, nil
+	// SQLite compares a list under the column's collation and ignores a value's own.
+	if hasCollation {
+		// SQLite gives the right side of IN no type affinity, as in x = +y.
+		for n, value := range i.values {
+			expr, ok := value.(Expression)
+			if !ok {
+				continue
+			}
+			if c, ok := expr.(collated); ok {
+				expr = c.expr
+			}
+			if _, bound := expr.(param); !bound {
+				list[n] = "+(" + list[n] + ")"
+			}
+		}
+		compare, join := column+" = ", " OR "
+		if i.operator == "NOT IN" {
+			compare, join = column+" <> ", " AND "
+		}
+		return compareList(list, compare, join), args, nil
+	}
+	return fmt.Sprintf("%s %s (%s)", column, op, strings.Join(list, ", ")), args, nil
+}
+
+// Keep long lists below SQLite's expression depth limit.
+func compareList(list []string, compare, join string) string {
+	if len(list) <= 32 {
+		return "(" + compare + strings.Join(list, join+compare) + ")"
+	}
+	mid := len(list) / 2
+	return "(" + compareList(list[:mid], compare, join) + join + compareList(list[mid:], compare, join) + ")"
 }

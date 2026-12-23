@@ -16,6 +16,7 @@ const (
 	TypeBoolean   // refused on MySQL and SQLite, which have no boolean cast target
 	TypeTimestamp // an instant in UTC; SQLite keeps milliseconds, as Now does
 	TypeUUID
+	typeBytes // PostgreSQL's alone, for a bound value
 )
 
 const (
@@ -28,25 +29,25 @@ const (
 // and JSON; SQLite gives an unknown type name NUMERIC affinity, so
 // CAST(x AS uuid) or AS boolean silently yields a number.
 func castType(dialect string, typ SQLType) string {
-	var names [TypeUUID + 1]string
+	var names []string
 	switch dialect {
 	case DialectPostgres:
-		names = [...]string{
+		names = []string{
 			TypeText: sqlText, TypeInteger: sqlInteger, TypeBigInt: "BIGINT", TypeFloat: "DOUBLE PRECISION",
-			TypeBoolean: "BOOLEAN", TypeTimestamp: "TIMESTAMPTZ", TypeUUID: "UUID",
+			TypeBoolean: "BOOLEAN", TypeTimestamp: "TIMESTAMPTZ", TypeUUID: "UUID", typeBytes: "BYTEA",
 		}
 	case DialectMySQL:
-		names = [...]string{
+		names = []string{
 			TypeText: "CHAR", TypeInteger: "SIGNED", TypeBigInt: "SIGNED", TypeFloat: "DOUBLE",
 			TypeTimestamp: "DATETIME(6)", TypeUUID: "CHAR(36)",
 		}
 	case DialectMSSQL:
-		names = [...]string{
+		names = []string{
 			TypeText: "NVARCHAR(MAX)", TypeInteger: "INT", TypeBigInt: "BIGINT", TypeFloat: "FLOAT",
 			TypeBoolean: "BIT", TypeTimestamp: "DATETIME2", TypeUUID: "UNIQUEIDENTIFIER",
 		}
 	case DialectSQLite:
-		names = [...]string{
+		names = []string{
 			TypeText: sqlText, TypeInteger: sqlInteger, TypeBigInt: sqlInteger, TypeFloat: "REAL",
 			TypeTimestamp: sqlText, TypeUUID: sqlText,
 		}

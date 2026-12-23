@@ -9,6 +9,51 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL gives bare byte parameters in `ORDER BY` and `GROUP BY` the same
+  `BYTEA` type as in the select list, even without a shared placeholder.
+
+- SQLite honors a collation nested in an `IN` or `NOT IN` value, including
+  inside `Cast` and `Coalesce`.
+
+- Reading an integer from text or a JSON number now reports overflow instead
+  of silently wrapping the value in a narrower integer field.
+
+- A string read into `json.Number` must contain a valid number. The string
+  `"null"` could silently become the zero value.
+
+- JSON strings read into slices of a named byte type keep their base64 contents,
+  even when the encoded text is itself valid JSON such as `"null"`.
+
+- A wrapper passing the same `InsertAndFetch` context to another manager no
+  longer sends that manager’s statements to the first database.
+
+- Concurrent operations sharing an `InsertAndFetch` context now agree on the
+  selected writer without a data race.
+
+- On SQLite, adding a collated value to an `IN` list no longer makes an integer
+  column in the list match text such as `01` against `1`.
+
+- Long collated `IN` and `NOT IN` lists no longer exceed SQLite’s expression depth limit.
+
+- **A PostgreSQL `json` or `jsonb` column reads as it is stored.** `ScanRowsTo`
+  got it already decoded by the driver: a `string` field read `map[id:1]`, a
+  `json.RawMessage` had `9007199254740993` rounded and `"open"` without its
+  quotes, all without an error. A text field or a Scanner now gets the document's
+  text, and numbers reach integer fields digit for digit. **Breaking:** a JSON
+  string keeps its quotes in a text field or a Scanner, `sql.NullInt32` and
+  `sql.Null[T]` included, and a number with a fraction no longer fits an integer
+  field (`5.0` still does, but not in a Scanner). `Get`, which returns maps,
+  decodes as before.
+
+- A type made from a string, a number or a slice that has its own `UnmarshalJSON`
+  or `UnmarshalText` now decodes a PostgreSQL `json` or `jsonb` column with it.
+  It was ignored, so a check in it never ran. **Breaking:** what the type refuses
+  is now an error, a number for a type with only `UnmarshalText` included.
+
+- `InsertAndFetch` on a manager reads the row from the read-write entry it was
+  inserted on. With replicas or several such entries it could miss the row, or
+  return a different one under the same key.
+
 - An insert the manager merged with others no longer fails them when the database
   cannot run the merged statement: each then runs on its own.
 
@@ -25,7 +70,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   time of a named Go type, behind pointers or in a `driver.Valuer` does too. A
   `time.Duration`, and a type of its own that yields a time, such as `pgtype.Date`,
   get no type: with nothing but parameters around it, name the one you mean with
-  `cdt.Cast`. `cdt.UUID` selected by a nested query is a UUID.
+  `cdt.Cast`. Bytes are `BYTEA`, but for JSON held in bytes: any that are not UTF-8
+  were refused. `cdt.UUID` selected by a nested query is a UUID.
 - **An MSSQL transaction whose context ends is rolled back.** The driver gave up on
   its rollback, and the pool kept the connection with the transaction open and
   its locks held until something used that connection again.
@@ -131,8 +177,21 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `sql.Named`. A `driver.Valuer` of your own that yields a time is not seen: send
   it in UTC.
 
+- A PostgreSQL `uuid` reads into a string ten times faster.
+
 ### Added
 
+- **`cdt.Collate(expr, name)`** reads text under a named collation, which decides how
+  it is compared, sorted and folded: `Lower(Collate(Col("name"), "und-x-icu"))` folds
+  every letter in a PostgreSQL database whose locale is C, where `Lower` alone folds
+  ASCII only.
+- **`NewFluentDB` takes a `DBManager`.** The manager now returns the statement a
+  builder describes (`InsertQuery`, `UpdateQuery` and the others) and has
+  `Explain`, so `Returning(...).ExecReturning` runs on it; an application needed
+  an adapter that could not build the statement.
+- **`ReturningExpr(expr, alias)`** on the insert, update and delete builders returns
+  a computed value for each changed row, with bound values. PostgreSQL only; MSSQL
+  refuses it with `ErrUnsupportedFeature`. `QueryOptions.Returning` binds values too.
 - **`JoinLateral` and `LeftJoinLateral`** (#116): a query run for each row, such as the
   latest event of each member. `APPLY` on MSSQL; SQLite has none.
 - **`cdt.ValuesTable`** (#114) turns lists of values into rows to join, insert or select

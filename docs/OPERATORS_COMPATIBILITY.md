@@ -179,7 +179,7 @@ in a SELECT list or ORDER BY, and filter grouped values with HAVING.
 | Need | Helpers | Notes |
 | --- | --- | --- |
 | Conditional values | `Case`, `Flag`, `CountIf`, `Coalesce`, `Greatest`, `Least` | `Greatest`/`Least` skip NULLs everywhere |
-| Text | `Lower`, `Upper`, `Concat` | Unicode-aware on SQLite; `Concat` is NULL if any part is |
+| Text | `Lower`, `Upper`, `Collate`, `Concat` | Unicode-aware on SQLite; `Concat` is NULL if any part is |
 | Aggregates | `Sum`, `Min`, `Max`, `Avg`, `Count`, `CountDistinct`, `StringAgg` | `Avg` is a float |
 | Dates | `Extract`, `Truncate`, `InZone`, `Now`, `AddInterval` | `InZone` is PostgreSQL only |
 | JSON | `JSON`, `JSONText` | read scalars with `JSONText` |
@@ -224,9 +224,12 @@ same, refuses, or cannot help.
   collations ignore case. Only the MySQL collation also ignores accents.
   `cdt.Compare(cdt.Col("email"), "=", "Ann@x.io")` matches `ann@x.io` on
   MySQL and MSSQL under those settings. Set the column collation to control
-  how the database compares and orders text.
+  how the database compares and orders text, or name one in the query with
+  `cdt.Collate`. Its names belong to one database.
 - **Case folding.** `Lower` and `Upper` fold columns and parameters in the
-  database so identical inputs match. The result follows the database locale.
+  database so identical inputs match. The result follows the database locale:
+  PostgreSQL's C locale folds ASCII letters only, so fold
+  `cdt.Collate(cdt.Col("name"), "und-x-icu")` there to match `École` with `école`.
   SQLite uses Vessel's registered Go functions for both. An SQLite index
   serving `Lower(col)` must be built on `vessel_lower(col)`.
 - **Timestamp precision.** Microseconds on PostgreSQL and MySQL `DATETIME(6)`,

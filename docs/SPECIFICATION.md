@@ -120,10 +120,10 @@ sanitize raw fragments.
 
 ## Returning
 
-`Returning` is supported for query preview where the dialect can render it.
-Execution methods return `ExecResult`, not rows, so row-returning mutations are
-not part of the portable execution contract. Use dialect-specific raw SQL when a
-production workflow requires returned rows from a mutation.
+`ExecReturning` runs a mutation with `Returning` and returns its rows. Only
+PostgreSQL and MSSQL do it, so it is not part of the portable execution
+contract: MySQL and SQLite return an error without running the statement. The
+other execution methods return `ExecResult` and refuse `Returning`.
 
 ## Typed Scanning
 

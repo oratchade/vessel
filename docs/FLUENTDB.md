@@ -87,6 +87,10 @@ Useful helpers include:
 - `cdt.NewBetween().Column("price").From(10).To(100)`
 - `cdt.NewNot().Condition(cond)`
 
+A dot separates a column from its table (`orders.id`). A table's name is one
+name, dots included: for a table of another schema, such as
+`information_schema.columns`, use `QueryRaw`.
+
 ## Joins
 
 Column-to-column joins are represented with `cdt.Join` and `cdt.JoinCdts`.
@@ -327,6 +331,9 @@ The insert and follow-up select are separate statements unless the builder is
 bound to a transaction with `WithTx`. For atomic create-and-fetch workflows, run
 it inside `WithTransaction`.
 
+On a manager, the row is read from the read-write entry it was inserted on: another
+may not have it yet, or may have a different row under that key.
+
 ## UPDATE
 
 `Update` takes the table name. `Exec` requires a `Where` condition. Use
@@ -514,6 +521,9 @@ if err != nil {
 created, err := db.ScanOne[Route](ctx, rows)
 ```
 
+- `ReturningExpr(expr, alias)` adds a computed value, as in
+  `ReturningExpr(cdt.Coalesce(cdt.Col("note"), "none"), "note")`. PostgreSQL
+  only; MSSQL's `OUTPUT` takes plain columns.
 - `ExecReturning` requires `Returning` columns. `Exec`, `Upsert`, and the other
   `ExecResult` methods still reject `Returning`.
 - As with `Exec`, update and delete require `Where`.

@@ -102,11 +102,13 @@ func SupportedOptions(
 			if op == "" {
 				return "", nil, nil
 			}
-			returning, err := returningFragments(dialect, queryType, opts.Returning)
+			returning, returningArgs, err := returningFragments(dialect, queryType, opts.Returning, next)
 			if err != nil {
 				return "", nil, err
 			}
 			parts = append(parts, fmt.Sprintf("%s %s", op, strings.Join(returning, ", ")))
+			args = append(args, returningArgs...)
+			next += len(returningArgs)
 		}
 		if queryType == definition.QueryTypeUpdate || queryType == definition.QueryTypeDelete {
 			if len(opts.OrderBy) > 0 {
@@ -160,7 +162,7 @@ func getOrderByFragment(
 // PostgreSQL and SQLite; MySQL and MSSQL get a CASE key on the same
 // expression first, so the expression is rendered, and bound, twice.
 func orderKey(dialect condition.SQLDialect, order options.OrderBy, direction string, next int) (string, []any, error) {
-	key, args, err := order.Expr.ToSQL(dialect, next)
+	key, args, err := condition.Selected(dialect, order.Expr).ToSQL(dialect, next)
 	if err != nil {
 		return "", nil, fmt.Errorf("ORDER BY: %w", err)
 	}
@@ -203,7 +205,7 @@ func renderExpressions(
 		if expr == nil {
 			return nil, nil, fmt.Errorf("%s entry %d is nil", clause, i)
 		}
-		sql, exprArgs, err := expr.ToSQL(dialect, next)
+		sql, exprArgs, err := condition.Selected(dialect, expr).ToSQL(dialect, next)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", clause, err)
 		}
@@ -214,40 +216,33 @@ func renderExpressions(
 	return out, args, nil
 }
 
-// returningFragments renders RETURNING/OUTPUT entries. The builders place
-// this clause where its arguments could not be numbered (MSSQL's OUTPUT
-// precedes VALUES and SET), so an entry with arguments is refused rather
-// than bound out of order. OUTPUT names a pseudo-table (inserted, deleted)
+// returningFragments renders RETURNING/OUTPUT entries, numbering their
+// placeholders from next. OUTPUT names a pseudo-table (inserted, deleted)
 // before each column, so it takes plain columns only.
 func returningFragments(
-	dialect condition.SQLDialect, queryType definition.QueryType, exprs []condition.Expression,
-) ([]string, error) {
+	dialect condition.SQLDialect, queryType definition.QueryType, exprs []condition.Expression, next int,
+) ([]string, []any, error) {
 	prefix := getPrefix(dialect, queryType)
-	out := make([]string, len(exprs))
+	if prefix == "" {
+		return renderExpressions(dialect, "RETURNING", exprs, next)
+	}
+	out, args, err := renderExpressions(dialect, "RETURNING", exprs, next)
+	if err != nil {
+		return nil, nil, err
+	}
 	for i, expr := range exprs {
-		if expr == nil {
-			return nil, fmt.Errorf("RETURNING entry %d is nil", i)
-		}
 		column, isColumn := expr.(condition.Column)
-		if prefix != "" && !isColumn {
-			return nil, fmt.Errorf(
+		if !isColumn {
+			return nil, nil, fmt.Errorf(
 				"%s OUTPUT entry %d: only columns can be returned: %w",
 				dialect.Name(), i, condition.ErrUnsupportedFeature,
 			)
 		}
-		sql, args, err := expr.ToSQL(dialect, 1)
-		if err != nil {
-			return nil, fmt.Errorf("RETURNING: %w", err)
-		}
-		if len(args) > 0 {
-			return nil, fmt.Errorf("RETURNING entry %d cannot carry arguments", i)
-		}
-		out[i] = prefix + sql
-		if strings.Contains(column.Name(), ".") { // a joined table's, not the changed one's
-			out[i] = sql
+		if !strings.Contains(column.Name(), ".") { // else a joined table's, not the changed one's
+			out[i] = prefix + out[i]
 		}
 	}
-	return out, nil
+	return out, args, nil
 }
 
 // normalizeOrderDirection validates an ORDER BY direction and returns its
