@@ -160,7 +160,8 @@ func decodeJSONField(f reflect.Value, text string) error {
 func readWholeInteger(dec *jsontext.Decoder, target any) error {
 	f := reflect.ValueOf(target).Elem()
 	integer := f.CanInt() || f.CanUint()
-	if !integer || decodesItself(target) || dec.PeekKind() != '0' {
+	quoted, _ := jsonv2.GetOption(dec.Options(), jsonv2.StringifyNumbers) // the field's ",string"
+	if !integer || quoted || decodesItself(target) || dec.PeekKind() != '0' {
 		return errors.ErrUnsupported
 	}
 	number, err := dec.ReadValue()

@@ -110,3 +110,15 @@ func TestJSONStringForATypeThatDecodesItself(t *testing.T) {
 	assert.Equal(t, []any{"open", 2.0}, readJSON[[]any](t, `["open",2.0]`))
 	assert.Equal(t, shape{4}, readJSON[shape](t, `"{\"Sides\":3}"`))
 }
+
+// A field whose tag asks for a number in quotes gets no other.
+func TestJSONNumberThatMustBeQuoted(t *testing.T) {
+	type doc struct {
+		N int `json:"n,string"`
+	}
+	assert.Equal(t, doc{2}, readJSON[doc](t, `{"n":"2"}`))
+	for _, refused := range []string{`{"n":2}`, `{"n":2.0}`, `{"n":2e0}`} {
+		var got doc
+		require.Error(t, setFieldFromValue(reflect.ValueOf(&got).Elem(), jsonDoc(refused)), refused)
+	}
+}
