@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"tounilab.com/vessel/internal/pkg/scope"
 )
 
 // ValuesTable is a query over rows given as values, to join a list to a table,
@@ -33,19 +35,6 @@ type valuesTable struct {
 // valuesName is what the derived table of values goes by inside the query.
 const valuesName = "vessel_values"
 
-// maxParameters is how many parameters one statement can have. MSSQL's driver
-// uses two of the 2,100 itself.
-func maxParameters(dialect SQLDialect) int {
-	switch dialect.Name() {
-	case DialectMSSQL:
-		return 2098
-	case DialectSQLite:
-		return 32766
-	default:
-		return 65535
-	}
-}
-
 // QuerySQL implements Query. Every database gets a SELECT that names the
 // columns, so the query goes wherever another does.
 func (v valuesTable) QuerySQL(dialect SQLDialect, paramBase int) (string, []any, error) {
@@ -53,7 +42,7 @@ func (v valuesTable) QuerySQL(dialect SQLDialect, paramBase int) (string, []any,
 	if err != nil {
 		return "", nil, fmt.Errorf("values table: %w", err)
 	}
-	if most := maxParameters(dialect); paramBase-1+len(args) > most {
+	if most := scope.MaxParameters(dialect.Name()); paramBase-1+len(args) > most {
 		return "", nil, fmt.Errorf("values table: %s allows %d parameters in a statement, use a shorter list: %w",
 			dialect.Name(), most, ErrUnsupportedFeature)
 	}

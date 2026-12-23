@@ -2,6 +2,21 @@
 // rendered, for the few expressions whose SQL depends on it.
 package scope
 
+import "tounilab.com/vessel/pkg/query/definition"
+
+// MaxParameters is how many parameters one statement can have. MSSQL's driver
+// uses two of the 2,100 itself.
+func MaxParameters(dialect string) int {
+	switch dialect {
+	case definition.DriverMSSQLAlias:
+		return 2098
+	case definition.DriverSQLite:
+		return 32766
+	default:
+		return 65535
+	}
+}
+
 // Scope is passed down from the builder with the dialect. The zero value is a
 // plain position: nothing restricted, nothing recorded.
 type Scope struct {

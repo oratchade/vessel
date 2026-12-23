@@ -391,9 +391,9 @@ Automatic insert batching is disabled by default. When enabled, compatible
 worker. `UpsertAsync`, `UpsertsAsync`, and `ExecReturningAsync` requests are not
 coalesced; they flush any pending insert batch first, then execute directly. So
 does an insert that computes a value from the table it writes, which would not
-see the rows it is batched with. When the database cannot run the merged
-statement, for example because it has too many parameters, vessel runs each
-insert on its own, and only a caller whose own insert is refused gets the error.
+see the rows it is batched with. If the merged statement exceeds the parameter
+limit or the builder refuses it as unsupported, vessel runs each insert on its
+own. It never retries a batch after an execution error.
 
 Requests are compatible when they target the same worker, table, query options,
 and column set. A batch flushes when it reaches `write_batch_max_rows`, waits

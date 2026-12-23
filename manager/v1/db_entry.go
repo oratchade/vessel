@@ -432,7 +432,8 @@ func (de *DBEntry) handleBatchingWrite(
 	startTimer func(),
 	flush func(context.Context),
 ) {
-	if !batchable(qd) {
+	parameters, ok := batchable(qd, batchDialect(de.db))
+	if !ok {
 		flush(ctx)
 		de.execute(ctx, qd, de.processWriteRequest)
 		return
@@ -446,6 +447,7 @@ func (de *DBEntry) handleBatchingWrite(
 		startTimer()
 	}
 	batch.add(qd)
+	batch.parameters += parameters
 	if batch.len() >= de.writeBatchMaxRows {
 		flush(ctx)
 	}
