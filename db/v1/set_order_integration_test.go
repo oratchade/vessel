@@ -79,3 +79,19 @@ func TestUpsertReadsTheOldRow(t *testing.T) {
 		assert.Equal(t, "1|seen|1", routes(t, db)[0])
 	})
 }
+
+func TestMySQLRawSetReadsQuotedNames(t *testing.T) {
+	onEveryDatabase(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "mysql" {
+			return
+		}
+		for column, quoted := range map[string]string{"a.b": "`a.b`", "a`b": "`a``b`"} {
+			fillTable(t, db, "vessel_quoted", "id INTEGER PRIMARY KEY, "+quoted+" INTEGER, z INTEGER", "(1, 9, 0)")
+			fdb := v1.NewFluentDB(db)
+			_, err := fdb.Update("vessel_quoted").Set(column, 0).Set("z", cdt.RawExpr(quoted)).
+				Where(cdt.Compare(cdt.Col("id"), "=", 1)).Exec(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, []string{"9"}, read(t, fdb.Select("vessel_quoted", "z"), "z"), column)
+		}
+	})
+}

@@ -58,9 +58,12 @@ func (a *assignments) read(reads map[string]bool, name string) {
 	reads[strings.ToLower(column)] = true
 }
 
+// rawIdentifier matches a bare or backtick-quoted MySQL identifier.
+const rawIdentifier = `\x60(?:[^\x60]|\x60\x60)+\x60|[\p{L}\p{M}\p{N}_$]+`
+
 // nameInRaw matches a name in raw SQL, quoted or not, with its qualifier.
 var nameInRaw = regexp.MustCompile(
-	`(?:(\x60[^\x60]+\x60|[\p{L}\p{M}\p{N}_$]+)\s*\.\s*)?(\x60[^\x60]+\x60|[\p{L}\p{M}\p{N}_$]+)`,
+	`(?:(` + rawIdentifier + `)\s*\.\s*)?(` + rawIdentifier + `)`,
 )
 
 // notOldRow matches what is no column of the old row: text, and the incoming
@@ -79,12 +82,18 @@ func (a *assignments) readRaw(reads map[string]bool, sql string) {
 		sql = notOldRow.ReplaceAllString(sql, "''")
 	}
 	for _, m := range nameInRaw.FindAllStringSubmatch(sql, -1) {
-		name := strings.Trim(m[2], "`")
-		if m[1] != "" {
-			name = strings.Trim(m[1], "`") + "." + name
+		if m[1] == "" || strings.EqualFold(rawName(m[1]), a.table) {
+			reads[strings.ToLower(rawName(m[2]))] = true
 		}
-		a.read(reads, name)
 	}
+}
+
+// rawName decodes one identifier already separated from its qualifier.
+func rawName(token string) string {
+	if strings.HasPrefix(token, "`") {
+		return strings.ReplaceAll(token[1:len(token)-1], "``", "`")
+	}
+	return token
 }
 
 // sql joins the list. MySQL assigns from left to right, and a value sees the
