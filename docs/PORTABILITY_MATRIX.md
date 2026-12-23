@@ -43,7 +43,7 @@ caller-owned inputs and should be trusted or allowlisted.
 | Lateral join (`JoinLateral`) | `JOIN LATERAL` | `JOIN LATERAL` | Unsupported, clear error | `CROSS APPLY` / `OUTER APPLY` |
 | `Incoming` (upsert) | Yes | `excluded` | `excluded` | Unsupported, clear error |
 | Row locks (`ForUpdate`, `ForShare`) | Yes | Yes | No-op: one writer at a time | `XLOCK` / `REPEATABLEREAD` table hints |
-| Named locks (`LockNamed`) | `GET_LOCK` | Advisory lock | The write lock | `sp_getapplock` |
+| Named locks (`LockNamed`) | `GET_LOCK` | Advisory lock | No-op: `TryLockNamed` is always true | `sp_getapplock` |
 | Typed scanning | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` |
 | Transaction options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options |
 | Savepoints | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVE TRANSACTION`; release unsupported |
