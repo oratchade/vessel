@@ -214,10 +214,12 @@ Some differences come from a database's configuration, its storage or its
 types, not from the SQL vessel writes. For each, what vessel does: renders the
 same, refuses, or cannot help.
 
-- **Version floors.** Vessel is tested on MySQL 8.0, PostgreSQL 15, MSSQL 2022
-  and SQLite through `modernc.org/sqlite` v1.64.0, and relies on
-  them: window functions, `IS NOT DISTINCT FROM` on MSSQL, `DATETRUNC`.
-  Older versions are not supported.
+- **Versions.** Vessel supports PostgreSQL 15 and later, MySQL 8.0 and later,
+  MSSQL 2022 and later, and SQLite through `modernc.org/sqlite` v1.64.0. It
+  relies on what those have: window functions, `IS NOT DISTINCT FROM` on MSSQL,
+  `DATETRUNC`. Older versions are not supported. CI runs the oldest of each; the
+  integration tests also passed on PostgreSQL 18 and 19, MySQL 8.4 and 9.7, and
+  MSSQL 2025 in December 2026.
 - **Collation.** The test MySQL (`utf8mb4_0900_ai_ci`) and MSSQL (`..._CI_AS`)
   collations ignore case. Only the MySQL collation also ignores accents.
   `cdt.Compare(cdt.Col("email"), "=", "Ann@x.io")` matches `ann@x.io` on
@@ -236,13 +238,29 @@ same, refuses, or cannot help.
   client in another layout does not. Vessel renders its own binds and casts in
   that layout. Bind a date as midnight UTC (`time.Date(y, m, d, 0, 0, 0, 0,
   time.UTC)`) so it compares with stored dates on every database.
-- **Clock.** `Now()` is the transaction's start on PostgreSQL and the
-  statement's time elsewhere; on SQLite it has millisecond precision. Cannot
-  help.
+- **Clock.** `Now()` is the database's current time in UTC on every database,
+  with the precision above (milliseconds on SQLite). It is the transaction's
+  start on PostgreSQL and the statement's time elsewhere. Cannot help.
 - **UUIDs.** Vessel binds and scans canonical lowercase text. MSSQL returns a
   `uniqueidentifier` converted to text in upper case, so compare UUIDs as UUIDs,
   not as text; never bind one as `[]byte` on MSSQL, whose byte order differs. A
   column storing 16 raw bytes on MySQL or SQLite needs its own conversion.
+  On PostgreSQL a `Case` or `Coalesce` of nothing but parameters is text: to
+  compare it with a UUID column, or store it in one, write
+  `Cast(UUID(id), TypeUUID)`. Inside a nested query vessel does that itself.
+- **Raw SQL that reads the changed table.** MySQL refuses a statement that reads
+  the table it changes (error 1093). Vessel rewrites its own subqueries, but not
+  a `SELECT` written in raw SQL, which fails there. Use `Subquery()`.
+- **A constant from an outer-joined query on MySQL.** A `LEFT JOIN` that finds
+  nothing gives `NULL` in every column of the joined query. When such a column is
+  a literal, a parameter or a scalar subquery, MySQL 8.0 and 9.7 can still see the
+  constant inside `In`, `Exists` or `NotExists`, and match a row that has none.
+  Selecting the column is correct. Cannot help: test a real column of the joined
+  query there, or compare the constant directly.
+- **Names that differ only in case.** Two results of a query in `FROM`, named `i`
+  and `İ`, are refused on MySQL and MSSQL, and so is a `With` query `ROUTES` that
+  reads a table `routes` next to a recursive one on every database, even where
+  the server could tell them apart. Choose names that differ in more than case.
 - **Parameter types on PostgreSQL.** Vessel supplies types for numeric,
   boolean and time parameters in conditional expressions. Use `Cast` to
   specify a different type explicitly.
@@ -284,10 +302,9 @@ same, refuses, or cannot help.
 
 The condition DSL does not model every vendor feature. Use raw SQL for database
 specific syntax such as PostgreSQL arrays, `ANY`, `DISTINCT ON`, or
-vendor-specific functions. Subqueries and common table expressions, recursive
-ones included, are portable but not in the builder yet (#54, #57); until then
-they are raw SQL too, as is keeping each partition's first row from a window
-function.
+vendor-specific functions. Subqueries, `WITH` (recursive ones included), derived
+tables, unions, lateral joins, lists of values and locks are in the builder:
+see [FLUENTDB.md](./FLUENTDB.md#composition).
 
 Raw SQL APIs are caller-owned and should only receive trusted or allowlisted
 SQL:

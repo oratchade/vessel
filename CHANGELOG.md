@@ -9,6 +9,54 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- An insert the manager merged with others no longer fails them when the database
+  cannot run the merged statement: each then runs on its own.
+
+- A column in `Returning` is the changed table's when the statement joins others.
+  PostgreSQL refused it as ambiguous when a joined table had one of that name.
+  **Breaking:** qualify a joined table's column there, as in `s.points`.
+
+- Every refusal of what a database cannot do matches `condition.ErrUnsupportedFeature`:
+  an MSSQL upsert, `ORDER BY`/`LIMIT` on a mutation, conflict predicates and
+  `ExecReturning` on MySQL and SQLite did not.
+
+- **A bare `cdt.Param` in the select list keeps its type on PostgreSQL**, which read a
+  number as text and refused it. There and in functions, a number, boolean or
+  time of a named Go type, behind pointers or in a `driver.Valuer` does too. A
+  `time.Duration`, and a type of its own that yields a time, such as `pgtype.Date`,
+  get no type: with nothing but parameters around it, name the one you mean with
+  `cdt.Cast`. `cdt.UUID` selected by a nested query is a UUID.
+- **An MSSQL transaction whose context ends is rolled back.** The driver gave up on
+  its rollback, and the pool kept the connection with the transaction open and
+  its locks held until something used that connection again.
+
+- A read maps every database error to its `dberror` sentinel. `Get`, `GetRaw`,
+  `GetByID` and `GetByIDRaw` on PostgreSQL mapped none, and on every database an
+  error that came with the rows, such as a statement timeout, was not mapped.
+
+- An `UPDATE` or upsert on MySQL computes every value from the row as it was,
+  like the other databases. MySQL assigns from left to right, so a value could
+  read a column the same statement had just changed, in raw SQL too. Two columns
+  assigned from each other's old values are refused with `ErrUnsupportedFeature` there.
+
+- **Breaking:** an outer join in a joined `UPDATE` (PostgreSQL, SQLite) or
+  `DELETE` (PostgreSQL) is refused with `ErrUnsupportedFeature`. It ran as an
+  inner join and left out the rows without a match.
+
+- A joined `UPDATE` can set a column the joined table also has on MySQL, which
+  refused it as ambiguous.
+
+- **A condition with `OR` no longer escapes a join.** A joined `UPDATE`
+  (PostgreSQL, SQLite) or `DELETE` (PostgreSQL) changed rows that did not match
+  the join, up to the whole table, and a `SELECT` join combining `Conditions`
+  with an `On` holding `OR` paired unrelated rows on every database.
+
+- A join on columns of the same name runs on MSSQL, which has no `USING`.
+
+- RIGHT and FULL joins run on SQLite, a FULL join is refused on MySQL and an
+  unknown join type is refused everywhere: SQLite joined the wrong table, and
+  both dropped a join type they did not know.
+
 - NULL placement rejects unknown dialects during query construction.
 
 - PostgreSQL compares numeric row parameters numerically.
@@ -84,6 +132,47 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   it in UTC.
 
 ### Added
+
+- **`JoinLateral` and `LeftJoinLateral`** (#116): a query run for each row, such as the
+  latest event of each member. `APPLY` on MSSQL; SQLite has none.
+- **`cdt.ValuesTable`** (#114) turns lists of values into rows to join, insert or select
+  from, in place of PostgreSQL's `unnest`.
+- **`v1.UnionAll` and `v1.Union`** (#59) combine SELECTs into one that is filtered,
+  ordered and limited as a whole.
+- **A query as a table** (#67): `SelectFrom(q, alias)`, `JoinSubquery` and
+  `LeftJoinSubquery`, also in an `UPDATE` or `DELETE`.
+- A joined `DELETE` runs on SQLite (#67), which refused it.
+- The `On` of a join can compare with a bound value, in a `SELECT`, `UPDATE` or
+  `DELETE` (#67). It was refused.
+- **`INSERT ... SELECT`** (#58): `Insert().Into(t).Columns(...).FromSelect(q)`, with
+  `OnConflict` and `Returning` where the database has them.
+- **Named locks** (#61). `Tx.LockNamed` waits for a name of your choosing and holds it
+  until the transaction ends, and `TryLockNamed` does not wait. **Breaking** for a
+  type of your own that implements `Tx`: it needs the two methods.
+- **Row locks** (#56). `ForUpdate` and `ForShare` keep the rows a SELECT reads from
+  other transactions, `SkipLocked` leaves out rows others hold and `NoWait` fails
+  with the new `dberror.ErrLockNotAvailable`. They need `WithTx`, or a place in a
+  statement that changes rows. On MSSQL a lock always reaches the row, not just an
+  index entry; SQLite has no row locks and needs none. Locking a `With` name, a
+  grouped query or an aggregate is `ErrUnsupportedFeature` everywhere.
+- **`With` and `WithRecursive`** (#57) name queries the SELECT reads like tables,
+  such as a window function to filter on (#60) or, through `Recursive`, a tree.
+  MSSQL recurses 1000 levels, as MySQL does, instead of 100, and takes them only
+  on the outermost statement.
+- **Subqueries** (#54). `SelectBuilder.Subquery()` freezes a SELECT for use inside
+  another statement: `condition.Exists` and `NotExists`, `In` and `NotIn` over a
+  query, or as a value or a selected column. It can refer to the row around it by
+  alias. In an UPDATE, DELETE, INSERT or upsert it can read the table being
+  changed, and always sees the rows as they were: vessel writes the statement so
+  that MySQL accepts it (error 1093) and so that MySQL and SQLite read before they
+  change anything. Where they cannot, such as a bulk upsert, it is
+  `ErrUnsupportedFeature`.
+- **`condition.Incoming(col)`** (#112) is the row an upsert tried to insert, for
+  `DoUpdateSet` and `UpdateWhere`: add to a counter, keep the newer value, or
+  take over an expired lease without raw SQL. It is an error anywhere else.
+- **Table aliases** (#55). `As("r")` on the SELECT, UPDATE and DELETE builders,
+  or `QueryOptions.Alias`, names the main table, so a table can be joined to
+  itself and a subquery can name the row around it. `Count` keeps the alias.
 
 - **Typed expressions** (#119). `condition.Expression` is the one contract for
   anything that yields or compares a value: `ToSQL(dialect, paramBase)`, rendering

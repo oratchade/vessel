@@ -322,7 +322,7 @@ func (pg *Postgres) Get(
 			semconv.DBCollectionName(table),
 		))
 	defer span.End()
-	query, args, err := pg.queryBuilder.Select(table, columns, joins, opts, conditions)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, columns, joins, opts, conditions)
 	if err != nil {
 		err := fmt.Errorf("postgres.Get: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -333,7 +333,7 @@ func (pg *Postgres) Get(
 
 	rows, err := pg.querier.Query(c, query, args...)
 	if err != nil {
-		err := fmt.Errorf("postgres.Get: failed to execute query (%s): %w", query, err)
+		err := fmt.Errorf("postgres.Get: failed to execute query (%s): %w", query, pg.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		pg.safeLogger.QueryError(c, "postgres", "select", table, 0, err)
@@ -351,6 +351,7 @@ func (pg *Postgres) Get(
 	duration := time.Since(startTime)
 
 	if err != nil {
+		err = fmt.Errorf("postgres.Get: failed to read rows: %w", pg.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		pg.safeLogger.QueryError(c, "postgres", "select", table, duration, err)
@@ -380,7 +381,7 @@ func (pg *Postgres) GetRaw(
 			semconv.DBCollectionName(table),
 		))
 	defer span.End()
-	query, args, err := pg.queryBuilder.Select(table, columns, joins, opts, conditions)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, columns, joins, opts, conditions)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetRaw: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -391,7 +392,7 @@ func (pg *Postgres) GetRaw(
 
 	rows, err := pg.querier.Query(c, query, args...)
 	if err != nil {
-		err := fmt.Errorf("postgres.GetRaw: failed to execute query (%s): %w", query, err)
+		err := fmt.Errorf("postgres.GetRaw: failed to execute query (%s): %w", query, pg.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		duration := time.Since(startTime)
@@ -411,7 +412,7 @@ func (pg *Postgres) GetRaw(
 
 	span.SetStatus(codes.Ok, "getRaw successful")
 	pg.safeLogger.QuerySuccess(c, "postgres", "select", table, duration, -1)
-	return ra, nil
+	return mapRowErrors(ra, pg.errorMapper), nil
 }
 
 func (pg *Postgres) GetByIDQuery(
@@ -450,7 +451,7 @@ func (pg *Postgres) GetByID(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	query, args, err := pg.queryBuilder.Select(table, allColumns(), joins, opts, cdt)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetByID: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -461,7 +462,7 @@ func (pg *Postgres) GetByID(
 
 	rows, err := pg.querier.Query(c, query, args...)
 	if err != nil {
-		err := fmt.Errorf("postgres.GetByID: failed to execute query: %w", err)
+		err := fmt.Errorf("postgres.GetByID: failed to execute query: %w", pg.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		duration := time.Since(startTime)
@@ -480,6 +481,7 @@ func (pg *Postgres) GetByID(
 	duration := time.Since(startTime)
 
 	if err != nil {
+		err = fmt.Errorf("postgres.GetByID: failed to read rows: %w", pg.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		pg.safeLogger.QueryError(c, "postgres", "select", table, duration, err)
@@ -511,7 +513,7 @@ func (pg *Postgres) GetByIDRaw(
 	cdt := &cdt.Expr{}
 	cdt.Column("id").Op("=").Value(id)
 
-	query, args, err := pg.queryBuilder.Select(table, allColumns(), joins, opts, cdt)
+	query, args, err := readBuilder(pg.querier, pg.queryBuilder).Select(table, allColumns(), joins, opts, cdt)
 	if err != nil {
 		err := fmt.Errorf("postgres.GetByIDRaw: failed to build select query: %w", err)
 		span.RecordError(err)
@@ -522,7 +524,7 @@ func (pg *Postgres) GetByIDRaw(
 
 	rows, err := pg.querier.Query(c, query, args...)
 	if err != nil {
-		err := fmt.Errorf("postgres.GetByIDRaw: failed to execute query: %w", err)
+		err := fmt.Errorf("postgres.GetByIDRaw: failed to execute query: %w", pg.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		duration := time.Since(startTime)
@@ -543,7 +545,7 @@ func (pg *Postgres) GetByIDRaw(
 	duration := time.Since(startTime)
 	span.SetStatus(codes.Ok, "getByIDRaw successful")
 	pg.safeLogger.QuerySuccess(c, "postgres", "select", table, duration, -1)
-	return ra, nil
+	return mapRowErrors(ra, pg.errorMapper), nil
 }
 
 func (pg *Postgres) InsertQuery(
@@ -944,9 +946,10 @@ func (pg *Postgres) Query(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
+		err := fmt.Errorf("postgres.Query: failed to scan rows: %w", pg.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-		pg.safeLogger.Error(fmt.Errorf("postgres.Query: failed to scan rows: %w", err))
+		pg.safeLogger.Error(err)
 		return results, err
 	}
 
@@ -987,20 +990,16 @@ func (pg *Postgres) QueryRaw(ctx context.Context, query string, args ...any) (*R
 	duration := time.Since(startTime)
 	span.SetStatus(codes.Ok, "query executed")
 	pg.safeLogger.QuerySuccess(c, "postgres", "query", "", duration, -1)
-	return ra, nil
+	return mapRowErrors(ra, pg.errorMapper), nil
 }
 
 // ExecReturning implements ReturningExecutor for mutations with a RETURNING
-// clause and streams the returned rows, mapping errors reported while reading them.
+// clause and streams the returned rows.
 func (pg *Postgres) ExecReturning(ctx context.Context, query string, args ...any) (*RowsAdapter, error) {
 	if err := rejectUnsupportedReturningExecution("postgres", sqldialect.PostgresDialect{}); err != nil {
 		return nil, err
 	}
-	rows, err := pg.QueryRaw(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	return mapRowErrors(rows, pg.errorMapper), nil
+	return pg.QueryRaw(ctx, query, args...)
 }
 
 func (pg *Postgres) Exec(

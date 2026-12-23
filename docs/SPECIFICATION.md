@@ -89,6 +89,10 @@ rows, err := fdb.Select("users", "id", "email").
     Get(ctx)
 ```
 
+A SELECT goes inside another statement through `Subquery()`: in a condition, as
+a value, in FROM, a JOIN, WITH, a union or an INSERT. See
+[FLUENTDB.md](./FLUENTDB.md#composition).
+
 Context is passed to terminal methods, not to `NewFluentDB`. Builders mutate
 their own state and are not safe to reuse concurrently.
 

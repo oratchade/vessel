@@ -1,8 +1,12 @@
 package condition
 
 import (
+	"cmp"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -276,8 +280,14 @@ func conditionalValue(dialect SQLDialect, value any) any {
 	}
 	// Inspect the payload for typing, but preserve the explicit Param wrapper.
 	bound := value
-	if p, ok := value.(param); ok {
-		bound = p.value
+	switch v := value.(type) {
+	case param:
+		if v.typ != 0 && ScopeOf(dialect).Nested {
+			return Cast(v, v.typ) // Keep UUIDs comparable inside queries and readable as text in results.
+		}
+		bound = v.value
+	case Expression: // whatever its Go type, it brings its own
+		return value
 	}
 	if typ := parameterType(bound); typ != TypeText {
 		return Cast(Param(bound), typ)
@@ -285,17 +295,67 @@ func conditionalValue(dialect SQLDialect, value any) any {
 	return value
 }
 
-func parameterType(value any) SQLType {
+// Selected returns an entry of a select list, a bare Param cast to the type of
+// its value: PostgreSQL would read the parameter as text. It is for vessel's own
+// builders.
+func Selected(dialect SQLDialect, expr Expression) Expression {
+	if a, ok := expr.(aliased); ok {
+		if a.expr != nil {
+			a.expr = Selected(dialect, a.expr)
+		}
+		return a
+	}
+	if typed, ok := conditionalValue(dialect, expr).(Expression); ok {
+		return typed
+	}
+	return expr
+}
+
+// parameterType is the type of what the driver sends for value, TypeText for nil.
+func parameterType(value any) SQLType { return cmp.Or(sentType(value), TypeText) }
+
+// sentType is parameterType with zero for nil. The value can be of a named
+// type, a pointer or a driver.Valuer. A duration, which PostgreSQL gets as an
+// interval, counts as text: it is not cast.
+func sentType(value any) SQLType {
+	value = unwrapPointers(value)
 	switch value.(type) {
-	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+	case time.Duration, *time.Duration:
+		return TypeText
+	}
+	sent, err := driver.DefaultParameterConverter.ConvertValue(value)
+	if err != nil {
+		return TypeText
+	}
+	switch sent.(type) {
+	case nil:
+		return 0
+	case int64:
 		return TypeBigInt
-	case float32, float64:
+	case float64:
 		return TypeFloat
 	case bool:
 		return TypeBoolean
 	case time.Time:
-		return TypeTimestamp
+		switch value.(type) {
+		case time.Time, *time.Time, sql.NullTime, *sql.NullTime, sql.Null[time.Time], *sql.Null[time.Time]:
+			return TypeTimestamp
+		}
+		return TypeText // another type can be a day, which as an instant may be the day before
 	default:
 		return TypeText
 	}
+}
+
+// unwrapPointers keeps the last pointer for types with a Value method on it.
+func unwrapPointers(value any) any {
+	v := reflect.ValueOf(value)
+	for v.Kind() == reflect.Pointer && v.Type().Elem().Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return nil
+		}
+		v = v.Elem()
+		value = v.Interface()
+	}
+	return value
 }

@@ -12,7 +12,7 @@ providing a more intuitive API for common database operations.
 ## Prerequisites
 
 - Go 1.20+
-- PostgreSQL 12+ (or MySQL/SQLite/MSSQL supported by Vessel)
+- PostgreSQL 15+ (or MySQL/SQLite/MSSQL supported by Vessel)
 - A running database instance with test tables
 
 ### Setup Test Database

@@ -3,8 +3,10 @@ package v1
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
+	"tounilab.com/vessel/internal/pkg/builder"
 	cdt "tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/pkg/query/options"
 )
@@ -159,6 +161,20 @@ func (f *FluentDB) Select(table string, columns ...string) *SelectBuilder {
 	}
 }
 
+// SelectFrom is Select on the rows of a query instead of a table. alias is what
+// their columns are qualified with.
+//
+//	perDay := fdb.Select("stops", "day").ColumnExpr(cdt.Count(cdt.Col("*")), "n").GroupBy("day").Subquery()
+//	fdb.SelectFrom(perDay, "d").ColumnExpr(cdt.Max(cdt.Col("d.n")), "busiest")
+func (f *FluentDB) SelectFrom(q cdt.Query, alias string, columns ...string) *SelectBuilder {
+	s := f.Select(alias, columns...)
+	if q == nil {
+		q = subquery{} // fails when built, instead of reading a table named alias
+	}
+	s.opts = &options.QueryOptions{From: q}
+	return s
+}
+
 // Insert begins an INSERT query.
 //
 // Returns:
@@ -252,6 +268,114 @@ func (s *SelectBuilder) WithTx(tx Tx) *SelectBuilder {
 	return s
 }
 
+// As gives the table an alias, needed to join a table to itself. Columns are
+// then qualified with the alias.
+//
+//	Select("employees", "e.name", "m.name").As("e").
+//	    LeftJoinOn("employees", "m", cdt.Compare(cdt.Col("m.id"), "=", cdt.Col("e.manager_id")))
+func (s *SelectBuilder) As(alias string) *SelectBuilder {
+	ensureQueryOptions(&s.opts)
+	s.opts.Alias = alias
+	return s
+}
+
+// With names a query the SELECT can read like a table, in Select itself or in a
+// join. A later With can read an earlier one.
+//
+//	open := fdb.Select("routes", "id", "asset_id").Where(isOpen).Subquery()
+//	fdb.Select("open").With("open", open)
+func (s *SelectBuilder) With(name string, q cdt.Query) *SelectBuilder {
+	return s.withCTE(options.CTE{Name: name, Query: q})
+}
+
+// WithRecursive adds a recursive query built by Recursive.
+func (s *SelectBuilder) WithRecursive(cte options.CTE) *SelectBuilder { return s.withCTE(cte) }
+
+func (s *SelectBuilder) withCTE(cte options.CTE) *SelectBuilder {
+	ensureQueryOptions(&s.opts)
+	s.opts.With = append(s.opts.With, cte)
+	return s
+}
+
+// Recursive is a query over rows that point to each other, such as a tree:
+// anchor returns the first rows, and step, which reads the query by its name,
+// the rows next to those of the round before, until it finds none.
+//
+//	up := v1.Recursive("up", []string{"id", "parent_id"},
+//	    fdb.Select("places", "id", "parent_id").Where(isStart).Subquery(),
+//	    fdb.Select("places", "p.id", "p.parent_id").As("p").
+//	        InnerJoinOn("up", "u", cdt.Compare(cdt.Col("p.id"), "=", cdt.Col("u.parent_id"))).Subquery())
+//	fdb.Select("up", "id").WithRecursive(up)
+//
+// Rows that point in a circle never end: MySQL and MSSQL stop with an error
+// after 1000 rounds, PostgreSQL and SQLite do not stop. Count the rounds in a
+// column and compare it in step when the data can hold a circle. MSSQL wants
+// that column to have one type in both queries, so give it to each with cdt.Cast.
+func Recursive(name string, columns []string, anchor, step cdt.Query) options.CTE {
+	return options.CTE{Name: name, Columns: columns, Query: anchor, Step: step}
+}
+
+// ForUpdate locks the rows read until the transaction ends: no other can change
+// them or lock them, and reading them without a lock stays possible. It needs
+// WithTx, except in a Subquery of a statement that changes rows, where the lock
+// guards that statement. It locks the main table, or those named, by alias
+// where they have one.
+//
+//	job, err := fdb.Select("jobs").Where(isQueued).OrderByAsc("id").
+//	    ForUpdate().SkipLocked().WithTx(tx).One(ctx)
+//
+// MySQL and MSSQL lock every row they look at, so give a limited query an
+// index that finds its rows in order: without one they lock the whole table,
+// and a second SkipLocked finds nothing. For the same reason, compare with "="
+// rather than In when an UPDATE takes one row from such a Subquery: for In,
+// MySQL can look at every row of the table and wait for a locked one. MSSQL can
+// make plain reads wait too, unless the database uses READ_COMMITTED_SNAPSHOT.
+//
+// SQLite has no row locks, so there it changes nothing. Only one transaction
+// can write at a time, and one that writes after another has changed what it
+// read fails instead of overwriting it.
+func (s *SelectBuilder) ForUpdate(tables ...string) *SelectBuilder {
+	return s.lock(options.LockUpdate, tables)
+}
+
+// ForShare is ForUpdate for rows that must only stay as they are: several
+// transactions can hold it at once, and none can change the rows meanwhile.
+//
+// On MySQL, find the rows by primary key or select a column that the index used
+// does not hold: when the index answers the whole query, MySQL's shared lock is
+// on the index entry alone, and the row's other columns can still change.
+func (s *SelectBuilder) ForShare(tables ...string) *SelectBuilder {
+	return s.lock(options.LockShare, tables)
+}
+
+// SkipLocked makes ForUpdate or ForShare leave out rows another transaction
+// has locked, so that several workers can each take the next job of a queue.
+func (s *SelectBuilder) SkipLocked() *SelectBuilder {
+	s.ensureLock().SkipLocked = true
+	return s
+}
+
+// NoWait makes ForUpdate or ForShare fail with dberror.ErrLockNotAvailable when
+// another transaction has locked a row, instead of waiting for it.
+func (s *SelectBuilder) NoWait() *SelectBuilder {
+	s.ensureLock().NoWait = true
+	return s
+}
+
+func (s *SelectBuilder) lock(mode options.LockMode, tables []string) *SelectBuilder {
+	lock := s.ensureLock()
+	lock.Mode, lock.Tables = mode, slices.Clone(tables)
+	return s
+}
+
+func (s *SelectBuilder) ensureLock() *options.Lock {
+	ensureQueryOptions(&s.opts)
+	if s.opts.Lock == nil {
+		s.opts.Lock = &options.Lock{}
+	}
+	return s.opts.Lock
+}
+
 // Where adds a WHERE condition to the SELECT query.
 // Conditions are combined with any existing conditions using AND logic.
 //
@@ -328,6 +452,41 @@ func (s *SelectBuilder) LeftJoinOn(table, alias string, on cdt.Condition) *Selec
 // InnerJoinOn adds an INNER JOIN with a condition-based ON clause.
 func (s *SelectBuilder) InnerJoinOn(table, alias string, on cdt.Condition) *SelectBuilder {
 	return s.JoinOn("INNER", table, alias, on)
+}
+
+// JoinSubquery adds an INNER JOIN with the rows of a query. A column the query
+// computes needs an alias to be named here.
+//
+//	last := fdb.Select("fixes", "asset_id").ColumnExpr(cdt.Max(cdt.Col("fixed_at")), "at").
+//	    GroupBy("asset_id").Subquery()
+//	fdb.Select("assets", "a.id", "last.at").As("a").
+//	    JoinSubquery(last, "last", cdt.Compare(cdt.Col("last.asset_id"), "=", cdt.Col("a.id")))
+func (s *SelectBuilder) JoinSubquery(q cdt.Query, alias string, on cdt.Condition) *SelectBuilder {
+	return s.Join(cdt.Join{Query: q, Alias: alias, On: on})
+}
+
+// LeftJoinSubquery is JoinSubquery as a LEFT JOIN.
+func (s *SelectBuilder) LeftJoinSubquery(q cdt.Query, alias string, on cdt.Condition) *SelectBuilder {
+	return s.Join(cdt.Join{Type: "LEFT", Query: q, Alias: alias, On: on})
+}
+
+// JoinLateral joins each row with those of a query that can refer to it, such
+// as the latest event of each member. Rows without any are left out.
+//
+//	last := fdb.Select("fixes", "f.speed").As("f").
+//	    Where(cdt.Compare(cdt.Col("f.asset_id"), "=", cdt.Col("a.id"))).
+//	    OrderByDesc("f.fixed_at").Limit(1).Subquery()
+//	fdb.Select("assets", "a.id", "last.speed").As("a").LeftJoinLateral(last, "last")
+//
+// SQLite has no lateral join. For the first row of each group, a RowNumber
+// over a window, filtered with SelectFrom, runs on every database.
+func (s *SelectBuilder) JoinLateral(q cdt.Query, alias string) *SelectBuilder {
+	return s.Join(cdt.Join{Query: q, Alias: alias, Lateral: true})
+}
+
+// LeftJoinLateral is JoinLateral keeping the rows without any, with NULLs.
+func (s *SelectBuilder) LeftJoinLateral(q cdt.Query, alias string) *SelectBuilder {
+	return s.Join(cdt.Join{Type: "LEFT", Query: q, Alias: alias, Lateral: true})
 }
 
 // Column appends a safely quoted projection column. The name must be an
@@ -560,6 +719,34 @@ func (s *SelectBuilder) Get(ctx context.Context) ([]map[string]any, error) {
 	return rows, nil
 }
 
+// Subquery returns the SELECT for use inside another statement: with
+// cdt.Exists or cdt.In, as a value in Set or Values, compared to a column, or
+// in the select list with ColumnExpr. It is a copy: the builder may go on
+// changing afterwards. An invalid SELECT fails when the statement around it is
+// built.
+//
+//	latest := fdb.Select("fixes", "f.speed").As("f").
+//	    Where(cdt.Compare(cdt.Col("f.asset_id"), "=", cdt.Col("a.id"))).
+//	    OrderByDesc("f.fixed_at").Limit(1).Subquery()
+//	fdb.Select("assets", "a.id").As("a").ColumnExpr(latest, "speed")
+func (s *SelectBuilder) Subquery() cdt.Query {
+	var opts *options.QueryOptions
+	if s.opts != nil {
+		frozen := *s.opts
+		frozen.GroupBy = slices.Clone(frozen.GroupBy)
+		frozen.OrderBy = slices.Clone(frozen.OrderBy)
+		frozen.With = slices.Clone(frozen.With)
+		if frozen.Lock != nil {
+			lock := *frozen.Lock
+			frozen.Lock = &lock
+		}
+		opts = &frozen
+	}
+	return subquery{builder.Select{
+		Table: s.table, Columns: slices.Clone(s.columns), Joins: slices.Clone(s.joins), Where: s.conditions, Opts: opts,
+	}}
+}
+
 // GetRaw executes the SELECT query and returns a RowsAdapter for streaming access.
 // This is useful for large result sets that should not be materialized into memory all at once.
 //
@@ -665,9 +852,8 @@ func (s *SelectBuilder) Count(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("SelectBuilder.Count: table not specified")
 	}
 
-	rows, err := s.db.Get(
-		ctx, s.table, []cdt.Expression{cdt.As(cdt.RawExpr("COUNT(*)"), "count")}, s.joins, s.conditions, nil,
-	)
+	counted := []cdt.Expression{countProjection("count")}
+	rows, err := s.db.Get(ctx, s.table, counted, s.joins, s.conditions, s.countOptions())
 	if err != nil {
 		return 0, fmt.Errorf("SelectBuilder.Count: failed to count rows: %w", err)
 	}
@@ -694,7 +880,8 @@ func (s *SelectBuilder) CountRaw(ctx context.Context, alias ...string) (*RowsAda
 	if s.table == "" {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: table not specified")
 	}
-	rows, err := s.db.GetRaw(ctx, s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
+	count := []cdt.Expression{countProjection(alias...)}
+	rows, err := s.db.GetRaw(ctx, s.table, count, s.joins, s.conditions, s.countOptions())
 	if err != nil {
 		return nil, fmt.Errorf("SelectBuilder.CountRaw: failed to count rows: %w", err)
 	}
@@ -706,11 +893,21 @@ func (s *SelectBuilder) CountQuery(alias ...string) (string, []any, error) {
 	if s.table == "" {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: table not specified")
 	}
-	query, args, err := s.db.GetQuery(s.table, []cdt.Expression{countProjection(alias...)}, s.joins, s.conditions, nil)
+	count := []cdt.Expression{countProjection(alias...)}
+	query, args, err := s.db.GetQuery(s.table, count, s.joins, s.conditions, s.countOptions())
 	if err != nil {
 		return "", nil, fmt.Errorf("SelectBuilder.CountQuery: failed to build query: %w", err)
 	}
 	return query, args, nil
+}
+
+// countOptions keeps the options that say which rows there are to count.
+func (s *SelectBuilder) countOptions() *options.QueryOptions {
+	if s.opts == nil ||
+		(s.opts.Alias == "" && s.opts.From == nil && len(s.opts.With) == 0 && s.opts.Lock == nil) {
+		return nil
+	}
+	return &options.QueryOptions{Alias: s.opts.Alias, From: s.opts.From, With: s.opts.With, Lock: s.opts.Lock}
 }
 
 func countProjection(alias ...string) cdt.Expression {
@@ -718,7 +915,7 @@ func countProjection(alias ...string) cdt.Expression {
 	if len(alias) > 0 && strings.TrimSpace(alias[0]) != "" {
 		name = strings.TrimSpace(alias[0])
 	}
-	return cdt.As(cdt.RawExpr("COUNT(*)"), name)
+	return cdt.As(cdt.Count(cdt.Col("*")), name)
 }
 
 // InsertBuilder is a fluent builder for INSERT queries.
@@ -836,6 +1033,45 @@ func (i *InsertBuilder) SetMap(data map[string]any) *InsertBuilder {
 	return i
 }
 
+// Columns names the columns FromSelect fills, in the order of its select list.
+func (i *InsertBuilder) Columns(columns ...string) *InsertBuilder {
+	i.fromSelect().Columns = slices.Clone(columns)
+	return i
+}
+
+// FromSelect inserts the rows a query returns, instead of Values. It works with
+// OnConflict and Returning.
+//
+//	fdb.Insert().Into("member_tags").Columns("member_id", "tag_id").
+//	    FromSelect(fdb.Select("invited_tags").ColumnExpr(cdt.Param(member), "").Column("tag_id").
+//	        Where(isInvitation).Subquery()).
+//	    OnConflict("member_id", "tag_id").DoNothing().Exec(ctx)
+//
+// The query may read the table it fills: it sees the rows from before.
+func (i *InsertBuilder) FromSelect(q cdt.Query) *InsertBuilder {
+	i.fromSelect().Query = q
+	return i
+}
+
+func (i *InsertBuilder) fromSelect() *options.InsertSelect {
+	ensureQueryOptions(&i.opts)
+	if i.opts.Select == nil {
+		i.opts.Select = &options.InsertSelect{}
+	}
+	return i.opts.Select
+}
+
+// manyRows returns the rows of ValuesBulk, and whether the statement may insert
+// several: those, or what a query returns. Rows of Values given beside a query
+// are returned too, for the query builder to refuse.
+func (i *InsertBuilder) manyRows() ([]map[string]any, bool) {
+	selects := i.opts != nil && i.opts.Select != nil
+	if selects && len(i.data) > 0 {
+		return []map[string]any{i.data}, true
+	}
+	return i.bulk, selects || len(i.bulk) > 0
+}
+
 // Returning requests mutation RETURNING/OUTPUT columns.
 //
 // Returning is rendered on PostgreSQL and MSSQL. ExecReturning executes the
@@ -883,7 +1119,10 @@ func (i *InsertBuilder) DoUpdate(columns ...string) *InsertBuilder {
 	return i
 }
 
-// DoUpdateSet makes the upsert set explicit values on conflict.
+// DoUpdateSet makes the upsert set explicit values on conflict. A value can be
+// computed from the existing row (its columns qualified with the table's name)
+// and from the row being inserted, through cdt.Incoming. The other inserted
+// columns are copied as well, unless DoUpdate names the ones to update.
 func (i *InsertBuilder) DoUpdateSet(data map[string]any) *InsertBuilder {
 	if i.upsertOpts == nil {
 		i.upsertOpts = &options.UpsertOptions{}
@@ -908,8 +1147,8 @@ func (i *InsertBuilder) TargetWhere(cond cdt.Condition) *InsertBuilder {
 
 // UpdateWhere makes the conflict update conditional, rendered as
 // DO UPDATE SET ... WHERE <cond>. Conflicting rows that don't match are left
-// unchanged. Qualify columns with the table name. Requires DoUpdate or
-// DoUpdateSet; MySQL returns an error.
+// unchanged. Qualify columns with the table name; cdt.Incoming names the row
+// being inserted. Requires DoUpdate or DoUpdateSet; MySQL returns an error.
 func (i *InsertBuilder) UpdateWhere(cond cdt.Condition) *InsertBuilder {
 	if i.upsertOpts == nil {
 		i.upsertOpts = &options.UpsertOptions{}
@@ -941,13 +1180,14 @@ func (i *InsertBuilder) InsertsQuery() (string, []any, error) {
 	if i.table == "" {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: table not specified")
 	}
-	if len(i.bulk) == 0 {
+	rows, many := i.manyRows()
+	if !many {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: no bulk data provided")
 	}
 	if err := validateQueryOptions(i.opts); err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: invalid query options: %w", err)
 	}
-	query, args, err := i.db.InsertsQuery(i.table, i.bulk, i.opts)
+	query, args, err := i.db.InsertsQuery(i.table, rows, i.opts)
 	if err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.InsertsQuery: failed to build query: %w", err)
 	}
@@ -980,7 +1220,8 @@ func (i *InsertBuilder) UpsertsQuery() (string, []any, error) {
 	if i.table == "" {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: table not specified")
 	}
-	if len(i.bulk) == 0 {
+	rows, many := i.manyRows()
+	if !many {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: no bulk data provided")
 	}
 	if i.upsertOpts == nil {
@@ -989,7 +1230,7 @@ func (i *InsertBuilder) UpsertsQuery() (string, []any, error) {
 	if err := validateQueryOptions(i.opts); err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: invalid query options: %w", err)
 	}
-	query, args, err := i.db.UpsertsQuery(i.table, i.bulk, i.upsertOpts, i.opts)
+	query, args, err := i.db.UpsertsQuery(i.table, rows, i.upsertOpts, i.opts)
 	if err != nil {
 		return "", nil, fmt.Errorf("InsertBuilder.UpsertsQuery: failed to build query: %w", err)
 	}
@@ -997,15 +1238,16 @@ func (i *InsertBuilder) UpsertsQuery() (string, []any, error) {
 }
 
 // Query returns the generated INSERT SQL and arguments without executing it.
-// It uses bulk insert SQL when ValuesBulk was called, otherwise single insert SQL.
+// It uses bulk insert SQL when ValuesBulk or FromSelect was called, otherwise single insert SQL.
 func (i *InsertBuilder) Query() (string, []any, error) {
+	_, many := i.manyRows()
 	if i.upsertOpts != nil {
-		if len(i.bulk) > 0 {
+		if many {
 			return i.UpsertsQuery()
 		}
 		return i.UpsertQuery()
 	}
-	if len(i.bulk) > 0 {
+	if many {
 		return i.InsertsQuery()
 	}
 	return i.InsertQuery()
@@ -1032,8 +1274,9 @@ func (i *InsertBuilder) Exec(ctx context.Context) (*ExecResult, error) {
 		return nil, fmt.Errorf("InsertBuilder.Exec: table not specified")
 	}
 
+	rows, many := i.manyRows()
 	if i.upsertOpts != nil {
-		if len(i.bulk) > 0 {
+		if many {
 			result, err := i.Upserts(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("InsertBuilder.Exec: failed to upsert bulk data: %w", err)
@@ -1047,9 +1290,9 @@ func (i *InsertBuilder) Exec(ctx context.Context) (*ExecResult, error) {
 		return result, nil
 	}
 
-	// Use bulk insert if data was provided via ValuesBulk
-	if len(i.bulk) > 0 {
-		result, err := i.db.Inserts(ctx, i.table, i.bulk, i.opts)
+	// Use bulk insert if data was provided via ValuesBulk or FromSelect
+	if many {
+		result, err := i.db.Inserts(ctx, i.table, rows, i.opts)
 		if err != nil {
 			return nil, fmt.Errorf("InsertBuilder.Exec: failed to insert bulk data: %w", err)
 		}
@@ -1072,7 +1315,7 @@ func (i *InsertBuilder) Upsert(ctx context.Context) (*ExecResult, error) {
 	if i.table == "" {
 		return nil, fmt.Errorf("InsertBuilder.Upsert: table not specified")
 	}
-	if len(i.bulk) > 0 {
+	if _, many := i.manyRows(); many {
 		return nil, fmt.Errorf("InsertBuilder.Upsert: bulk upserts are not supported")
 	}
 	if len(i.data) == 0 {
@@ -1093,13 +1336,14 @@ func (i *InsertBuilder) Upserts(ctx context.Context) (*ExecResult, error) {
 	if i.table == "" {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: table not specified")
 	}
-	if len(i.bulk) == 0 {
+	rows, many := i.manyRows()
+	if !many {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: no bulk data provided")
 	}
 	if i.upsertOpts == nil {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: upsert options not specified")
 	}
-	result, err := i.db.Upserts(ctx, i.table, i.bulk, i.upsertOpts, i.opts)
+	result, err := i.db.Upserts(ctx, i.table, rows, i.upsertOpts, i.opts)
 	if err != nil {
 		return nil, fmt.Errorf("InsertBuilder.Upserts: failed to execute upserts: %w", err)
 	}
@@ -1229,6 +1473,14 @@ func (u *UpdateBuilder) WithTx(tx Tx) *UpdateBuilder {
 	return u
 }
 
+// As gives the table an alias, to tell its columns from those of a joined
+// table or subquery. The columns passed to Set are not qualified.
+func (u *UpdateBuilder) As(alias string) *UpdateBuilder {
+	ensureQueryOptions(&u.opts)
+	u.opts.Alias = alias
+	return u
+}
+
 // Set sets an individual column value for the UPDATE operation.
 // Multiple calls accumulate values.
 //
@@ -1326,6 +1578,12 @@ func (u *UpdateBuilder) Joins(joins []cdt.Join) *UpdateBuilder {
 	}
 	u.joins = append(u.joins, joins...)
 	return u
+}
+
+// JoinSubquery updates the rows that match one a query returns. The query may read
+// the changed table, and lock what it reads with ForUpdate.
+func (u *UpdateBuilder) JoinSubquery(q cdt.Query, alias string, on cdt.Condition) *UpdateBuilder {
+	return u.Join(cdt.Join{Query: q, Alias: alias, On: on})
 }
 
 // OrderBy adds an ORDER BY clause to the UPDATE query.
@@ -1566,6 +1824,14 @@ func (d *DeleteBuilder) From(table string) *DeleteBuilder {
 	return d
 }
 
+// As gives the table an alias, to tell its columns from those of a joined
+// table or subquery.
+func (d *DeleteBuilder) As(alias string) *DeleteBuilder {
+	ensureQueryOptions(&d.opts)
+	d.opts.Alias = alias
+	return d
+}
+
 // Where adds a WHERE condition to the DELETE query.
 // Conditions are combined with any existing conditions using AND logic.
 //
@@ -1589,7 +1855,7 @@ func (d *DeleteBuilder) Where(cond cdt.Condition) *DeleteBuilder {
 }
 
 // Join adds a single JOIN clause to the DELETE query.
-// Note: SQLite does not support DELETE with JOINs.
+// Note: SQLite finds the rows by _rowid_, which a WITHOUT ROWID table lacks.
 //
 // Parameters:
 //
@@ -1624,6 +1890,12 @@ func (d *DeleteBuilder) Joins(joins []cdt.Join) *DeleteBuilder {
 	}
 	d.joins = append(d.joins, joins...)
 	return d
+}
+
+// JoinSubquery deletes the rows that match one a query returns. The query may read
+// the changed table, and lock what it reads with ForUpdate.
+func (d *DeleteBuilder) JoinSubquery(q cdt.Query, alias string, on cdt.Condition) *DeleteBuilder {
+	return d.Join(cdt.Join{Query: q, Alias: alias, On: on})
 }
 
 // OrderBy adds an ORDER BY clause to the DELETE query.

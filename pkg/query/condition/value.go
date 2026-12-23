@@ -80,6 +80,9 @@ func (c Column) ToSQL(dialect SQLDialect, _ int) (string, []any, error) {
 	if err := validIdentifier(c.name); err != nil {
 		return "", nil, err
 	}
+	if record := ScopeOf(dialect).Column; record != nil {
+		record(c.name)
+	}
 	return quoteParts(dialect, c.name), nil, nil
 }
 
@@ -129,6 +132,7 @@ func Param(value any) Expression {
 
 type param struct {
 	value any
+	typ   SQLType // what value stands for, where its Go type does not say
 }
 
 func (p param) ToSQL(dialect SQLDialect, paramBase int) (string, []any, error) {
@@ -152,7 +156,7 @@ func UUID(s string) Expression {
 	if err != nil {
 		return failed{err: fmt.Errorf("condition.UUID: %w", ErrInvalidUUID)}
 	}
-	return param{value: u.String()}
+	return param{value: u.String(), typ: TypeUUID}
 }
 
 // failed is an expression that could not be built; it reports why on render.

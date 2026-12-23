@@ -642,6 +642,58 @@ func (mr *MocksavepointerMockRecorder) Savepoint(ctx, name interface{}) *gomock.
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Savepoint", reflect.TypeOf((*Mocksavepointer)(nil).Savepoint), ctx, name)
 }
 
+// MocknamedLocker is a mock of namedLocker interface.
+type MocknamedLocker struct {
+	ctrl     *gomock.Controller
+	recorder *MocknamedLockerMockRecorder
+}
+
+// MocknamedLockerMockRecorder is the mock recorder for MocknamedLocker.
+type MocknamedLockerMockRecorder struct {
+	mock *MocknamedLocker
+}
+
+// NewMocknamedLocker creates a new mock instance.
+func NewMocknamedLocker(ctrl *gomock.Controller) *MocknamedLocker {
+	mock := &MocknamedLocker{ctrl: ctrl}
+	mock.recorder = &MocknamedLockerMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MocknamedLocker) EXPECT() *MocknamedLockerMockRecorder {
+	return m.recorder
+}
+
+// LockNamed mocks base method.
+func (m *MocknamedLocker) LockNamed(ctx context.Context, key string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockNamed", ctx, key)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// LockNamed indicates an expected call of LockNamed.
+func (mr *MocknamedLockerMockRecorder) LockNamed(ctx, key interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockNamed", reflect.TypeOf((*MocknamedLocker)(nil).LockNamed), ctx, key)
+}
+
+// TryLockNamed mocks base method.
+func (m *MocknamedLocker) TryLockNamed(ctx context.Context, key string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TryLockNamed", ctx, key)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TryLockNamed indicates an expected call of TryLockNamed.
+func (mr *MocknamedLockerMockRecorder) TryLockNamed(ctx, key interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TryLockNamed", reflect.TypeOf((*MocknamedLocker)(nil).TryLockNamed), ctx, key)
+}
+
 // MockhealthCheck is a mock of healthCheck interface.
 type MockhealthCheck struct {
 	ctrl     *gomock.Controller
@@ -1456,6 +1508,20 @@ func (mr *MockTxMockRecorder) InsertsQuery(table, data, opts interface{}) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "InsertsQuery", reflect.TypeOf((*MockTx)(nil).InsertsQuery), table, data, opts)
 }
 
+// LockNamed mocks base method.
+func (m *MockTx) LockNamed(ctx context.Context, key string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockNamed", ctx, key)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// LockNamed indicates an expected call of LockNamed.
+func (mr *MockTxMockRecorder) LockNamed(ctx, key interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockNamed", reflect.TypeOf((*MockTx)(nil).LockNamed), ctx, key)
+}
+
 // Query mocks base method.
 func (m *MockTx) Query(ctx context.Context, query string, args ...any) ([]map[string]any, error) {
 	m.ctrl.T.Helper()
@@ -1550,6 +1616,21 @@ func (m *MockTx) Savepoint(ctx context.Context, name string) error {
 func (mr *MockTxMockRecorder) Savepoint(ctx, name interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Savepoint", reflect.TypeOf((*MockTx)(nil).Savepoint), ctx, name)
+}
+
+// TryLockNamed mocks base method.
+func (m *MockTx) TryLockNamed(ctx context.Context, key string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TryLockNamed", ctx, key)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TryLockNamed indicates an expected call of TryLockNamed.
+func (mr *MockTxMockRecorder) TryLockNamed(ctx, key interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TryLockNamed", reflect.TypeOf((*MockTx)(nil).TryLockNamed), ctx, key)
 }
 
 // Update mocks base method.

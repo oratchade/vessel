@@ -74,7 +74,7 @@ func (d MSSQLDialect) SupportedOptions(
 	opts *options.QueryOptions,
 	paramBase int,
 ) (string, []any, error) {
-	return supportedOptions(d, queryType, opts, paramBase)
+	return SupportedOptions(d, queryType, opts, paramBase)
 }
 
 func (d MSSQLDialect) Capabilities() Capabilities {

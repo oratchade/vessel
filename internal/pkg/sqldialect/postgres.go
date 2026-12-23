@@ -83,7 +83,7 @@ func (d PostgresDialect) SupportedOptions(
 	opts *options.QueryOptions,
 	paramBase int,
 ) (string, []any, error) {
-	return supportedOptions(d, queryType, opts, paramBase)
+	return SupportedOptions(d, queryType, opts, paramBase)
 }
 
 func (d PostgresDialect) Capabilities() Capabilities {

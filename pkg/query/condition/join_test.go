@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"tounilab.com/vessel/internal/pkg/sqldialect"
 	"tounilab.com/vessel/pkg/query/condition"
 	"tounilab.com/vessel/tests"
 )
@@ -145,3 +146,16 @@ func TestJoin_ToSQL_MultipleJoins(t *testing.T) {
 // 	got := join.ToSQL("orders", dialect) + " " + cond.ToSQL()
 // 	require.Equal(t, expected, got)
 // }
+
+// A type no database knows is an error naming it, never a join left out.
+func TestJoin_UnknownType(t *testing.T) {
+	for _, joinType := range []string{"CROSS", "LEFT; DROP TABLE users", "OUTER", "INNER OUTER"} {
+		join := condition.Join{Type: joinType, Table: "users", Conditions: condition.JoinCdts{{Left: "id", Right: "user_id"}}}
+		sql, _, err := join.ToSQLWithArgs("orders", sqldialect.PostgresDialect{}, 1)
+		assert.ErrorContains(t, err, "is not INNER, LEFT, RIGHT or FULL", joinType)
+		assert.Empty(t, sql)
+	}
+	join := condition.Join{Type: "full", Table: "users", Conditions: condition.JoinCdts{{Left: "id", Right: "user_id"}}}
+	_, _, err := join.ToSQLWithArgs("orders", sqldialect.MySQLDialect{}, 1)
+	assert.ErrorIs(t, err, condition.ErrUnsupportedFeature)
+}

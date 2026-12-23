@@ -62,21 +62,22 @@ func TestSelectRawProjectionJoinOnAndPagination(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	assert.Equal(t, `SELECT "id", "name" AS "employee_name", ip_address::text AS "ip_address" FROM "employees" LEFT JOIN "team_users" AS "tu" ON "employees"."id" = "tu"."employee_id" AND "tu"."deleted_at" IS NULL WHERE "employees"."active" = $1 ORDER BY "employees"."id" ASC LIMIT $2 OFFSET $3;`, query)
+	assert.Equal(t, `SELECT "id", "name" AS "employee_name", ip_address::text AS "ip_address" FROM "employees" LEFT JOIN "team_users" AS "tu" ON "employees"."id" = "tu"."employee_id" AND ("tu"."deleted_at" IS NULL) WHERE "employees"."active" = $1 ORDER BY "employees"."id" ASC LIMIT $2 OFFSET $3;`, query)
 	assert.Equal(t, []any{true, 10, 20}, args)
 }
 
-func TestJoinOnRejectsValuePredicates(t *testing.T) {
+func TestJoinOnBindsValues(t *testing.T) {
 	b := builder.NewMySQLQueryBuilder(sqldialect.MySQLDialect{})
-	_, _, err := b.Select(
+	query, args, err := b.Select(
 		"employees",
 		cdt.Cols("id"),
 		[]cdt.Join{{Type: "LEFT", Table: "team_users", Alias: "tu", On: cdt.NewExpr().Column("tu.kind").Op("=").Value("owner")}},
 		nil,
-		nil,
+		cdt.NewExpr().Column("id").Op("=").Value(7),
 	)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "join ON condition values are not supported")
+	require.NoError(t, err)
+	assert.Equal(t, "SELECT `id` FROM `employees` LEFT JOIN `team_users` AS `tu` ON `tu`.`kind` = ? WHERE `id` = ?;", query)
+	assert.Equal(t, []any{"owner", 7}, args)
 }
 
 func TestPostgresUpsertDoUpdate(t *testing.T) {
@@ -629,7 +630,7 @@ func TestMysqlUpdateWithJoinAndCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		"UPDATE `users` INNER JOIN `orders` ON `users`.`id` = `orders`.`user_id` SET `status` = ? WHERE `orders`.`amount` > ?;",
+		"UPDATE `users` INNER JOIN `orders` ON `users`.`id` = `orders`.`user_id` SET `users`.`status` = ? WHERE `orders`.`amount` > ?;",
 		query,
 	)
 	assert.Len(t, args, 2) // 1 for SET, 1 for WHERE condition
@@ -688,7 +689,7 @@ func TestPostgresUpdateWithJoin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`UPDATE "users" SET "status" = $1 FROM "accounts" WHERE "users"."id" = "accounts"."user_id" AND "accounts"."verified" = $2;`,
+		`UPDATE "users" SET "status" = $1 FROM "accounts" WHERE "users"."id" = "accounts"."user_id" AND ("accounts"."verified" = $2);`,
 		query,
 	)
 	assert.Len(t, args, 2)
@@ -715,7 +716,7 @@ func TestPostgresUpdateWithJoinOnCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE "users"."id" = "a"."user_id" AND "a"."deleted_at" IS NULL AND "a"."verified" = $2;`,
+		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE "users"."id" = "a"."user_id" AND ("a"."deleted_at" IS NULL) AND ("a"."verified" = $2);`,
 		query,
 	)
 	assert.Equal(t, []any{"verified", true}, args)
@@ -741,7 +742,7 @@ func TestPostgresUpdateWithJoinOnOnlyCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE "a"."deleted_at" IS NULL AND "users"."account_id" = $2;`,
+		`UPDATE "users" SET "status" = $1 FROM "accounts" AS "a" WHERE ("a"."deleted_at" IS NULL) AND ("users"."account_id" = $2);`,
 		query,
 	)
 	assert.Equal(t, []any{"archived", 10}, args)
@@ -768,7 +769,7 @@ func TestPostgresDeleteWithJoin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`DELETE FROM "users" USING "logs" WHERE "users"."id" = "logs"."user_id" AND "logs"."action" = $1;`,
+		`DELETE FROM "users" USING "logs" WHERE "users"."id" = "logs"."user_id" AND ("logs"."action" = $1);`,
 		query,
 	)
 	assert.Len(t, args, 1)
@@ -794,7 +795,7 @@ func TestPostgresDeleteWithJoinOnCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		`DELETE FROM "users" USING "logs" AS "l" WHERE "users"."id" = "l"."user_id" AND "l"."deleted_at" IS NULL AND "l"."action" = $1;`,
+		`DELETE FROM "users" USING "logs" AS "l" WHERE "users"."id" = "l"."user_id" AND ("l"."deleted_at" IS NULL) AND ("l"."action" = $1);`,
 		query,
 	)
 	assert.Equal(t, []any{"delete_request"}, args)
@@ -885,7 +886,7 @@ func TestSQLiteUpdateWithJoin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		"UPDATE `users` SET `active` = ? FROM `profiles` WHERE `users`.`id` = `profiles`.`user_id` AND `profiles`.`verified` = ?;",
+		"UPDATE `users` SET `active` = ? FROM `profiles` WHERE `users`.`id` = `profiles`.`user_id` AND (`profiles`.`verified` = ?);",
 		query,
 	)
 	assert.Len(t, args, 2)
@@ -912,15 +913,15 @@ func TestSQLiteUpdateWithJoinOnCondition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(
 		t,
-		"UPDATE `users` SET `active` = ? FROM `profiles` AS `p` WHERE `users`.`id` = `p`.`user_id` AND `p`.`deleted_at` IS NULL AND `p`.`verified` = ?;",
+		"UPDATE `users` SET `active` = ? FROM `profiles` AS `p` WHERE `users`.`id` = `p`.`user_id` AND (`p`.`deleted_at` IS NULL) AND (`p`.`verified` = ?);",
 		query,
 	)
 	assert.Equal(t, []any{1, 1}, args)
 }
 
-// TestSQLiteDeleteWithJoinReturnsError tests SQLite DELETE with JOINs returns error
-func TestSQLiteDeleteWithJoinReturnsError(t *testing.T) {
-	dialect := &SQLiteTestDialect{MySQLDialect: &sqldialect.MySQLDialect{}}
+// SQLite's DELETE cannot join, so the rows come from a subquery that does.
+func TestSQLiteDeleteWithJoin(t *testing.T) {
+	dialect := &sqldialect.SQLiteDialect{}
 	qb := builder.NewSQLiteQueryBuilder(dialect)
 
 	joins := []cdt.Join{
@@ -936,11 +937,10 @@ func TestSQLiteDeleteWithJoinReturnsError(t *testing.T) {
 
 	query, args, err := qb.Delete("users", joins, condition, nil)
 
-	// Should return an error for SQLite
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "DELETE with JOINs is not supported in SQLite")
-	assert.Empty(t, query)
-	assert.Nil(t, args)
+	require.NoError(t, err)
+	assert.Equal(t, "DELETE FROM `users` WHERE _rowid_ IN (SELECT `users`._rowid_ FROM `users` "+
+		"INNER JOIN `archive` ON `users`.`id` = `archive`.`user_id` WHERE `archive`.`status` = ?);", query)
+	assert.Equal(t, []any{"old"}, args)
 }
 
 // TestSQLiteDeleteWithoutJoinWorks tests SQLite DELETE without JOINs still works

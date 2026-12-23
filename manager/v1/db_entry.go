@@ -9,6 +9,7 @@ import (
 	"time"
 
 	db "tounilab.com/vessel/db/v1"
+	"tounilab.com/vessel/internal/pkg/scope"
 	"tounilab.com/vessel/manager/v1/config"
 )
 
@@ -432,20 +433,23 @@ func (de *DBEntry) handleBatchingWrite(
 	startTimer func(),
 	flush func(context.Context),
 ) {
-	if qd.Request != ReqInsert {
+	dialect := batchDialect(de.db)
+	parameters, ok := batchable(qd, dialect)
+	if !ok {
 		flush(ctx)
 		de.execute(ctx, qd, de.processWriteRequest)
 		return
 	}
 	// A batched insert keeps the worker's context: one batch carries several
 	// callers' rows, so no single caller may cancel it.
-	if !batch.compatible(qd) {
+	if !batch.compatible(qd) || batch.parameters+parameters > scope.MaxParameters(dialect.Name()) {
 		flush(ctx)
 	}
 	if batch.empty() {
 		startTimer()
 	}
 	batch.add(qd)
+	batch.parameters += parameters
 	if batch.len() >= de.writeBatchMaxRows {
 		flush(ctx)
 	}

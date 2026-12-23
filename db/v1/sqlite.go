@@ -775,10 +775,10 @@ func (m *SQLITE) Query(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
+		err := fmt.Errorf("sqlite.Query: failed to scan rows: %w", m.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-
-		m.safeLogger.Error(fmt.Errorf("sqlite.Query: failed to scan rows: %w", err))
+		m.safeLogger.Error(err)
 		return results, err
 	}
 
@@ -819,7 +819,7 @@ func (m *SQLITE) QueryRaw(ctx context.Context, query string, args ...any) (*Rows
 	duration := time.Since(startTime)
 	span.SetStatus(codes.Ok, "query executed")
 	m.safeLogger.QuerySuccess(c, "sqlite", "query", "", duration, -1)
-	return ra, nil
+	return mapRowErrors(ra, m.errorMapper), nil
 }
 
 func (m *SQLITE) Exec(

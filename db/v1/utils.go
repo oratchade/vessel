@@ -2,7 +2,10 @@ package v1
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tounilab.com/vessel/db/v1/dberror"
 	builder "tounilab.com/vessel/internal/pkg/builder"
@@ -16,8 +19,8 @@ func rejectUnsupportedReturningExecution(driver string, dialect sqldialect.Capab
 		return nil
 	}
 	return fmt.Errorf(
-		"%s.ExecReturning: mutation RETURNING/OUTPUT execution is not supported by this dialect",
-		driver,
+		"%s.ExecReturning: mutation RETURNING/OUTPUT execution is not supported by this dialect: %w",
+		driver, cdt.ErrUnsupportedFeature,
 	)
 }
 
@@ -56,6 +59,9 @@ func (p errMappingRowsProvider) mapErr(operation string, err error) error {
 
 // mapRowErrors routes the rows' iteration, scan, and close errors through mapper.
 func mapRowErrors(rows *RowsAdapter, mapper dberror.ErrorMapper) *RowsAdapter {
+	if mapper == nil {
+		return rows
+	}
 	rows.provider = errMappingRowsProvider{RowsProvider: rows.provider, mapper: mapper}
 	return rows
 }
@@ -72,6 +78,20 @@ func (d dbOpts) mapError(err error) error {
 		return err
 	}
 	return fmt.Errorf("mapped database error: %w", d.errorMapper.MapError(err))
+}
+
+// readBuilder returns the builder of the SELECTs querier runs: a connection
+// pool runs them outside a transaction, where a lock is refused.
+func readBuilder(querier any, b builder.QueryBuilder) builder.QueryBuilder {
+	if wrapped, ok := querier.(utcQuerier); ok {
+		querier = wrapped.q
+	}
+	switch querier.(type) {
+	case *sql.DB, *pgxpool.Pool:
+		return builder.WithoutLocks(b)
+	default:
+		return b
+	}
 }
 
 func rejectExecutingReturning(operation string, opts *options.QueryOptions) error {
@@ -95,6 +115,7 @@ func get(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) ([]map[string]any, error) {
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getQuery(table, columns, joins, conditions, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("get: build query: %w", err)
@@ -115,7 +136,7 @@ func get(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
-		return nil, fmt.Errorf("get: scan rows: %w", err)
+		return nil, fmt.Errorf("get: scan rows: %w", dbOpts.mapError(err))
 	}
 
 	return results, nil
@@ -131,6 +152,7 @@ func getRaw(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) (*RowsAdapter, error) {
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getQuery(table, columns, joins, conditions, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("getRaw: build query: %w", err)
@@ -146,7 +168,7 @@ func getRaw(
 		return nil, fmt.Errorf("getRaw: create RowsAdapter: %w", err)
 	}
 
-	return ra, nil
+	return mapRowErrors(ra, dbOpts.errorMapper), nil
 }
 
 // getQuery executes a SELECT query and returns the query string and arguments.
@@ -175,6 +197,7 @@ func getByID(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) ([]map[string]any, error) {
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getByIDQuery(table, id, joins, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("getByID: build query: %w", err)
@@ -195,7 +218,7 @@ func getByID(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
-		return nil, fmt.Errorf("getByID: scan rows: %w", err)
+		return nil, fmt.Errorf("getByID: scan rows: %w", dbOpts.mapError(err))
 	}
 
 	return results, nil
@@ -210,6 +233,7 @@ func getByIDRaw(
 	opts *options.QueryOptions,
 	dbOpts dbOpts,
 ) (*RowsAdapter, error) {
+	dbOpts.builder = readBuilder(dbOpts.querier, dbOpts.builder)
 	query, args, err := getByIDQuery(table, id, joins, opts, dbOpts)
 	if err != nil {
 		return nil, fmt.Errorf("getByIDRaw: build query: %w", err)
@@ -225,7 +249,7 @@ func getByIDRaw(
 		return nil, fmt.Errorf("getByIDRaw: create RowsAdapter: %w", err)
 	}
 
-	return ra, nil
+	return mapRowErrors(ra, dbOpts.errorMapper), nil
 }
 
 func getByIDQuery(

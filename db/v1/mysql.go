@@ -107,13 +107,15 @@ type MySQL struct {
 	queryBuilder builder.QueryBuilder // Query builder for constructing SQL queries
 	safeLogger   *SafeLogger          // Nil-safe logger wrapper (created once, reused)
 	errorMapper  dberror.ErrorMapper  // Error mapper for standardizing database errors
+	lockGate     chan struct{}        // Serialize GET_LOCK and its result with transaction cleanup
+	namedLock    bool                 // This transaction may hold a named lock
 }
 
 // newMySQL initializes a new MySQL connection using the provided config.
 func newMySQL(cfg MysqlConfig, logger Logger) (*MySQL, error) {
 	dsn := cfg.DSN()
 
-	db, err := sql.Open("mysql", dsn)
+	db, err := openMySQL(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open MySQL connection: %w", err)
 	}
@@ -127,6 +129,7 @@ func newMySQL(cfg MysqlConfig, logger Logger) (*MySQL, error) {
 	}
 
 	return &MySQL{
+		lockGate:     make(chan struct{}, 1),
 		querier:      db,
 		queryBuilder: builder.NewMySQLQueryBuilder(sqldialect.MySQLDialect{}),
 		errorMapper:  dberror.GetMapper(definition.DriverMySQL),
@@ -238,7 +241,8 @@ func (m *MySQL) Begin(ctx context.Context, opts ...TransactionOptions) (Tx, erro
 	span.SetStatus(codes.Ok, "transaction begun")
 	m.safeLogger.TransactionSuccess(ctx, "mysql", "begin")
 	return &MySQL{
-		querier: t,
+		lockGate: make(chan struct{}, 1),
+		querier:  t,
 
 		queryBuilder: m.queryBuilder,
 		safeLogger:   m.safeLogger,
@@ -809,10 +813,10 @@ func (m *MySQL) Query(
 
 	results, err := scanRows(rows, cols)
 	if err != nil {
+		err := fmt.Errorf("mysql.Query: failed to scan rows: %w", m.errorMapper.MapError(err))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-
-		m.safeLogger.Error(fmt.Errorf("mysql.Query: failed to scan rows: %w", err))
+		m.safeLogger.Error(err)
 		return results, err
 	}
 
@@ -855,7 +859,7 @@ func (m *MySQL) QueryRaw(ctx context.Context, query string, args ...any) (*RowsA
 	duration := time.Since(startTime)
 	span.SetStatus(codes.Ok, "query executed")
 	m.safeLogger.QuerySuccess(c, "mysql", "query", "", duration, -1)
-	return ra, nil
+	return mapRowErrors(ra, m.errorMapper), nil
 }
 
 // Exec implements the DBActions interface method to execute a raw statement (insert, update, delete, etc.).
@@ -983,8 +987,6 @@ func (m *MySQL) Close() error {
 }
 
 // Commit implements the Tx interface method to commit the transaction.
-//
-//nolint:dupl
 func (m *MySQL) Commit(ctx context.Context) error {
 	startTime := time.Now()
 	_, span := oh.UseTracer(ctx, "mysql.Commit",
@@ -1002,7 +1004,18 @@ func (m *MySQL) Commit(ctx context.Context) error {
 		m.safeLogger.QueryError(ctx, "mysql", "commit", "", 0, err)
 		return err
 	}
-	if err := sqlTX.Commit(); err != nil {
+	m.lockGate <- struct{}{}
+	defer func() { <-m.lockGate }()
+	err := m.endLocked(ctx, sqlTX, "COMMIT")
+	switch {
+	case err != nil:
+		_ = sqlTX.Rollback()
+	case m.namedLock:
+		_ = sqlTX.Commit() // committed already; this fails when the context has ended since
+	default:
+		err = sqlTX.Commit()
+	}
+	if err != nil {
 		duration := time.Since(startTime)
 		err := fmt.Errorf("mysql.Commit: failed to commit transaction: %w", err)
 		span.RecordError(err)
@@ -1017,8 +1030,6 @@ func (m *MySQL) Commit(ctx context.Context) error {
 }
 
 // Rollback implements the Tx interface method to rollback the transaction.
-//
-//nolint:dupl
 func (m *MySQL) Rollback(ctx context.Context) error {
 	startTime := time.Now()
 	_, span := oh.UseTracer(ctx, "mysql.Rollback",
@@ -1036,6 +1047,9 @@ func (m *MySQL) Rollback(ctx context.Context) error {
 		m.safeLogger.QueryError(ctx, "mysql", "rollback", "", 0, err)
 		return err
 	}
+	m.lockGate <- struct{}{}
+	defer func() { <-m.lockGate }()
+	_ = m.endLocked(ctx, sqlTX, "ROLLBACK") // a failure is Rollback's to report
 	if err := sqlTX.Rollback(); err != nil {
 		duration := time.Since(startTime)
 		err := fmt.Errorf("mysql.Rollback: failed to rollback transaction: %w", err)

@@ -39,6 +39,7 @@ const (
 	ErrorTypeForeignKeyViolation = "foreign_key_violation"
 	ErrorTypeValidationError     = "validation_error"
 	ErrorTypeDataTypeError       = "data_type_error"
+	ErrorTypeLockNotAvailable    = "lock_not_available"
 
 	// ERROR level errors - system errors
 	ErrorTypeConnection  = "connection_error"
@@ -281,6 +282,8 @@ func classifyTypedError(err error) (errorType string, level LogLevel, ok bool) {
 		return ErrorTypeConstraintViolation, LogLevelWarn, true
 	case errors.Is(err, dberror.ErrSyntaxError):
 		return ErrorTypeSyntax, LogLevelWarn, true
+	case errors.Is(err, dberror.ErrLockNotAvailable):
+		return ErrorTypeLockNotAvailable, LogLevelWarn, true
 	case errors.Is(err, dberror.ErrQueryTimeout):
 		return ErrorTypeTimeout, LogLevelError, true
 	case errors.Is(err, dberror.ErrConnectionFailed):

@@ -177,6 +177,9 @@ package, and plugin authoring.
 
 ## Dialect support summary
 
+Supported versions: PostgreSQL 15+, MySQL 8.0+, MSSQL 2022+, and SQLite through
+`modernc.org/sqlite`.
+
 | Capability                            | MySQL | PostgreSQL | SQLite | MSSQL          |
 |---------------------------------------|-------|------------|--------|----------------|
 | CRUD, builders, typed scanning        | yes   | yes        | yes    | yes            |

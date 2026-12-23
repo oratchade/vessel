@@ -5,6 +5,7 @@ package v1
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -407,6 +408,34 @@ func TestWriteBatchingWorkerFlushesCompatibleInsertsAtMaxRows(t *testing.T) {
 	assert.Len(t, fake.insertsRows[0], 2)
 }
 
+// Rows that together have more parameters than one statement allows go in as
+// few statements as hold them.
+func TestWriteBatchingWorkerFlushesBeforeTooManyParameters(t *testing.T) {
+	fake := &batchDB{}
+	de, worker, cancel := newBatchTestEntry(fake, true, 10, time.Hour)
+	defer cancel()
+	row := map[string]any{}
+	for i := range 65535 / 2 {
+		row["c"+strconv.Itoa(i)] = i
+	}
+	queries := make([]*Query, 5)
+	for i := range queries {
+		queries[i] = insertQuery("wide", row)
+		worker.queue <- queries[i]
+	}
+	worker.queue <- &Query{ // sends what is left
+		Request:    ReqExec,
+		Data:       &QueryData{Query: "SELECT 1"},
+		ResponseCh: make(chan *QueryResponse, 1),
+	}
+	go de.writeBatchingWorker(de.ctx, worker)
+	for _, q := range queries {
+		require.NoError(t, readBatchResponse(t, q).Error)
+	}
+	_, insertsCalls, _ := fake.calls()
+	assert.Equal(t, 3, insertsCalls)
+}
+
 func TestWriteBatchingWorkerPreservesRawExprValues(t *testing.T) {
 	fake := &batchDB{}
 	de, worker, cancel := newBatchTestEntry(fake, true, 2, time.Hour)
@@ -581,6 +610,8 @@ func TestWriteBatchingWorkerFansOutBatchError(t *testing.T) {
 
 	assert.ErrorIs(t, readBatchResponse(t, q1).Error, batchErr)
 	assert.ErrorIs(t, readBatchResponse(t, q2).Error, batchErr)
+	_, insertsCalls, _ := fake.calls()
+	assert.Equal(t, 1, insertsCalls, "a statement that may have run is not sent again")
 }
 
 func TestWriteBatchingWorkerFlushesOnStop(t *testing.T) {

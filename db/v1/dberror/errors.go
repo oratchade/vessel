@@ -47,6 +47,12 @@ var (
 	// heavy queries, slow connections, or insufficient resources.
 	// It is detected across all database types via timeout/deadline signals.
 	ErrQueryTimeout = errors.New("query timeout")
+
+	// ErrLockNotAvailable is returned when a row is locked by another transaction
+	// and the query does not wait for it, or not longer than the database's lock
+	// timeout. It is detected on PostgreSQL (SQLSTATE 55P03), MySQL (error 3572)
+	// and MSSQL (error 1222).
+	ErrLockNotAvailable = errors.New("lock not available")
 )
 
 // ErrorMapper is the interface for mapping database-specific errors to sentinel errors.
@@ -79,6 +85,8 @@ func (m MySQLErrorMapper) MapError(err error) error {
 			return wrapError(MySQLPrefix, ErrForeignKeyViolation, err)
 		case 1064:
 			return wrapError(MySQLPrefix, ErrSyntaxError, err)
+		case 3572:
+			return wrapError(MySQLPrefix, ErrLockNotAvailable, err)
 		}
 	}
 
@@ -133,6 +141,8 @@ func (m PostgresErrorMapper) MapError(err error) error {
 			return wrapError(PostgresPrefix, ErrConnectionFailed, err)
 		case "57014":
 			return wrapError(PostgresPrefix, ErrQueryTimeout, err)
+		case "55P03":
+			return wrapError(PostgresPrefix, ErrLockNotAvailable, err)
 		}
 	}
 
@@ -306,6 +316,8 @@ func (m MSSQLErrorMapper) MapError(err error) error {
 			return wrapError(MSSQLPrefix, ErrSyntaxError, err)
 		case -2:
 			return wrapError(MSSQLPrefix, ErrQueryTimeout, err)
+		case 1222:
+			return wrapError(MSSQLPrefix, ErrLockNotAvailable, err)
 		}
 	}
 

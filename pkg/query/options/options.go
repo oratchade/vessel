@@ -65,6 +65,50 @@ type OrderBy struct {
 	Nulls string
 }
 
+// InsertSelect is the query an INSERT takes its rows from. Its result columns
+// fill Columns in order.
+type InsertSelect struct {
+	Columns []string
+	Query   condition.Query
+}
+
+// CTE is one named query of a WITH clause.
+type CTE struct {
+	Name string
+
+	// Columns renames the query's columns. Required when Step is set.
+	Columns []string
+
+	Query condition.Query
+
+	// Step makes the CTE recursive: it reads the CTE by name and runs, adding
+	// its rows, until it returns none.
+	Step condition.Query
+}
+
+// LockMode is how strongly Lock holds rows.
+type LockMode string
+
+const (
+	// LockUpdate lets no other transaction change or lock the rows.
+	LockUpdate LockMode = "UPDATE"
+	// LockShare lets others take LockShare too, and change nothing.
+	LockShare LockMode = "SHARE"
+)
+
+// Lock locks the rows a SELECT reads. The builder's ForUpdate describes it.
+type Lock struct {
+	Mode LockMode
+
+	// Tables to lock, by alias where they have one; the main table when empty.
+	Tables []string
+
+	// SkipLocked leaves out rows another transaction holds, and NoWait fails
+	// with dberror.ErrLockNotAvailable. Without either, the read waits.
+	SkipLocked bool
+	NoWait     bool
+}
+
 // QueryOptions holds optional parameters for SQL queries.
 // Each field is documented with its intended usage and applicable query types.
 //
@@ -82,6 +126,29 @@ type OrderBy struct {
 //     dropping returned rows; the builders' ExecReturning executes it and
 //     returns the rows.
 type QueryOptions struct {
+	// Alias names the main table, as in `FROM routes AS r`. Columns, the pairs
+	// of a join and Returning then use it instead of the table's name.
+	// Applies to: SELECT, UPDATE, DELETE.
+	Alias string
+
+	// From reads the rows of a query instead of a table. The table passed beside
+	// the options is then the name its columns are qualified with, unless Alias
+	// gives another.
+	// Applies to: SELECT.
+	From condition.Query
+
+	// With names queries ahead of the statement, which reads them like tables.
+	// Applies to: SELECT.
+	With []CTE
+
+	// Lock keeps the rows read from other transactions until this one ends.
+	// Applies to: SELECT, inside a transaction.
+	Lock *Lock
+
+	// Select takes the rows to insert from a query.
+	// Applies to: INSERT, without values.
+	Select *InsertSelect
+
 	// Limit specifies the maximum number of rows to return.
 	// Applies to: SELECT, UPDATE, DELETE.
 	// Must be non-negative (enforced at builder level).

@@ -69,7 +69,9 @@ where the databases differ:
 - PostgreSQL and SQLite use `ON CONFLICT` for upsert.
 - MySQL uses `ON DUPLICATE KEY UPDATE`.
 - MSSQL upsert returns an explicit unsupported-feature error.
-- SQLite joined `DELETE` returns an explicit unsupported-feature error.
+- PostgreSQL and SQLite join in an `UPDATE` through `FROM`; SQLite joins in a
+  `DELETE` through a subquery on `_rowid_`.
+- SQLite has no lateral join and returns an explicit unsupported-feature error.
 - MSSQL pagination uses `OFFSET/FETCH` and requires a stable `ORDER BY`.
 
 `Returning` support is currently query-preview only. Mutation execution methods

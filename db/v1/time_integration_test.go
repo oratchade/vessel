@@ -175,3 +175,47 @@ func TestDatesBoundAsUTCMidnight(t *testing.T) {
 		})
 	}
 }
+
+// A lease taken over with an UPDATE: the new expiry is computed from the
+// database's clock in SET, and only an expired lease is taken, once.
+func TestLeaseTakenOverByUpdate(t *testing.T) {
+	for _, testDB := range fluentMatrixDatabases() {
+		t.Run(testDB.name, func(t *testing.T) {
+			db := connectFluentMatrixDB(t, testDB)
+			defer db.Close()
+			ctx := context.Background()
+			table := "vessel_time_takeover"
+			createTimeTable(t, db, testDB.driver, table)
+			fdb := v1.NewFluentDB(db)
+			for id, at := range map[int]any{
+				1: cdt.AddInterval(cdt.Now(), -time.Minute),
+				2: cdt.AddInterval(cdt.Now(), 10*time.Minute),
+			} {
+				_, err := fdb.Insert().Into(table).Set("id", id).Set("at", at).Exec(ctx)
+				require.NoError(t, err)
+			}
+
+			take := func(id int) int64 {
+				t.Helper()
+				result, err := fdb.Update(table).
+					Set("at", cdt.AddInterval(cdt.Now(), time.Hour)).
+					Where(cdt.Compare(cdt.Col("id"), "=", id)).
+					Where(cdt.Compare(cdt.Col("at"), "<", cdt.Now())).
+					Exec(ctx)
+				require.NoError(t, err)
+				return result.RowsAffected
+			}
+			require.Equal(t, int64(1), take(1), "expired")
+			require.Equal(t, int64(0), take(1), "just taken")
+			require.Equal(t, int64(0), take(2), "still held")
+
+			rows, err := fdb.Select(table).OrderByAsc("id").GetRaw(ctx)
+			require.NoError(t, err)
+			got, err := v1.ScanRowsTo[timeRow](ctx, rows)
+			require.NoError(t, err)
+			require.Len(t, got, 2)
+			require.WithinDuration(t, time.Now().Add(time.Hour), got[0].At, 5*time.Second)
+			require.WithinDuration(t, time.Now().Add(10*time.Minute), got[1].At, 5*time.Second)
+		})
+	}
+}

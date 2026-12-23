@@ -47,9 +47,10 @@ vessel/
 ├── internal/pkg/
 │   ├── builder/            # SQL query builder (per-dialect files)
 │   ├── sqldialect/         # Dialect quoting/placeholders/capabilities
-│   ├── operator/, helpers/, otel/
+│   ├── operator/, otel/
 ├── pkg/
-│   ├── query/condition/    # Condition DSL (Expr, And, Or, In, Between)
+│   ├── query/condition/    # Typed expressions and conditions (Col, Param, Compare,
+│   │                       #   Cast, Case, aggregates, windows, Expr, And, Or, In…)
 │   ├── query/options/      # QueryOptions (OrderBy, Limit, Returning…)
 │   ├── query/definition/   # Driver-name constants
 │   └── retry/              # Backoff strategies (fixed/linear/exponential…)
@@ -107,9 +108,10 @@ commit and document the migration in the changelog.
 
 ---
 
-## Current API Facts (v0.2.0)
+## Current API Facts
 
-Post-0.2.0 signatures agents get wrong when trained on older code:
+Signatures agents get wrong when trained on older code. The typed-expression
+entries are on `main` after v0.5.2 and not in a release yet.
 
 - `db.NewFluentDB(db)` takes **one** argument (the old `(db, ctx)` form is
   gone; `ctx` goes to terminal calls like `Get(ctx)`).
@@ -125,6 +127,29 @@ Post-0.2.0 signatures agents get wrong when trained on older code:
   never by inspecting `fmt.Sprintf("%T", …)` strings.
 - `ORDER BY` directions are validated at the SQL-generation layer:
   only `ASC`/`DESC` (case-insensitive, empty = `ASC`).
+- **`condition.Expression` is the one contract for anything that yields or
+  compares a value:** `ToSQL(dialect, paramBase) (string, []any, error)`. Every
+  condition is one. Table names and target columns stay plain strings.
+- **The select list is `[]condition.Expression`** in `DB.Get`, `GetRaw`,
+  `GetQuery` and their `DBManager` forms: `condition.Cols("id", "name")` where
+  a `[]string` went. `QueryOptions.GroupBy` and `Returning` take the same, and
+  `OrderBy.Column` is now `OrderBy.Expr`.
+- **Column names are strict.** `Select`, `Column`, `GroupBy`, `OrderBy` and a
+  condition's `Column` refuse whitespace, parentheses, commas and semicolons.
+  Use `ColumnExpr`, `GroupByExpr` or `OrderByExpr` with a typed expression, or
+  `ColumnRaw`/`ColumnRawAs` for trusted SQL.
+- **An expression given as a value renders in place** in `Set`, `Values`, `In`,
+  `Between` and `Compare`; `condition.Param(v)` always binds.
+- `QueryOptions.Having` (the raw string) and `condition.MockCondition` **no
+  longer exist**: set `HavingCondition`, and fake a condition with your own
+  `ToSQL` or `RawExpr`.
+- **A query inside a statement is a `condition.Query`**, made with
+  `SelectBuilder.Subquery()` (a frozen copy) or `condition.ValuesTable`. `Exists`,
+  `In`, `Set`, `With`, `SelectFrom`, `JoinSubquery`, `JoinLateral`, `UnionAll` and
+  `FromSelect` take one: do not reach for `RawExpr` to write a subquery.
+- **`v1.Tx` has `LockNamed` and `TryLockNamed`**; row locks are `ForUpdate`,
+  `ForShare`, `SkipLocked` and `NoWait` on a SELECT inside a transaction.
+- Times are UTC on every database: sessions, stored values and values read back.
 
 ---
 
@@ -142,9 +167,38 @@ Post-0.2.0 signatures agents get wrong when trained on older code:
 2. Add fluent methods in `db/v1/fluentDB.go` (return the builder for chaining).
 3. Generate SQL in `internal/pkg/sqldialect/sql_dialect.go`
    (`supportedOptions`); handle per-dialect syntax (MSSQL OFFSET/FETCH…).
-4. If a dialect can't support it, return an explicit error — check via
+4. If a dialect can't support it, return an error wrapping
+   `condition.ErrUnsupportedFeature` when the query is built — check via
    `Capabilities()`, and extend the `Capabilities` struct if needed.
 5. Test across all four dialects; update `docs/PORTABILITY_MATRIX.md`.
+
+### New expression (function, aggregate, window, …)
+
+1. Implement `ToSQL` in `pkg/query/condition/`, picking the form from
+   `dialect.Name()`. The result must be the same on all four databases, or
+   `ErrUnsupportedFeature`; an unknown dialect name is refused too.
+2. Number placeholders from `paramBase` and return arguments in the order the
+   placeholders appear: a later part starts at `paramBase+len(args)`.
+3. PostgreSQL cannot infer the type of a parameter that stands alone in a
+   function. Go through the package's helpers (`standaloneParam`, `Cast`)
+   instead of emitting a bare placeholder.
+4. Test the rendering per dialect, then the executed result on all four
+   databases with NULL, numeric, text and time parameters: most bugs here
+   render plausible SQL that one database refuses or reads differently.
+5. Update `docs/OPERATORS_COMPATIBILITY.md` and `docs/PORTABILITY_MATRIX.md`.
+
+### New statement part (a clause that can hold a query)
+
+1. Render it in `internal/pkg/builder/`: `writer.part` numbers the placeholders
+   and keeps the arguments in the order of the text. Never search or replace in
+   rendered SQL.
+2. What rendering depends on beyond the dialect (inside a mutation, in an
+   aggregate, the table being changed) goes in `internal/pkg/scope.Scope`,
+   carried by the dialect: `cdt.WithScope` to set it, `cdt.ScopeOf` to read it.
+3. Test it in every place a query goes (condition, value, FROM, JOIN, WITH,
+   union, INSERT source, mutation), with a bound value before and after it.
+4. Run it on the four databases. The helpers are `onEveryDatabase`, `fillTable`
+   and `read` in `db/v1/composition_integration_test.go`.
 
 ### New operator
 
@@ -177,7 +231,7 @@ integration tests in `tests/`.
   substring needles narrow (a bare `"invalid"` or `"near"` misclassifies).
 - **Identifiers vs values:** values are always parameterized through dialect
   placeholders; identifiers go through `QuoteIdentifier`. Raw helpers
-  (`ColumnRaw`, `HavingRaw`, raw queries) are caller-owned escape hatches —
+  (`ColumnRaw`, `HavingRaw`, `RawExpr`, raw queries) are caller-owned escape hatches —
   never route user input into them.
 - **Compile regexes at package init**, not per call, in hot paths.
 - **Don't detect types by their printed names** (`%T` + `strings.Contains`);
@@ -208,6 +262,7 @@ Breaking changes require at least a minor bump while on v0.x.
 | `CONTRIBUTING.md` | Human contributor guide, test/lint workflow |
 | `CHANGELOG.md` | Version history (Keep a Changelog) |
 | `docs/ARCHITECTURE.md` | Layering and design notes |
+| `docs/SPECIFICATION.md` | What the v0.x public API is expected to do today |
 | `docs/FLUENTDB.md` | Fluent builder guide |
 | `docs/DB_MANAGER.md` | Manager routing, workers, config |
 | `docs/CONFIGURATION.md` / `docs/ENVIRONMENT_VARIABLES.md` | Config reference |

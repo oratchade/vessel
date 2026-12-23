@@ -250,7 +250,7 @@ type writer interface {
 	//   ctx: Context for cancellation and deadlines.
 	//   table: Name of the table to delete from.
 	//   joins: Slice of Join structs describing SQL JOIN clauses (optional, may be nil or empty).
-	//          Note: SQLite does not support DELETE with JOINs and will return an error if joins are provided.
+	//          Note: SQLite finds the rows by _rowid_, which a WITHOUT ROWID table lacks.
 	//   conditions: Query conditions to select rows to delete.
 	//   opts: Optional query parameters (limit, order, etc.).
 	//
@@ -424,7 +424,7 @@ type introspector interface {
 	// Parameters:
 	//   table: Name of the table to delete from.
 	//   joins: Slice of Join structs describing SQL JOIN clauses (optional, may be nil or empty).
-	//          Note: SQLite does not support DELETE with JOINs and will return an error if joins are provided.
+	//          Note: SQLite finds the rows by _rowid_, which a WITHOUT ROWID table lacks.
 	//   conditions: Query conditions to select rows to delete.
 	//   opts: Optional query parameters (limit, order, etc.).
 	//
@@ -492,6 +492,25 @@ type savepointer interface {
 	ReleaseSavepoint(ctx context.Context, name string) error
 }
 
+// namedLocker locks a name rather than a row, to run one piece of work at a
+// time that no single row stands for.
+type namedLocker interface {
+	// LockNamed waits until no other transaction holds key and holds it until
+	// this transaction commits or rolls back. Every key is a lock of its own,
+	// down to its case, within the database. Taking one again is allowed.
+	//
+	// On SQLite it does nothing: only one transaction can write at a time, and
+	// one that writes after another has changed what it read fails.
+	//
+	// Take it before any savepoint: PostgreSQL gives it up when the transaction
+	// rolls back to an earlier one.
+	LockNamed(ctx context.Context, key string) error
+
+	// TryLockNamed is LockNamed without waiting: false when another transaction
+	// holds key.
+	TryLockNamed(ctx context.Context, key string) (bool, error)
+}
+
 // healthCheck provides connection health diagnostics and monitoring.
 type healthCheck interface {
 	// Ping checks the database connection.
@@ -540,6 +559,7 @@ type Tx interface {
 	upserter
 	introspector
 	savepointer
+	namedLocker
 
 	// Commit commits the transaction.
 	//

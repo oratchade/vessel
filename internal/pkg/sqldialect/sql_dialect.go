@@ -10,11 +10,11 @@ import (
 	"tounilab.com/vessel/pkg/query/options"
 )
 
-// supportedOptions builds SQL fragments for query options like ORDER BY, LIMIT, OFFSET, and RETURNING
+// SupportedOptions builds SQL fragments for query options like ORDER BY, LIMIT, OFFSET, and RETURNING
 // according to the specified query type and dialect-specific implementations.
 //
 //nolint:cyclop,gocognit
-func supportedOptions(
+func SupportedOptions(
 	dialect condition.SQLDialect,
 	queryType definition.QueryType,
 	opts *options.QueryOptions,
@@ -68,8 +68,8 @@ func supportedOptions(
 
 		// LIMIT/OFFSET (tail) should appear after ORDER BY/HAVING/GROUP BY.
 		// MSSQL requires OFFSET before FETCH (limit), so handle dialect-specific ordering.
-		switch dialect.(type) {
-		case MSSQLDialect:
+		switch dialect.Name() {
+		case condition.DialectMSSQL:
 			// MSSQL requires ORDER BY when using OFFSET/FETCH pagination.
 			if (opts.Offset != nil || opts.Limit != nil) && len(opts.OrderBy) == 0 {
 				return "", nil, fmt.Errorf("MSSQL pagination requires ORDER BY clause")
@@ -228,7 +228,8 @@ func returningFragments(
 		if expr == nil {
 			return nil, fmt.Errorf("RETURNING entry %d is nil", i)
 		}
-		if _, isColumn := expr.(condition.Column); prefix != "" && !isColumn {
+		column, isColumn := expr.(condition.Column)
+		if prefix != "" && !isColumn {
 			return nil, fmt.Errorf(
 				"%s OUTPUT entry %d: only columns can be returned: %w",
 				dialect.Name(), i, condition.ErrUnsupportedFeature,
@@ -242,6 +243,9 @@ func returningFragments(
 			return nil, fmt.Errorf("RETURNING entry %d cannot carry arguments", i)
 		}
 		out[i] = prefix + sql
+		if strings.Contains(column.Name(), ".") { // a joined table's, not the changed one's
+			out[i] = sql
+		}
 	}
 	return out, nil
 }
@@ -265,7 +269,7 @@ func normalizeOrderDirection(direction string) (string, error) {
 // getPrefix returns the prefix to use for column names in RETURNING/OUTPUT clauses
 // based on the query type (e.g., "inserted." for INSERT, "deleted." for DELETE).
 func getPrefix(dialect condition.SQLDialect, qt definition.QueryType) string {
-	if _, ok := dialect.(MSSQLDialect); !ok {
+	if dialect.Name() != condition.DialectMSSQL {
 		return ""
 	}
 	switch qt {
