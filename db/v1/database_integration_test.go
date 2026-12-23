@@ -6,6 +6,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -300,6 +302,41 @@ func TestDropDatabaseRefusedReopensIt(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []map[string]any{{"mode": "MULTI_USER"}}, rows)
 		require.NoError(t, db.DropDatabase(ctx, snapshot, nil))
+	})
+}
+
+// The clients of a running application reconnect while the drop is under way. MSSQL
+// ended the drop rather than a client in about one of four, so there are eight.
+func TestDropDatabaseInUseByAnApplication(t *testing.T) {
+	onEveryServer(t, func(t *testing.T, db v1.DB, driver string) {
+		if driver != "postgres" && driver != "sqlserver" {
+			t.Skip("Force changes nothing")
+		}
+		ctx := context.Background()
+		var drops sync.WaitGroup
+		for i := range 8 {
+			name := "vessel_busy_" + strconv.Itoa(i)
+			dropAtEnd(t, db, name)
+			require.NoError(t, db.CreateDatabase(ctx, name, nil))
+			other := connectTo(t, db, driver, name)
+			_, err := other.Exec(ctx, "SELECT 1")
+			require.NoError(t, err)
+			running, stop := context.WithCancel(ctx)
+			t.Cleanup(stop)
+			for range 4 {
+				go func() {
+					for running.Err() == nil {
+						_, _ = other.Exec(running, "SELECT 1")
+					}
+				}()
+			}
+			drops.Go(func() {
+				time.Sleep(50 * time.Millisecond)
+				assert.NoError(t, db.DropDatabase(ctx, name, &options.DropDatabase{Force: true}))
+				stop()
+			})
+		}
+		drops.Wait()
 	})
 }
 

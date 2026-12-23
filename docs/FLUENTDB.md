@@ -636,7 +636,8 @@ PostgreSQL refuses both in a transaction.
 
 Dropping deletes everything in the database. The connection's own is always refused.
 Without `Force`, PostgreSQL and MSSQL refuse a database that others are connected to,
-after waiting some seconds for them.
+after waiting some seconds for them. With it, MSSQL can still take about 5 seconds
+while an application keeps reconnecting: that is how often it looks for deadlocks.
 
 ## SQL for One Database
 

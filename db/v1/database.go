@@ -259,20 +259,26 @@ func (m *MSSQL) DropDatabase(ctx context.Context, name string, opts *options.Dro
 	if err := checkDrop(ctx, m, name); err != nil {
 		return fmt.Errorf("DropDatabase: %w", err)
 	}
-	if opts == nil || !opts.Force {
-		return dropDatabase(ctx, m, name, opts, "", "")
+	if opts != nil && opts.Force {
+		return m.forceDrop(ctx, name, opts)
 	}
-	found, err := catalog[struct{ Mode string }](ctx, m, RawBy{
-		cdt.DialectMSSQL: "SELECT user_access_desc AS mode FROM sys.databases WHERE name = @p1",
-	}, name)
+	return dropDatabase(ctx, m, name, opts, "", "")
+}
+
+// forceDrop closes the database to everyone else, then drops it.
+func (m *MSSQL) forceDrop(ctx context.Context, name string, opts *options.DropDatabase) error {
+	mode, err := m.accessMode(ctx, name)
 	if err != nil {
 		return fmt.Errorf("DropDatabase: %w", err)
 	}
-	if len(found) == 0 { // nobody to disconnect
+	if mode == "" { // nobody to disconnect
 		return dropDatabase(ctx, m, name, opts, "", "")
 	}
+	// The clients of a running application reconnect, and MSSQL ends one side of the
+	// deadlock that makes: theirs.
 	setMode := "ALTER DATABASE " + m.quote(name) + " SET "
-	err = dropDatabase(ctx, m, name, opts, setMode+"SINGLE_USER WITH ROLLBACK IMMEDIATE; ", "")
+	err = dropDatabase(ctx, m, name, opts,
+		"SET DEADLOCK_PRIORITY HIGH; "+setMode+"SINGLE_USER WITH ROLLBACK IMMEDIATE; ", "")
 	if err == nil {
 		return nil
 	}
@@ -280,13 +286,24 @@ func (m *MSSQL) DropDatabase(ctx context.Context, name string, opts *options.Dro
 	// the two: do not leave a database that lives on closed to everyone.
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
 	defer cancel()
-	if left, existsErr := m.DatabaseExists(c, name); existsErr == nil && !left {
+	if now, modeErr := m.accessMode(c, name); modeErr == nil && (now == "" || now == mode) {
 		return err
 	}
-	if _, reopenErr := m.Exec(c, setMode+found[0].Mode); reopenErr != nil {
+	if _, reopenErr := m.Exec(c, setMode+mode); reopenErr != nil {
 		return errors.Join(err, fmt.Errorf("DropDatabase: %q may still be in SINGLE_USER mode: %w", name, reopenErr))
 	}
 	return err
+}
+
+// accessMode returns who may connect to the database, and "" when there is none.
+func (m *MSSQL) accessMode(ctx context.Context, name string) (string, error) {
+	found, err := catalog[struct{ Mode string }](ctx, m, RawBy{
+		cdt.DialectMSSQL: "SELECT user_access_desc AS mode FROM sys.databases WHERE name = @p1",
+	}, name)
+	if err != nil || len(found) == 0 {
+		return "", err
+	}
+	return found[0].Mode, nil
 }
 
 const reopenTimeout = 10 * time.Second
