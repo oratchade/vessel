@@ -507,7 +507,7 @@ type namedLocker interface {
 	LockNamed(ctx context.Context, key string) error
 
 	// TryLockNamed is LockNamed without waiting: false when another transaction
-	// holds key.
+	// holds key. On SQLite it is always true.
 	TryLockNamed(ctx context.Context, key string) (bool, error)
 }
 

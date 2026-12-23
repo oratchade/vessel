@@ -242,6 +242,10 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate-release.outputs.tag }}
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:

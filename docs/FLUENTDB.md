@@ -597,6 +597,11 @@ it until the transaction ends, for work that has no row to lock.
 serializes named lock requests on one transaction. A queued request can still
 return when its context expires.
 
+On SQLite named locks do nothing: `LockNamed` returns at once, and `TryLockNamed` is
+always true, even when another transaction asked for the same name. Don't rely on
+either to keep two processes from doing the same work there. Write a row first
+instead: only one transaction can write at a time.
+
 ## Production Practices
 
 - Put timeouts or deadlines on contexts passed to fluent terminal methods.

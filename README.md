@@ -56,9 +56,8 @@ Vessel is intentionally smaller than an ORM and intentionally larger than
   projection helpers. Vessel will not parse, rewrite, or hide your SQL.
 - **No PostgreSQL-specific features in the builder** (`ANY`, array
   operators, `DISTINCT ON`, vendor-specific functions). These remain raw SQL
-  or view-backed. Recursive CTEs are not among them: every supported dialect
-  has them. The builder has no `WITH` clause yet (#57), so until then they
-  are raw SQL too.
+  or view-backed. `WITH` and recursive queries are not among them: the builder
+  writes them for every supported dialect.
 - **No MSSQL upsert generation.** Vessel returns an explicit error rather
   than generating `MERGE`.
 
