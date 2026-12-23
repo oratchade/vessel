@@ -135,3 +135,26 @@ func TestJSONNegativeZero(t *testing.T) {
 		assert.True(t, math.Signbit(readJSON[sql.NullFloat64](t, zero).Float64), zero)
 	}
 }
+
+// A number is whole by its digits: as a float64, one can round to a whole
+// number, or to zero.
+func TestJSONWholeNumberByItsDigits(t *testing.T) {
+	type doc struct{ N int64 }
+	for text, want := range map[string]int64{
+		"9.007199254740993e15": 9007199254740993, "-9223372036854775808e0": math.MinInt64,
+		"9223372036854775807.0": math.MaxInt64, "12300e-2": 123, "1.5E+1": 15, "0e999999999999": 0, "0.0e-5": 0,
+	} {
+		assert.Equal(t, want, readJSON[int64](t, text), text)
+		assert.Equal(t, doc{want}, readJSON[doc](t, `{"N":`+text+`}`), text)
+	}
+	assert.Equal(t, uint64(math.MaxUint64), readJSON[uint64](t, "1844674407370955161.5e1"))
+	for _, refused := range []string{
+		"1.0000000000000001e0", "4503599627370497.4e0", "1e-400", "1.5e0", "125e-2",
+		"9223372036854775808e0", "1e19", "1e400", "1e999999999", "1e99999999999999999999",
+	} {
+		var n int64
+		require.Error(t, setFieldFromValue(reflect.ValueOf(&n).Elem(), jsonDoc(refused)), refused)
+		var got doc
+		require.Error(t, setFieldFromValue(reflect.ValueOf(&got).Elem(), jsonDoc(`{"N":`+refused+`}`)), refused)
+	}
+}

@@ -236,8 +236,11 @@ func TestJSONColumnsReadByTheirFieldsRules(t *testing.T) {
 			null, err := scanJSONValue[string](t, db, ` null `)
 			require.NoError(t, err)
 			assert.Empty(t, null)
-			// An exponent a float64 cannot hold exactly is refused, not rounded.
-			for _, doc := range []string{`1.5`, `1.5e0`, `9007199254740993e0`, `4503599627370497.4`, `1.00000000000000000001`} {
+			// A number a float64 cannot hold exactly is not rounded.
+			exact, err := scanJSONValue[int](t, db, `9007199254740993e0`)
+			require.NoError(t, err)
+			assert.Equal(t, 9007199254740993, exact)
+			for _, doc := range []string{`1.5`, `1.5e0`, `4503599627370497.4e0`, `4503599627370497.4`, `1.00000000000000000001`} {
 				_, err := scanJSONValue[int](t, db, doc)
 				require.Error(t, err, doc)
 			}

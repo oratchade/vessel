@@ -8,7 +8,6 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -217,22 +216,44 @@ func jsonScalar(f reflect.Value, text string) (any, error) {
 	return value, err
 }
 
-// wholeNumber rewrites a whole number written with a fraction or an exponent,
-// or zero with a sign.
+// maxDigits is how many digits the longest integer field holds.
+const maxDigits = 20
+
+// wholeNumber writes a whole number without its fraction, its exponent or the
+// sign of a zero. It counts digits: as a float64 a number can round to a whole
+// one. A number that is not whole, or fits no integer, is returned as it is.
 func wholeNumber(n json.Number) json.Number {
-	if strings.ContainsAny(n.String(), "eE") {
-		if f, err := n.Float64(); err == nil && f == math.Trunc(f) && math.Abs(f) < 1<<53 {
-			return json.Number(strconv.FormatInt(int64(f), 10))
+	mantissa, exponent, _ := strings.Cut(strings.ToLower(n.String()), "e")
+	whole, fraction, _ := strings.Cut(mantissa, ".")
+	whole, negative := strings.CutPrefix(whole, "-")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return "0"
+	}
+	var shift int64
+	if exponent != "" {
+		var err error
+		if shift, err = strconv.ParseInt(exponent, 10, 32); err != nil {
+			return n
 		}
+	}
+	zeros := int(shift) - len(fraction)
+	if zeros > maxDigits {
 		return n
 	}
-	if whole, fraction, _ := strings.Cut(n.String(), "."); strings.Trim(fraction, "0") == "" {
-		if whole == "-0" {
-			return "0"
-		}
-		return json.Number(whole)
+	if zeros > 0 {
+		digits += strings.Repeat("0", zeros)
 	}
-	return n
+	for ; zeros < 0; zeros++ {
+		var ok bool
+		if digits, ok = strings.CutSuffix(digits, "0"); !ok {
+			return n
+		}
+	}
+	if negative {
+		digits = "-" + digits
+	}
+	return json.Number(digits)
 }
 
 // decodeJSON decodes text, keeping each number as its digits.
