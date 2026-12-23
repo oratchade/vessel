@@ -147,6 +147,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   it is compared, sorted and folded: `Lower(Collate(Col("name"), "und-x-icu"))` folds
   every letter in a PostgreSQL database whose locale is C, where `Lower` alone folds
   ASCII only.
+- **`NewFluentDB` takes a `DBManager`.** The manager now returns the statement a
+  builder describes (`InsertQuery`, `UpdateQuery` and the others) and has
+  `Explain`, so `Returning(...).ExecReturning` runs on it; an application needed
+  an adapter that could not build the statement.
 - **`ReturningExpr(expr, alias)`** on the insert, update and delete builders returns
   a computed value for each changed row, with bound values. PostgreSQL only; MSSQL
   refuses it with `ErrUnsupportedFeature`. `QueryOptions.Returning` binds values too.

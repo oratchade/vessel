@@ -326,9 +326,8 @@ variants (`GetRawAsync`, `GetByIDRawAsync`, `QueryRawAsync`,
 
 `ExecReturning` runs an `INSERT`, `UPDATE`, or `DELETE` that returns rows
 (PostgreSQL `RETURNING`, MSSQL `OUTPUT`) on a read-write entry, never on a
-read-only replica. Pass SQL from a FluentDB mutation builder's
-`Returning(...).Query()`, or trusted raw SQL. MySQL and SQLite entries return an
-unsupported error without executing the statement.
+read-only replica. MySQL and SQLite entries return an unsupported error without
+executing the statement.
 
 ```go
 rows, err := dm.ExecReturning(ctx, query, args...)
@@ -337,6 +336,11 @@ if err != nil {
 }
 routes, err := db.ScanAll[Route](ctx, rows)
 ```
+
+The builders run on a manager, `db.NewFluentDB(dm)`, as they do on one database.
+A mutation's `ExecReturning` and the methods that return a statement
+(`UpdateQuery` and the like) need the manager's databases to be of one kind: the
+statement is built before the entry that runs it is chosen.
 
 ## Async API
 

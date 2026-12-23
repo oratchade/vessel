@@ -74,9 +74,9 @@ where the databases differ:
 - SQLite has no lateral join and returns an explicit unsupported-feature error.
 - MSSQL pagination uses `OFFSET/FETCH` and requires a stable `ORDER BY`.
 
-`Returning` support is currently query-preview only. Mutation execution methods
-return `ExecResult`, not returned rows, and reject/ignore returning paths as
-documented in the portability matrix.
+`ExecReturning` runs a mutation with `Returning` and returns its rows on
+PostgreSQL and MSSQL. The other mutation methods return `ExecResult` and refuse
+`Returning`; the portability matrix lists what each database does.
 
 ## Rows And Scanning
 
