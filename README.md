@@ -1,5 +1,7 @@
 # vessel
 
+![A sail of four rows, one for each database, over a hull](docs/logo.svg)
+
 A SQL toolkit for Go services that work with multiple databases.
 
 I built vessel from experience supporting Go services that need the same
