@@ -33,6 +33,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The manager’s default timeout includes waiting for read queue capacity on
+  `QueryRawFor` and other synchronous raw reads. Returned rows keep their
+  caller’s context (#71).
+
 - The manager checks the dialect of every eligible `RawBy` entry, including
   databases behind wrappers of the same Go type (#71).
 

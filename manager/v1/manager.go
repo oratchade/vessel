@@ -183,12 +183,17 @@ func (dm *DBManager) enqueueRead(
 // awaitRawRows runs a row-returning read and closes rows that arrive after the caller
 // stopped waiting, so their connection returns to the pool.
 func (dm *DBManager) awaitRawRows(ctx context.Context, operation string, q *Query) (*db.RowsAdapter, error) {
+	// Bound both queueing and waiting. The rows may outlive this call, so
+	// keep the original context for the worker and abandon on timeout.
+	wait, cancel := withDefaultTimeout(ctx)
+	defer cancel()
+	q.ctx = ctx
 	q.handoff = &responseHandoff{}
-	responseCh, err := dm.enqueueRead(ctx, operation, q)
+	responseCh, err := dm.enqueueRead(wait, operation, q)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := waitForResponse(ctx, responseCh)
+	resp, err := waitForResponse(wait, responseCh)
 	if err != nil {
 		q.handoff.abandon(responseCh)
 		return nil, err

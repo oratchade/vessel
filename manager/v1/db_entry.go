@@ -670,7 +670,9 @@ func (de *DBEntry) roundRobinQueueRead(ctx context.Context, qd *Query) error {
 	idx := de.readWorkerIdx.Next()
 	w := de.readQueue[idx]
 
-	qd.ctx = ctx
+	if qd.ctx == nil {
+		qd.ctx = ctx
+	}
 	select {
 	case w.queue <- qd:
 		return nil
