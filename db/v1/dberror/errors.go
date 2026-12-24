@@ -76,14 +76,16 @@ func wrapError(prefix string, sentinel, original error) error {
 	return fmt.Errorf("%s %w: %w", prefix, sentinel, original)
 }
 
-// quotedOrDigits is what a server's message repeats from the statement: names and
-// values, mostly in quotes, and their digits.
-var quotedOrDigits = regexp.MustCompile("'[^']*'|\"[^\"]*\"|`[^`]*`|[0-9]+")
+var digits = regexp.MustCompile("[0-9]+")
 
-// serverText is the message of an error whose code the driver gave and the mapper does
-// not list, without what it quotes: a database called "tenant_1062" that is missing is
-// no duplicate key. The words around it still count.
-func serverText(err error) string { return quotedOrDigits.ReplaceAllString(err.Error(), "") }
+// Some servers repeat names and values without escaping embedded quotes.
+// Only the message prefix before the first quoted field is reliable.
+func serverText(message string) string {
+	if i := strings.IndexAny(message, "'\""+"`"); i >= 0 {
+		message = message[:i]
+	}
+	return digits.ReplaceAllString(message, "")
+}
 
 // MySQLErrorMapper maps MySQL error codes to sentinel errors.
 type MySQLErrorMapper struct{}
@@ -100,14 +102,14 @@ func (m MySQLErrorMapper) MapError(err error) error {
 		switch mysqlErr.Number {
 		case 1062:
 			return wrapError(MySQLPrefix, ErrDuplicateKey, err)
-		case 1452:
+		case 1451, 1452:
 			return wrapError(MySQLPrefix, ErrForeignKeyViolation, err)
 		case 1064:
 			return wrapError(MySQLPrefix, ErrSyntaxError, err)
 		case 3572:
 			return wrapError(MySQLPrefix, ErrLockNotAvailable, err)
 		}
-		return mysqlMapErrorOnString(err, serverText(err))
+		return mysqlMapErrorOnString(err, serverText(mysqlErr.Message))
 	}
 
 	return mysqlMapErrorOnString(err, err.Error())
@@ -163,7 +165,7 @@ func (m PostgresErrorMapper) MapError(err error) error {
 		case "55P03":
 			return wrapError(PostgresPrefix, ErrLockNotAvailable, err)
 		}
-		return pgMapErrorOnString(err, serverText(err))
+		return pgMapErrorOnString(err, serverText(pgErr.Message))
 	}
 
 	return pgMapErrorOnString(err, err.Error())
@@ -220,6 +222,9 @@ func (m SQLiteErrorMapper) MapError(err error) error {
 			sqlitelib.SQLITE_CANTOPEN_NOTEMPDIR,
 			sqlitelib.SQLITE_CANTOPEN_SYMLINK:
 			return wrapError(SQLitePrefix, ErrConnectionFailed, err)
+		case sqlitelib.SQLITE_CONSTRAINT_CHECK:
+			// The check name is copied verbatim, without quotes.
+			return err
 		case sqlitelib.SQLITE_ERROR:
 			return wrapError(SQLitePrefix, ErrSyntaxError, err)
 		case sqlitelib.SQLITE_BUSY, sqlitelib.SQLITE_LOCKED:
@@ -337,7 +342,7 @@ func (m MSSQLErrorMapper) MapError(err error) error {
 		case 1222:
 			return wrapError(MSSQLPrefix, ErrLockNotAvailable, err)
 		}
-		return mssqlMapErrorOnString(err, serverText(err))
+		return mssqlMapErrorOnString(err, serverText(mssqlErr.Message))
 	}
 
 	return mssqlMapErrorOnString(err, err.Error())

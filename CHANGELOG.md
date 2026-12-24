@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Driver error mapping ignores embedded quotes in object names and input values,
+  and SQLite check constraint names no longer masquerade as timeouts (#69).
+
 - PostgreSQL `Columns` follows nested domains to find inherited `NOT NULL`
   constraints (#68).
 
