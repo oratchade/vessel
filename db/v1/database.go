@@ -71,7 +71,7 @@ func (m *SQLITE) DatabaseExists(ctx context.Context, name string) (bool, error) 
 		return false, fmt.Errorf("DatabaseExists: %w", err)
 	}
 	defer func() { _ = folder.Close() }()
-	_, err = folder.Lstat(file)
+	err = checkSQLiteFile(folder, file, "")
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -209,6 +209,9 @@ func (m *SQLITE) CreateDatabase(ctx context.Context, name string, opts *options.
 	defer func() { _ = folder.Close() }()
 	created, err := folder.OpenFile(file, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) && opts != nil && opts.IfNotExists {
+		if err := checkSQLiteFile(folder, file, ""); err != nil {
+			return fmt.Errorf("CreateDatabase: %w", err)
+		}
 		return nil
 	}
 	if err != nil {
@@ -382,7 +385,7 @@ func removeSQLiteFile(folder *os.Root, file, own string) error {
 	return nil
 }
 
-// checkSQLiteFile refuses the connection's own file, and one that is no database: when
+// checkSQLiteFile refuses the connection's own file on drop, and any non-database: when
 // its own has no extension, a name can be that of any file beside it.
 func checkSQLiteFile(folder *os.Root, file, own string) error {
 	const header = "SQLite format 3\x00"
@@ -390,14 +393,17 @@ func checkSQLiteFile(folder *os.Root, file, own string) error {
 	if err != nil {
 		return fmt.Errorf("find the file: %w", err)
 	}
-	ownInfo, err := os.Stat(own)
-	if err != nil {
-		// Not %w: a missing file here is not the missing database IfExists allows.
-		return fmt.Errorf("find this connection's file: %s", err.Error())
+	if own != "" {
+		ownInfo, err := os.Stat(own)
+		if err != nil {
+			// IfExists only excuses a missing target.
+			return fmt.Errorf("find this connection's file: %s", err.Error())
+		}
+		if os.SameFile(info, ownInfo) {
+			return errOwnDatabase
+		}
 	}
 	switch {
-	case os.SameFile(info, ownInfo):
-		return errOwnDatabase
 	case !info.Mode().IsRegular():
 		return fmt.Errorf("%s is not a file", file)
 	case info.Size() == 0:

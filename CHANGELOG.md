@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- SQLite `DatabaseExists` and `CreateDatabase` with `IfNotExists` reject links,
+  directories and unrelated nonempty files (#68, #69).
+
 - PostgreSQL validates the database name before the interrupted-drop check
   with `IfNotExists` (#69).
 
