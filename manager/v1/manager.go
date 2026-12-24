@@ -230,7 +230,8 @@ type DBManager struct {
 // the configuration from the specified path and setting up the database entries.
 //
 // configPath is a .yaml, .yml, .json or .toml file: an absolute path, or one relative to
-// the working directory that stays within it. Never take it from a user's input.
+// the working directory, which it cannot leave with "..". Links are followed. Never take it
+// from a user's input.
 //
 // Environment variable expansion in config files is opt-in.
 // Use WithEnvVars, WithEnvPrefix, or WithEnvFile to enable it.
@@ -391,8 +392,9 @@ func getRoundRobinCounters(
 }
 
 // validateConfigPath resolves the config path. An absolute path is the program's own
-// choice, and text added to a relative one cannot make it absolute. A relative path stays
-// within the working directory, so a name joined into one cannot climb out with "..".
+// choice, and text added to a relative one cannot make it absolute. A relative path cannot
+// leave the working directory with "..", nor can a name joined into one. A link inside it is
+// followed: whoever can write there already chooses the config.
 func validateConfigPath(path string) (string, error) {
 	if filepath.IsAbs(path) {
 		return filepath.Clean(path), nil
@@ -435,8 +437,8 @@ func decoderFor(ext string) func([]byte, *envResolver, any) error {
 
 // loadConfig loads the configuration from the specified path, and returns the values
 // it took from the environment, for the caller to redact from its own errors.
-// Security: a relative path must not escape the working directory (directory traversal), and
-// a file with another extension is never opened.
+// Security: a relative path must not leave the working directory with ".." (directory
+// traversal), and a file with another extension is never opened.
 func loadConfig(path string, envOpts []EnvOption) (*config.ManagerConfig, []string, error) {
 	// Validate and resolve the config path
 	absPath, err := validateConfigPath(path)
