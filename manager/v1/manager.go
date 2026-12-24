@@ -229,6 +229,9 @@ type DBManager struct {
 // NewDBManager creates a new DBManager instance by loading
 // the configuration from the specified path and setting up the database entries.
 //
+// configPath is a .yaml, .yml, .json or .toml file: an absolute path, or one relative to
+// the working directory that stays within it. Never take it from a user's input.
+//
 // Environment variable expansion in config files is opt-in.
 // Use WithEnvVars, WithEnvPrefix, or WithEnvFile to enable it.
 // Without any EnvOption, no expansion occurs (secure by default).
@@ -387,12 +390,12 @@ func getRoundRobinCounters(
 	return writeWorkerIdxCounter, readWorkerIdxCounter, readEntryIdxCounter, writeEntryIdxCounter, nil
 }
 
-// validateConfigPath validates and resolves the config path to prevent directory traversal.
+// validateConfigPath resolves the config path. An absolute path is the program's own
+// choice, and text added to a relative one cannot make it absolute. A relative path stays
+// within the working directory, so a name joined into one cannot climb out with "..".
 func validateConfigPath(path string) (string, error) {
-	// Reject absolute paths — only relative paths within the working directory are allowed.
-	// filepath.Join silently discards the base when path is absolute, defeating the traversal check below.
 	if filepath.IsAbs(path) {
-		return "", fmt.Errorf("loadConfig: config path must be relative, got absolute path: %s", path)
+		return filepath.Clean(path), nil
 	}
 
 	// Resolve the path to absolute and ensure it's within the working directory
@@ -410,20 +413,41 @@ func validateConfigPath(path string) (string, error) {
 	// Verify the resolved path is within the working directory (no directory traversal)
 	rel, err := filepath.Rel(wd, absPath)
 	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("loadConfig: invalid config path: path escapes working directory")
+		return "", fmt.Errorf("loadConfig: invalid config path: path escapes working directory; give an absolute one")
 	}
 
 	return absPath, nil
 }
 
+// decoderFor returns what reads a config file with this extension, or nil for another kind.
+func decoderFor(ext string) func([]byte, *envResolver, any) error {
+	switch ext {
+	case ".json":
+		return decodeJSON
+	case ".yaml", ".yml":
+		return decodeYAML
+	case ".toml":
+		return decodeTOML
+	default:
+		return nil
+	}
+}
+
 // loadConfig loads the configuration from the specified path, and returns the values
 // it took from the environment, for the caller to redact from its own errors.
-// Security: Path must not escape the current working directory (prevents directory traversal).
+// Security: a relative path must not escape the working directory (directory traversal), and
+// a file with another extension is never opened.
 func loadConfig(path string, envOpts []EnvOption) (*config.ManagerConfig, []string, error) {
 	// Validate and resolve the config path
 	absPath, err := validateConfigPath(path)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	ext := filepath.Ext(absPath)
+	decode := decoderFor(ext)
+	if decode == nil {
+		return nil, nil, fmt.Errorf("loadConfig: unsupported file extension: %s", ext)
 	}
 
 	//nolint:gosec // G304: Path is validated above to prevent directory traversal
@@ -436,23 +460,7 @@ func loadConfig(path string, envOpts []EnvOption) (*config.ManagerConfig, []stri
 	// parsed data rather than the file's text, so a value is only ever a value (#85).
 	resolver := newEnvResolver(envOpts)
 	cfg := &config.ManagerConfig{}
-	ext := filepath.Ext(absPath)
-
-	switch ext {
-	case ".json":
-		err = decodeJSON(data, resolver, cfg)
-
-	case ".yaml", ".yml":
-		err = decodeYAML(data, resolver, cfg)
-
-	case ".toml":
-		err = decodeTOML(data, resolver, cfg)
-
-	default:
-		return nil, nil, fmt.Errorf("loadConfig: unsupported file extension: %s", ext)
-	}
-
-	if err := loadError(err, resolver); err != nil {
+	if err := loadError(decode(data, resolver, cfg), resolver); err != nil {
 		return nil, nil, err
 	}
 	return cfg, resolver.substituted, nil

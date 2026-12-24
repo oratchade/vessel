@@ -43,8 +43,8 @@ var hostileValues = []string{
 	"${DB_USER}",
 }
 
-// writeConfig writes a config file into a fresh working directory, since the manager
-// refuses a path outside it, and returns its relative path.
+// writeConfig writes a config file into a fresh working directory, and returns its
+// relative path.
 func writeConfig(t *testing.T, name, content string) string {
 	t.Helper()
 	dir := t.TempDir()

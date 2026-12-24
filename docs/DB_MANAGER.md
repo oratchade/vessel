@@ -10,7 +10,10 @@ insert coalescing.
 ## Configuration Shape
 
 `NewDBManager(ctx, configPath, logger, envOpts...)` loads YAML, JSON, or TOML.
-The config uses snake_case field names.
+The config uses snake_case field names. The path can be absolute, such as
+`/etc/app/database.yaml`, or relative to the working directory, which it cannot leave
+with `..`. Never take it from a user's input: the config decides where your application
+connects.
 
 ```yaml
 read_queue_size: 1000

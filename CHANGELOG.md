@@ -33,6 +33,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- **The manager reads a config file from an absolute path** (#78), such as one mounted
+  at `/etc/app/database.yaml`, which used to be an error. A relative path still cannot
+  leave the working directory, and a file with another extension than `.yaml`, `.yml`,
+  `.json` or `.toml` is now refused before it is opened.
+
 - MSSQL forced drops serialize the access change, drop and recovery across
   callers using a dedicated session and a per-name application lock (#69).
 
