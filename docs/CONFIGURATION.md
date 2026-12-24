@@ -107,6 +107,9 @@ Notes:
   UPDATE/DELETE.
 - `SSLMode`, `ApplicationName`, `SearchPath`, and `ConnectTimeout` are included
   in the generated DSN when set.
+- Without `ConnectTimeout`, a connection attempt ends after 2 minutes, with an error
+  that wraps `context.DeadlineExceeded` though your own context has no deadline. Check
+  `ctx.Err()` to tell a server that does not answer from a caller that gave up.
 - Set `PoolMaxConnIdle` and `PoolMaxConnLife` for long-running services so
   stale connections are recycled.
 

@@ -44,7 +44,7 @@ caller-owned inputs and should be trusted or allowlisted.
 | `Incoming` (upsert) | Yes | `excluded` | `excluded` | Unsupported, clear error |
 | Row locks (`ForUpdate`, `ForShare`) | Yes | Yes | No-op: one writer at a time | `XLOCK` / `REPEATABLEREAD` table hints |
 | Named locks (`LockNamed`) | `GET_LOCK` | Advisory lock | No-op: `TryLockNamed` is always true | `sp_getapplock` |
-| Tables and columns (`TableExists`, `Columns`) | Current database, what the user may use | Current schema, materialized views too | Main database, names in any case | Current schema, what the user may use |
+| Tables and columns (`TableExists`, `Columns`) | Current database, what the user may use | Current schema whatever the user's rights, materialized views too | Main database, names in any case | Current schema, what the user may use |
 | Databases (`DatabaseExists`) | What the user may use | Yes | Files beside its own | Yes |
 | `CreateDatabase`, `DropDatabase` | Yes; a drop waits for open transactions | Yes; `Force` is `WITH (FORCE)` | Creates and removes a file; not in memory | Yes; `Force` is `SINGLE_USER WITH ROLLBACK IMMEDIATE` |
 | Streamed export (`CopyTo`) | Unsupported, clear error | `COPY ... TO STDOUT` | Unsupported, clear error | Unsupported, clear error |
