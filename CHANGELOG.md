@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- SQLite database operations use the connection's actual folder even when a table
+  is named `pragma_database_list` (#69).
+
 - A MySQL, PostgreSQL or MSSQL error whose code Vessel does not map no longer takes
   its kind from digits or words in a name the message quotes: dropping a missing
   MySQL database called `tenant_1062` was reported as `dberror.ErrDuplicateKey`.

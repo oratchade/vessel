@@ -88,19 +88,14 @@ func (m *SQLITE) databaseFile(ctx context.Context, name string) (folder *os.Root
 	if err := checkDatabaseName(name); err != nil {
 		return nil, "", "", err
 	}
-	rows, err := m.QueryRaw(ctx, "SELECT file FROM pragma_database_list WHERE name = 'main'")
+	own, err = m.mainFile(ctx)
 	if err != nil {
 		return nil, "", "", err
 	}
-	found, err := ScanRowsTo[struct{ File string }](ctx, rows)
-	if err != nil {
-		return nil, "", "", err
-	}
-	if len(found) != 1 || found[0].File == "" {
+	if own == "" {
 		return nil, "", "", fmt.Errorf(
 			"sqlite: a database in memory has no folder for others: %w", dberror.ErrUnsupported)
 	}
-	own = found[0].File
 	if filepath.Ext(own) == "" && (sqliteSideFile(name) || sqliteSideFile(filepath.Base(own))) {
 		return nil, "", "", fmt.Errorf("sqlite: without a file extension, a name ending in %s is the name of "+
 			"a file SQLite keeps beside another database", strings.Join(sqliteSuffixes(), ", "))
@@ -110,6 +105,24 @@ func (m *SQLITE) databaseFile(ctx context.Context, name string) (folder *os.Root
 		return nil, "", "", fmt.Errorf("sqlite: %w", err)
 	}
 	return folder, name + filepath.Ext(own), own, nil
+}
+
+func (m *SQLITE) mainFile(ctx context.Context) (string, error) {
+	// A table named pragma_database_list can shadow the table-valued function.
+	rows, err := m.QueryRaw(ctx, "PRAGMA database_list")
+	if err != nil {
+		return "", err
+	}
+	found, err := ScanRowsTo[struct{ Name, File string }](ctx, rows)
+	if err != nil {
+		return "", err
+	}
+	for _, row := range found {
+		if row.Name == "main" {
+			return row.File, nil
+		}
+	}
+	return "", nil
 }
 
 // sqliteSuffixes are what SQLite adds to a database's file name for its own files.
