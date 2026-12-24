@@ -317,8 +317,28 @@ func (m *MSSQL) DropDatabase(ctx context.Context, name string, opts *options.Dro
 
 // forceDrop closes the database to everyone else, then drops it.
 func (m *MSSQL) forceDrop(ctx context.Context, name string, opts *options.DropDatabase) error {
-	// Serialize the access change, DROP and recovery across pools. These
-	// statements cannot share a transaction, so the lock belongs to a session.
+	var closedFrom string
+	err := m.withDropLock(ctx, name, func(session *MSSQL) (err error) {
+		closedFrom, err = session.dropLocked(ctx, name, opts)
+		return err
+	})
+	if closedFrom == "" {
+		return err
+	}
+	// The session was lost before it could reopen the database: another one does.
+	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
+	defer cancel()
+	reopenErr := m.withDropLock(c, name, func(session *MSSQL) error { return session.reopen(c, name, closedFrom) })
+	if reopenErr != nil {
+		return errors.Join(err, fmt.Errorf("DropDatabase: %q may still be in SINGLE_USER mode: %w", name, reopenErr))
+	}
+	return err
+}
+
+// withDropLock runs fn on a session that holds the lock on dropping the database. It
+// serializes the access change, DROP and recovery across pools: these statements cannot
+// share a transaction, so the lock belongs to the session.
+func (m *MSSQL) withDropLock(ctx context.Context, name string, fn func(session *MSSQL) error) error {
 	pool, ok := m.querier.(*sql.DB)
 	if !ok {
 		return errors.New("DropDatabase: a forced drop needs a connection pool")
@@ -345,36 +365,43 @@ EXEC @result = master.sys.sp_getapplock @Resource = @p1, @LockMode = 'Exclusive'
 	}
 	session := *m
 	session.querier = conn
-	return session.dropLocked(ctx, name, opts)
+	return fn(&session)
 }
 
-func (m *MSSQL) dropLocked(ctx context.Context, name string, opts *options.DropDatabase) error {
+// dropLocked returns the access mode to put back when it closed a database that lives on
+// and could not reopen it.
+func (m *MSSQL) dropLocked(ctx context.Context, name string, opts *options.DropDatabase) (string, error) {
 	mode, err := m.accessMode(ctx, name)
 	if err != nil {
-		return fmt.Errorf("DropDatabase: %w", err)
+		return "", fmt.Errorf("DropDatabase: %w", err)
 	}
 	if mode == "" { // nobody to disconnect
-		return dropDatabase(ctx, m, name, opts, "", "")
+		return "", dropDatabase(ctx, m, name, opts, "", "")
 	}
 	// The clients of a running application reconnect, and MSSQL ends one side of the
 	// deadlock that makes: theirs.
-	setMode := "ALTER DATABASE " + m.quote(name) + " SET "
-	err = dropDatabase(ctx, m, name, opts,
-		"SET DEADLOCK_PRIORITY HIGH; "+setMode+"SINGLE_USER WITH ROLLBACK IMMEDIATE; ", "")
+	err = dropDatabase(ctx, m, name, opts, "SET DEADLOCK_PRIORITY HIGH; ALTER DATABASE "+m.quote(name)+
+		" SET SINGLE_USER WITH ROLLBACK IMMEDIATE; ", "")
 	// If it was already SINGLE_USER, this call changed no access mode.
 	// Restoring that observation could undo another caller's recovery.
 	if err == nil || mode == "SINGLE_USER" {
-		return err
+		return "", err
 	}
 	// The drop can still be refused, by a snapshot or replication, or ctx end between
 	// the two: do not leave a database that lives on closed to everyone.
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
 	defer cancel()
-	// Only undo the transition we requested, never a later change of mode.
-	restore := "IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @p1 AND user_access = 1) " + setMode + mode
-	if _, reopenErr := m.Exec(c, restore, name); reopenErr != nil {
-		return errors.Join(err, fmt.Errorf("DropDatabase: %q may still be in SINGLE_USER mode: %w", name, reopenErr))
+	if m.reopen(c, name, mode) != nil {
+		return mode, err
 	}
+	return "", err
+}
+
+// reopen puts the access mode back. It only undoes the change to SINGLE_USER, never a
+// later one.
+func (m *MSSQL) reopen(ctx context.Context, name, mode string) error {
+	_, err := m.Exec(ctx, "IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @p1 AND user_access = 1) "+
+		"ALTER DATABASE "+m.quote(name)+" SET "+mode, name)
 	return err
 }
 
