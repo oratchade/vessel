@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- The manager checks the dialect of every eligible `RawBy` entry, including
+  databases behind wrappers of the same Go type (#71).
+
 - Driver error mapping ignores embedded quotes in object names and input values,
   and SQLite check constraint names no longer masquerade as timeouts (#69).
 

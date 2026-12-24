@@ -149,11 +149,22 @@ func (dm *DBManager) ExecFor(ctx context.Context, by db.RawBy, args ...any) (*db
 }
 
 func rawFor(operation string, entries map[string]*DBEntry, by db.RawBy) (string, error) {
-	query, _, err := statement(operation, entries, nil, func(d db.DB) (string, []any, error) {
-		query, err := by.For(d.Dialect())
-		return query, nil, err //nolint:wrapcheck // statement wraps it
-	})
-	return query, err
+	var dialect string
+	for _, entry := range entries {
+		current := entry.db.Dialect()
+		if dialect != "" && current != dialect {
+			return "", fmt.Errorf("%s: %w", operation, errSeveralKinds)
+		}
+		dialect = current
+	}
+	if len(entries) == 0 {
+		return "", fmt.Errorf("%s: no database entries available", operation)
+	}
+	query, err := by.For(dialect)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", operation, err)
+	}
+	return query, nil
 }
 
 // Explain returns the plan of query on the database a read would go to.
