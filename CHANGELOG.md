@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Failed concurrent MSSQL force drops no longer restore a temporary
+  `SINGLE_USER` state after another caller has reopened the database (#69).
+
 - The manager’s default timeout includes waiting for read queue capacity on
   `QueryRawFor` and other synchronous raw reads. Returned rows keep their
   caller’s context (#71).

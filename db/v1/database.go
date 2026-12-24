@@ -323,17 +323,18 @@ func (m *MSSQL) forceDrop(ctx context.Context, name string, opts *options.DropDa
 	setMode := "ALTER DATABASE " + m.quote(name) + " SET "
 	err = dropDatabase(ctx, m, name, opts,
 		"SET DEADLOCK_PRIORITY HIGH; "+setMode+"SINGLE_USER WITH ROLLBACK IMMEDIATE; ", "")
-	if err == nil {
-		return nil
+	// If it was already SINGLE_USER, this call changed no access mode.
+	// Restoring that observation could undo another caller's recovery.
+	if err == nil || mode == "SINGLE_USER" {
+		return err
 	}
 	// The drop can still be refused, by a snapshot or replication, or ctx end between
 	// the two: do not leave a database that lives on closed to everyone.
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), reopenTimeout)
 	defer cancel()
-	if now, modeErr := m.accessMode(c, name); modeErr == nil && (now == "" || now == mode) {
-		return err
-	}
-	if _, reopenErr := m.Exec(c, setMode+mode); reopenErr != nil {
+	// Only undo the transition we requested, never a later change of mode.
+	restore := "IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @p1 AND user_access = 1) " + setMode + mode
+	if _, reopenErr := m.Exec(c, restore, name); reopenErr != nil {
 		return errors.Join(err, fmt.Errorf("DropDatabase: %q may still be in SINGLE_USER mode: %w", name, reopenErr))
 	}
 	return err
