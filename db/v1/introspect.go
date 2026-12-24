@@ -24,7 +24,7 @@ type Column struct {
 func tableExistsSQL() RawBy {
 	return RawBy{
 		cdt.DialectPostgres: `SELECT 1 AS found FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
-WHERE n.nspname = current_schema() AND c.relname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`,
+WHERE n.nspname = current_schema() AND c.relname = $1::text AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`,
 		cdt.DialectMySQL: `SELECT 1 AS found FROM information_schema.tables
 WHERE table_schema = DATABASE() AND table_name = ?`,
 		cdt.DialectMSSQL: `SELECT 1 AS found FROM INFORMATION_SCHEMA.TABLES
@@ -46,7 +46,7 @@ func columnsSQL() RawBy {
 CASE WHEN a.attnotnull OR t.typnotnull THEN 0 ELSE 1 END AS nullable
 FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid
 JOIN pg_class AS c ON c.oid = a.attrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
-WHERE n.nspname = current_schema() AND c.relname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+WHERE n.nspname = current_schema() AND c.relname = $1::text AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`,
 		cdt.DialectMySQL: `SELECT column_name AS name, LOWER(data_type) AS type,
 CASE is_nullable WHEN 'YES' THEN 1 ELSE 0 END AS nullable

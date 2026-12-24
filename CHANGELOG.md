@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL `Columns` and `TableExists` compare the complete lookup name even
+  when it exceeds the identifier limit (#68).
+
 - SQLite database operations use the connection's actual folder even when a table
   is named `pragma_database_list` (#69).
 
