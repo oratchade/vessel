@@ -619,6 +619,11 @@ the type, so compare it per dialect.
 On SQLite a database is a file beside the connection's own, with its extension. If that has
 none, a name ending in `-journal`, `-wal` or `-shm` is refused: SQLite gives those
 names to files of its own. A new file is readable by its owner only.
+Use a private folder and close SQLite connections before dropping a database.
+Reserve its journal, WAL and shared index names for SQLite. Drop checks nonempty
+side files for SQLite headers before deleting anything. Empty files and cleared
+headers can be legitimate journals. Keep other processes from renaming files
+during the operation.
 
 ## Creating and Dropping Databases
 

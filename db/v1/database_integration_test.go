@@ -261,9 +261,10 @@ func TestSQLiteDropsOnlyDatabases(t *testing.T) {
 	}
 
 	require.NoError(t, db.CreateDatabase(ctx, "gone", nil))
-	write("gone-wal", "left by a crash")
-	write("gone-journal", "left by a crash")
-	write("gone-shm", "left by a crash")
+	// WAL version 3007000, rollback journal magic and a cleared shared index.
+	write("gone-wal", "\x37\x7f\x06\x82\x00\x2d\xe2\x18")
+	write("gone-journal", "\xd9\xd5\x05\xf9\x20\xa1\x63\xd7")
+	write("gone-shm", "\x00\x00\x00\x00\x00\x00\x00\x00")
 	require.NoError(t, db.DropDatabase(ctx, "gone", nil))
 	left, err := filepath.Glob(filepath.Join(folder, "gone*"))
 	require.NoError(t, err)

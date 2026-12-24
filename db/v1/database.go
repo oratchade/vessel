@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -372,6 +373,12 @@ func removeSQLiteFile(folder *os.Root, file, own string) error {
 	if err := checkSQLiteFile(folder, file, own); err != nil {
 		return err
 	}
+	// Check every side file before removing any of them.
+	for _, suffix := range sqliteSuffixes() {
+		if err := checkSQLiteSideFile(folder, file+suffix, suffix); err != nil {
+			return err
+		}
+	}
 	// The database last: a journal left behind would be played into the next file of
 	// that name.
 	for _, suffix := range sqliteSuffixes() {
@@ -419,4 +426,46 @@ func checkSQLiteFile(folder *os.Root, file, own string) error {
 		return fmt.Errorf("%s is not a SQLite database", file)
 	}
 	return nil
+}
+
+// A suffix alone does not distinguish a journal from an independent database.
+func checkSQLiteSideFile(folder *os.Root, file, suffix string) error {
+	info, err := folder.Lstat(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect %s: %w", file, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", file)
+	}
+	if info.Size() == 0 {
+		return nil
+	}
+	f, err := folder.Open(file)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", file, err)
+	}
+	defer func() { _ = f.Close() }()
+	var header [8]byte
+	if _, err := io.ReadFull(f, header[:]); err != nil || !sqliteSideHeader(suffix, header) {
+		return fmt.Errorf("%s has no SQLite %s header", file, suffix)
+	}
+	return nil
+}
+
+func sqliteSideHeader(suffix string, header [8]byte) bool {
+	const walVersion = 3007000
+	switch suffix {
+	case "-wal":
+		return binary.BigEndian.Uint32(header[:4])&^1 == 0x377f0682 && binary.BigEndian.Uint32(header[4:]) == walVersion
+	case "-shm":
+		// Unlike the WAL, the shared index uses the machine's byte order.
+		return binary.NativeEndian.Uint32(header[:4]) == walVersion || header == [8]byte{}
+	case "-journal":
+		// PERSIST mode clears the header on commit.
+		return string(header[:]) == "\xd9\xd5\x05\xf9\x20\xa1\x63\xd7" || header == [8]byte{}
+	}
+	return false
 }

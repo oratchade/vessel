@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- SQLite `DropDatabase` checks journal, WAL and shared index files before
+  removing them so a matching suffix cannot erase another database (#69).
+
 - SQLite `DatabaseExists` and `CreateDatabase` with `IfNotExists` reject links,
   directories and unrelated nonempty files (#68, #69).
 
