@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL `Columns` follows nested domains to find inherited `NOT NULL`
+  constraints (#68).
+
 - A panicking `CopyTo` writer now lets pgx finish cancellation before the panic
   propagates, so the transaction can roll back (#75).
 

@@ -43,7 +43,14 @@ WHERE type IN ('table', 'view') AND name = ? COLLATE NOCASE`,
 func columnsSQL() RawBy {
 	return RawBy{
 		cdt.DialectPostgres: `SELECT a.attname AS name, format_type(a.atttypid, NULL) AS type,
-CASE WHEN a.attnotnull OR t.typnotnull THEN 0 ELSE 1 END AS nullable
+CASE WHEN a.attnotnull OR t.typnotnull OR (t.typtype = 'd' AND EXISTS (
+  WITH RECURSIVE bases AS (
+    SELECT typbasetype, typnotnull FROM pg_type WHERE oid = t.typbasetype
+    UNION ALL
+    SELECT p.typbasetype, p.typnotnull FROM pg_type p JOIN bases b ON p.oid = b.typbasetype
+  )
+  SELECT 1 FROM bases WHERE typnotnull
+)) THEN 0 ELSE 1 END AS nullable
 FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid
 JOIN pg_class AS c ON c.oid = a.attrelid JOIN pg_namespace AS n ON n.oid = c.relnamespace
 WHERE n.nspname = current_schema() AND c.relname = $1::text AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
