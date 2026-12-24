@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL validates the database name before the interrupted-drop check
+  with `IfNotExists` (#69).
+
 - PostgreSQL `Columns` and `TableExists` compare the complete lookup name even
   when it exceeds the identifier limit (#68).
 

@@ -173,6 +173,9 @@ func (m *MSSQL) quote(name string) string { return sqldialect.MSSQLDialect{}.Quo
 // CreateDatabase implements DB.
 func (pg *Postgres) CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error {
 	if opts != nil && opts.IfNotExists {
+		if err := checkDatabaseName(name); err != nil {
+			return fmt.Errorf("CreateDatabase: %w", err)
+		}
 		// An interrupted DROP leaves the database there, and closed to everyone.
 		found, err := catalog[struct{ Found int }](ctx, pg, RawBy{
 			cdt.DialectPostgres: "SELECT 1 AS found FROM pg_database WHERE datname = $1 AND datconnlimit = -2",
