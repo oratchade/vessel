@@ -64,10 +64,12 @@ func TestConcurrentRefusedDropsRestoreAccess(t *testing.T) {
 			}
 			return func() { close(barrier.resume); require.Error(t, <-done) }
 		}
-		// Both fail. The second observed the first caller's temporary SINGLE_USER.
-		finishFirst := start()
+		// A caller outside Vessel can still overlap our application lock.
+		_, err = db.Exec(ctx, "ALTER DATABASE "+name+" SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE "+name)
+		require.ErrorContains(t, err, "snapshot")
 		finishSecond := start()
-		finishFirst()
+		_, err = db.Exec(ctx, "ALTER DATABASE "+name+" SET MULTI_USER")
+		require.NoError(t, err)
 		finishSecond()
 		rows, err := db.Query(ctx, "SELECT user_access_desc AS mode FROM sys.databases WHERE name = @p1", name)
 		require.NoError(t, err)

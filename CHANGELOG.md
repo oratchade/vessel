@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- MSSQL forced drops serialize the access change, drop and recovery across
+  callers using a dedicated session and a per-name application lock (#69).
+
 - Failed concurrent MSSQL force drops no longer restore a temporary
   `SINGLE_USER` state after another caller has reopened the database (#69).
 

@@ -2,6 +2,8 @@ package v1
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -311,6 +313,38 @@ func (m *MSSQL) DropDatabase(ctx context.Context, name string, opts *options.Dro
 
 // forceDrop closes the database to everyone else, then drops it.
 func (m *MSSQL) forceDrop(ctx context.Context, name string, opts *options.DropDatabase) error {
+	// Serialize the access change, DROP and recovery across pools. These
+	// statements cannot share a transaction, so the lock belongs to a session.
+	pool, ok := m.querier.(*sql.DB)
+	if !ok {
+		return errors.New("DropDatabase: a forced drop needs a connection pool")
+	}
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("DropDatabase: get session: %w", err)
+	}
+	defer func() {
+		// End the session even on cancellation. Neither the application lock
+		// nor the elevated deadlock priority may follow it back to the pool.
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		_ = conn.Close()
+	}()
+	var granted int
+	err = conn.QueryRowContext(ctx, `DECLARE @result int;
+EXEC @result = master.sys.sp_getapplock @Resource = @p1, @LockMode = 'Exclusive',
+ @LockOwner = 'Session', @LockTimeout = -1; SELECT @result`, "vessel.drop."+strings.ToLower(name)).Scan(&granted)
+	if err != nil {
+		return fmt.Errorf("DropDatabase: lock: %w", err)
+	}
+	if granted < 0 {
+		return fmt.Errorf("DropDatabase: sp_getapplock returned %d", granted)
+	}
+	session := *m
+	session.querier = conn
+	return session.dropLocked(ctx, name, opts)
+}
+
+func (m *MSSQL) dropLocked(ctx context.Context, name string, opts *options.DropDatabase) error {
 	mode, err := m.accessMode(ctx, name)
 	if err != nil {
 		return fmt.Errorf("DropDatabase: %w", err)

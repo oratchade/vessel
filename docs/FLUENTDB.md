@@ -642,7 +642,9 @@ PostgreSQL refuses both in a transaction.
 Dropping deletes everything in the database. The connection's own is always refused.
 Without `Force`, PostgreSQL and MSSQL refuse a database that others are connected to,
 after waiting some seconds for them. With it, MSSQL can still take about 5 seconds
-while an application keeps reconnecting: that is how often it looks for deadlocks.
+while an application keeps reconnecting. Vessel serializes forced drops of the
+same name with a session application lock in `master`. It closes the dedicated
+session after the attempt to release the lock and its deadlock priority.
 
 ## SQL for One Database
 
