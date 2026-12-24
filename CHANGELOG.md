@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL `CopyTo` limits the drain after a write error to five seconds even
+  if the server acknowledges cancellation and continues running (#75).
+
 - SQLite `DropDatabase` checks journal, WAL and shared index files before
   removing them so a matching suffix cannot erase another database (#69).
 

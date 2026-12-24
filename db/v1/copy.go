@@ -63,12 +63,19 @@ func (pg *Postgres) copyTo(ctx context.Context, w io.Writer, sql string) (int64,
 		return 0, fmt.Errorf("unexpected querier type %T", pg.querier)
 	}
 
+	// A cancel packet can be accepted without stopping the COPY. Bound the
+	// remaining reads as well as the packet exchange, starting at the first error.
+	copyCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var timer *time.Timer
 	out := &copyWriter{w: w, stop: func() error {
-		c, cancel := context.WithTimeout(ctx, copyStopTimeout)
-		defer cancel()
-		return conn.CancelRequest(c)
+		timer = time.AfterFunc(copyStopTimeout, cancel)
+		return conn.CancelRequest(copyCtx)
 	}}
-	tag, err := conn.CopyTo(ctx, out, sql)
+	tag, err := conn.CopyTo(copyCtx, out, sql)
+	if timer != nil {
+		timer.Stop()
+	}
 	if out.err != nil {
 		return 0, fmt.Errorf("failed to write the output: %w", out.err)
 	}

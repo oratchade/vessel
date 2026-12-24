@@ -685,8 +685,11 @@ err := database.WithTransaction(ctx, func(tx db.Tx) error {
 
 The statement is raw SQL and takes no parameters: quote identifiers yourself and
 keep values from outside out of it. If the writer fails, the copy stops, its error
-is returned and the transaction can still roll back; what was written so far is
-incomplete. MySQL, SQLite and MSSQL return `dberror.ErrUnsupported`.
+is returned and the output is incomplete. Roll back the transaction. If cancellation
+fails or the server keeps sending beyond five seconds or 64 MiB after the error,
+the connection is discarded and rollback may also report an error. The writer
+must implement its own timeout if its Write method can block.
+MySQL, SQLite and MSSQL return `dberror.ErrUnsupported`.
 
 ## Production Practices
 
