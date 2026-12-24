@@ -9,12 +9,16 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"modernc.org/sqlite"
+	sqlitelib "modernc.org/sqlite/lib"
 
 	"tounilab.com/vessel/db/v1/dberror"
 	"tounilab.com/vessel/internal/pkg/sqldialect"
@@ -430,7 +434,6 @@ func removeSQLiteFile(folder *os.Root, file, own string) error {
 // checkSQLiteFile refuses the connection's own file on drop, and any non-database: when
 // its own has no extension, a name can be that of any file beside it.
 func checkSQLiteFile(folder *os.Root, file, own string) error {
-	const header = "SQLite format 3\x00"
 	info, err := folder.Lstat(file)
 	if err != nil {
 		return fmt.Errorf("find the file: %w", err)
@@ -450,15 +453,30 @@ func checkSQLiteFile(folder *os.Root, file, own string) error {
 		return fmt.Errorf("%s is not a file", file)
 	case info.Size() == 0:
 		return nil
+	case info.Size() < 512: // the smallest page; SQLite takes a file of one byte for an empty one
+		return fmt.Errorf("%s is not a SQLite database", file)
 	}
-	database, err := folder.Open(file)
+	return checkSQLiteHeader(filepath.Join(folder.Name(), file))
+}
+
+// checkSQLiteHeader has SQLite read the header. Closing a file ends every POSIX lock this
+// process has on it, and only SQLite knows whether one of its connections needs them.
+// Immutable, it takes no lock, and leaves the files beside the database alone.
+func checkSQLiteHeader(path string) error {
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&immutable=1"}
+	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return fmt.Errorf("read the file: %w", err)
 	}
-	defer func() { _ = database.Close() }()
-	start := make([]byte, len(header))
-	if _, err := io.ReadFull(database, start); err != nil || string(start) != header {
-		return fmt.Errorf("%s is not a SQLite database", file)
+	defer func() { _ = db.Close() }()
+	var version int
+	err = db.QueryRow("PRAGMA schema_version").Scan(&version)
+	var sqliteErr *sqlite.Error
+	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlitelib.SQLITE_CORRUPT {
+		return nil // a database all the same, as a crash can leave one
+	}
+	if err != nil {
+		return fmt.Errorf("%s is not a readable SQLite database: %w", filepath.Base(path), err)
 	}
 	return nil
 }
