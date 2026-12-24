@@ -76,6 +76,9 @@ func (pg *Postgres) copyTo(ctx context.Context, w io.Writer, sql string) (int64,
 	if timer != nil {
 		timer.Stop()
 	}
+	if out.panicValue != nil {
+		panic(out.panicValue)
+	}
 	if out.err != nil {
 		return 0, fmt.Errorf("failed to write the output: %w", out.err)
 	}
@@ -99,10 +102,11 @@ const (
 // sent, or changes nothing (a load balancer may give it to another server), pgx closes
 // the connection rather than read the whole result.
 type copyWriter struct {
-	w       io.Writer
-	stop    func() error
-	err     error
-	dropped int
+	w          io.Writer
+	stop       func() error
+	err        error
+	dropped    int
+	panicValue any
 }
 
 func (c *copyWriter) Write(p []byte) (int, error) {
@@ -113,7 +117,7 @@ func (c *copyWriter) Write(p []byte) (int, error) {
 		}
 		return len(p), nil
 	}
-	n, err := c.w.Write(p)
+	n, err := c.write(p)
 	if err == nil && n < len(p) {
 		err = io.ErrShortWrite
 	}
@@ -125,6 +129,21 @@ func (c *copyWriter) Write(p []byte) (int, error) {
 		return n, fmt.Errorf("stop the copy: %w", err)
 	}
 	return len(p), nil
+}
+
+// Let pgx finish the COPY protocol before propagating a panic to the caller.
+func (c *copyWriter) write(p []byte) (n int, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			c.panicValue = value
+			err = errors.New("COPY writer panicked")
+		}
+	}()
+	n, err = c.w.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write COPY data: %w", err)
+	}
+	return n, nil
 }
 
 func rejectUnsupportedCopy(driver string, dialect sqldialect.CapabilityProvider) error {

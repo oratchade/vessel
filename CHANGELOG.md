@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- A panicking `CopyTo` writer now lets pgx finish cancellation before the panic
+  propagates, so the transaction can roll back (#75).
+
 - PostgreSQL `CopyTo` limits the drain after a write error to five seconds even
   if the server acknowledges cancellation and continues running (#75).
 
