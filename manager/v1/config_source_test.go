@@ -5,6 +5,7 @@ package v1_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -31,6 +32,21 @@ func TestConfigTypeErrorOmitsLiteralYAML(t *testing.T) {
 	for _, opts := range [][]mgr.EnvOption{nil, {mgr.WithEnvVars(map[string]string{"NAME": "app"})}} {
 		_, err := mgr.LoadConfigForTest(path, opts)
 		require.Error(t, err)
+		require.NotContains(t, err.Error(), secret)
+	}
+}
+
+func TestConfigTypeErrorNamesTheExpectedType(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	const secret = "a into b"
+	for data, want := range map[string]string{
+		"entries:\n- postgres:\n    port: " + secret + "\n":        "line 3: invalid YAML value, want uint16",
+		"entries:\n- '" + secret + "': a\n  '" + secret + "': b\n": "line 3: invalid YAML value",
+	} {
+		require.NoError(t, os.WriteFile(path, []byte(data), 0o600))
+		_, err := mgr.LoadConfigForTest(path, nil)
+		require.Error(t, err)
+		require.True(t, strings.HasSuffix(err.Error(), want), err.Error())
 		require.NotContains(t, err.Error(), secret)
 	}
 }
