@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- PostgreSQL `CopyTo` stops handing buffered rows to the writer on cancellation
+  and reports a canceled copy even if the server already sent the result (#75).
+
 - Config decode errors no longer retain the source file in their error chain
   when no environment values were substituted (#78).
 

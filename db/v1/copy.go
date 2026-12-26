@@ -30,6 +30,9 @@ func (pg *Postgres) CopyTo(ctx context.Context, w io.Writer, sql string) (int64,
 		))
 	defer span.End()
 	rows, err := pg.copyTo(c, w, sql)
+	if err == nil {
+		err = c.Err()
+	}
 	if err != nil {
 		err = fmt.Errorf("postgres.CopyTo: %w", err)
 		span.RecordError(err)
@@ -68,7 +71,7 @@ func (pg *Postgres) copyTo(ctx context.Context, w io.Writer, sql string) (int64,
 	copyCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var timer *time.Timer
-	out := &copyWriter{w: w, stop: func() error {
+	out := &copyWriter{ctx: ctx, w: w, stop: func() error {
 		timer = time.AfterFunc(copyStopTimeout, cancel)
 		return conn.CancelRequest(copyCtx)
 	}}
@@ -102,6 +105,7 @@ const (
 // sent, or changes nothing (a load balancer may give it to another server), pgx closes
 // the connection rather than read the whole result.
 type copyWriter struct {
+	ctx        context.Context
 	w          io.Writer
 	stop       func() error
 	err        error
@@ -115,6 +119,10 @@ func (c *copyWriter) Write(p []byte) (int, error) {
 		if c.dropped > copyStopBytes {
 			return 0, errors.New("the server did not stop the copy")
 		}
+		return len(p), nil
+	}
+	// pgx may have buffered the entire result before cancellation.
+	if c.ctx != nil && c.ctx.Err() != nil {
 		return len(p), nil
 	}
 	n, err := c.write(p)
