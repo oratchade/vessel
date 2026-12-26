@@ -2,8 +2,8 @@
 
 **Project:** Vessel — multi-database SQL toolkit for Go services  
 **Language:** Go 1.27.5+  
-**Current version:** v0.6.0  
-**Last updated:** 2026-12-23
+**Current version:** v0.7.0  
+**Last updated:** 2026-12-25
 
 Instructions for AI agents and automation working on this repository.
 Human contributors should read [CONTRIBUTING.md](CONTRIBUTING.md); this file

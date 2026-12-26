@@ -5,7 +5,17 @@ All notable changes to Vessel are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-25
+
+### Upgrading from 0.6.0
+
+The compiler finds a type of your own that implements `DB` or `Tx`, such as a test
+double: it needs the new methods. These change without an error:
+
+- A YAML type error from the config no longer quotes the value it rejects, and
+  `errors.As` no longer reaches the decoder's own error.
+- The manager's default timeout includes the wait for a place in the read queue on raw
+  reads.
 
 ### Added
 
@@ -18,8 +28,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **What a database holds** (#68). `TableExists` and `Columns` on `DB`, `Tx` and the
   manager give the same answers on all four databases, apart from the types' own
   names. `DatabaseExists` on `DB` and the manager looks for another database on the
-  server, or for a file beside its own on SQLite. **Breaking** for a type of your own
-  that implements `DB` or `Tx`: it needs the methods.
+  server, or for a file beside its own on SQLite, where a symbolic link is an error.
+  **Breaking** for a type of your own that implements `DB` or `Tx`: it needs the methods.
 - **Raw SQL by dialect** (#71). `QueryRawFor` and `ExecFor` on `DB`, `Tx` and the
   manager take a `v1.RawBy` with one statement per database, and return the new
   `dberror.ErrUnsupportedDialect`, without sending anything, when there is none for
@@ -27,76 +37,28 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   that implements `DB` or `Tx`: it needs the three methods.
 - **`CopyTo`** (#75) on `DB` and `Tx` streams a PostgreSQL `COPY ... TO STDOUT` into
   an `io.Writer`, in the transaction that locked or wrote the rows when called on a
-  `Tx`. The other databases have no such statement and return an error wrapping the
+  `Tx`. Once the context is cancelled nothing more is written, and the copy reports the
+  cancellation. The other databases have no such statement and return an error wrapping the
   new `dberror.ErrUnsupported`. **Breaking** for a type of your own that implements
   `DB` or `Tx`: it needs the method.
 
 ### Fixed
 
-- PostgreSQL `CopyTo` stops handing buffered rows to the writer on cancellation
-  and reports a canceled copy even if the server already sent the result (#75).
-
-- Config decode errors no longer retain the source file in their error chain
-  when no environment values were substituted (#78).
-
-- A config path with a symbolic link before `..` opens the file the filesystem means,
-  and a name that starts with two dots, such as `..data.yaml`, is no longer refused (#78).
-
 - **The manager reads a config file from an absolute path** (#78), such as one mounted
   at `/etc/app/database.yaml`, which used to be an error. A relative path still cannot
   leave the working directory with `..`, and a file with another extension than `.yaml`,
   `.yml`, `.json` or `.toml` is now refused before it is opened.
-
-- MSSQL forced drops serialize the access change, drop and recovery across
-  callers using a dedicated session and a per-name application lock (#69).
-
-- A refused MSSQL forced drop reopens the database from a new session when its own is
-  lost, instead of leaving it in `SINGLE_USER` (#69).
-
-- Failed concurrent MSSQL force drops no longer restore a temporary
-  `SINGLE_USER` state after another caller has reopened the database (#69).
-
-- The manager’s default timeout includes waiting for read queue capacity on
-  `QueryRawFor` and other synchronous raw reads. Returned rows keep their
-  caller’s context (#71).
-
-- The manager checks the dialect of every eligible `RawBy` entry, including
-  databases behind wrappers of the same Go type (#71).
-
-- Driver error mapping ignores embedded quotes in object names and input values,
-  and SQLite check constraint names no longer masquerade as timeouts (#69).
-
-- PostgreSQL `Columns` follows nested domains to find inherited `NOT NULL`
-  constraints (#68).
-
-- A panicking `CopyTo` writer now lets pgx finish cancellation before the panic
-  propagates, so the transaction can roll back (#75).
-
-- PostgreSQL `CopyTo` limits the drain after a write error to five seconds even
-  if the server acknowledges cancellation and continues running (#75).
-
-- SQLite `DatabaseExists`, `CreateDatabase` and `DropDatabase` no longer end the locks
-  this process holds on the database they look at, which let another process write
-  during a transaction (#68, #69).
-
-- SQLite `DropDatabase` checks journal, WAL and shared index files before
-  removing them so a matching suffix cannot erase another database (#69).
-
-- SQLite `DatabaseExists` and `CreateDatabase` with `IfNotExists` reject links,
-  directories and unrelated nonempty files (#68, #69).
-
-- PostgreSQL validates the database name before the interrupted-drop check
-  with `IfNotExists` (#69).
-
-- PostgreSQL `Columns` and `TableExists` compare the complete lookup name even
-  when it exceeds the identifier limit (#68).
-
-- SQLite database operations use the connection's actual folder even when a table
-  is named `pragma_database_list` (#69).
-
-- A MySQL, PostgreSQL or MSSQL error whose code Vessel does not map no longer takes
-  its kind from digits or words in a name the message quotes: dropping a missing
-  MySQL database called `tenant_1062` was reported as `dberror.ErrDuplicateKey`.
+- A config path with a symbolic link before `..` opens the file the filesystem means,
+  and a name that starts with two dots, such as `..data.yaml`, is no longer refused (#78).
+- **YAML and TOML config errors no longer carry the file's text** (#78). A YAML type error quoted
+  the rejected value, and a TOML error kept the lines around it, a password included,
+  unless a value came from the environment. The message now gives the line and the type
+  wanted there.
+- The manager's default timeout includes waiting for read queue capacity on synchronous
+  raw reads. Returned rows keep their caller's context (#71).
+- An error no longer takes its kind from a name or a value its message quotes. Dropping a
+  missing MySQL database called `tenant_1062` was reported as `dberror.ErrDuplicateKey`,
+  and an SQLite check constraint's name could read as a timeout (#69).
 
 ## [0.6.0] - 2026-12-23
 
