@@ -21,3 +21,16 @@ func TestAbsoluteConfigDecodeErrorDoesNotCarrySource(t *testing.T) {
 	require.Error(t, err)
 	require.False(t, leaks(err, secret), "decoder error retained the password line")
 }
+
+func TestConfigTypeErrorOmitsLiteralYAML(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	const secret = "pw-891"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "secret"), []byte(secret), 0o600))
+	require.NoError(t, os.Symlink("secret", path))
+	for _, opts := range [][]mgr.EnvOption{nil, {mgr.WithEnvVars(map[string]string{"NAME": "app"})}} {
+		_, err := mgr.LoadConfigForTest(path, opts)
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), secret)
+	}
+}

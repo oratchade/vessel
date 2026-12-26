@@ -371,7 +371,7 @@ func (p *placeholders) restore(msg string) string {
 func decodeYAML(data []byte, resolver *envResolver, out any) error {
 	if !resolver.hasAnySource() {
 		if err := yaml.Unmarshal(data, out); err != nil {
-			return fmt.Errorf("parse yaml: %w", err)
+			return fmt.Errorf("parse yaml: %w", withholdYAML(err, nil))
 		}
 		return nil
 	}
@@ -456,9 +456,7 @@ func retypePlain(n *yaml.Node) {
 	}
 }
 
-// withholdYAML replaces each message of a YAML type error that points at a line holding
-// a substituted value: the decoder quotes up to seven characters of what it rejects,
-// wherever the value sits in it.
+// YAML quotes rejected input even when the file contains no placeholders.
 func withholdYAML(err error, lines map[int][]string) error {
 	var typeErr *yaml.TypeError
 	if !errors.As(err, &typeErr) {
@@ -466,8 +464,12 @@ func withholdYAML(err error, lines map[int][]string) error {
 	}
 	for i, msg := range typeErr.Errors {
 		var line int
-		if _, scanErr := fmt.Sscanf(msg, "line %d:", &line); scanErr == nil && len(lines[line]) > 0 {
+		if _, scanErr := fmt.Sscanf(msg, "line %d:", &line); scanErr != nil {
+			typeErr.Errors[i] = "invalid YAML value"
+		} else if len(lines[line]) > 0 {
 			typeErr.Errors[i] = withheld(fmt.Sprintf("line %d", line), lines[line])
+		} else {
+			typeErr.Errors[i] = fmt.Sprintf("line %d: invalid YAML value", line)
 		}
 	}
 	return err
