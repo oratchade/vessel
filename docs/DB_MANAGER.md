@@ -12,8 +12,8 @@ insert coalescing.
 `NewDBManager(ctx, configPath, logger, envOpts...)` loads YAML, JSON, or TOML.
 The config uses snake_case field names. The path can be absolute, such as
 `/etc/app/database.yaml`, or relative to the working directory, which it cannot leave
-through `..` or a symbolic link. Use an absolute path for an external mount. Never take it from a user's input: the config decides where your application
-connects.
+with `..`. A symbolic link is followed wherever it leads. Never take the path from a
+user's input: the config decides where your application connects.
 
 ```yaml
 read_queue_size: 1000

@@ -39,8 +39,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Config decode errors no longer retain the source file in their error chain
   when no environment values were substituted (#78).
 
-- Manager config paths respect filesystem link resolution and confine relative
-  paths to the working directory, including through symbolic links (#78).
+- A config path with a symbolic link before `..` opens the file the filesystem means,
+  and a name that starts with two dots, such as `..data.yaml`, is no longer refused (#78).
 
 - **The manager reads a config file from an absolute path** (#78), such as one mounted
   at `/etc/app/database.yaml`, which used to be an error. A relative path still cannot

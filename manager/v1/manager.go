@@ -390,27 +390,23 @@ func getRoundRobinCounters(
 	return writeWorkerIdxCounter, readWorkerIdxCounter, readEntryIdxCounter, writeEntryIdxCounter, nil
 }
 
-// Resolve links and parent components together. Cleaning before opening can
-// select a different file when a symbolic link precedes "..".
+// readConfig reads the config at path. A relative path cannot leave the working directory
+// with "..", nor can a name joined into one. A link is followed wherever it leads: whoever
+// can create one there can write the config. The path is opened as given, since cleaning it
+// first names another file when a link precedes "..".
 func readConfig(path string) ([]byte, error) {
-	if filepath.IsAbs(path) {
-		data, err := os.ReadFile(path) //nolint:gosec // The caller explicitly chose this absolute path.
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
 		if err != nil {
-			return nil, fmt.Errorf("read absolute config: %w", err)
+			return nil, fmt.Errorf("failed to get working directory: %w", err)
 		}
-		return data, nil
+		if rel, err := filepath.Rel(wd, filepath.Join(wd, path)); err != nil || !filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("invalid config path: path escapes working directory; give an absolute one")
+		}
 	}
-	if !filepath.IsLocal(path) {
-		return nil, fmt.Errorf("invalid config path: path escapes working directory; give an absolute one")
-	}
-	root, err := os.OpenRoot(".")
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the caller names the file, checked above when relative.
 	if err != nil {
-		return nil, fmt.Errorf("open working directory: %w", err)
-	}
-	defer func() { _ = root.Close() }()
-	data, err := root.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read relative config: %w", err)
+		return nil, fmt.Errorf("read config: %w", err)
 	}
 	return data, nil
 }

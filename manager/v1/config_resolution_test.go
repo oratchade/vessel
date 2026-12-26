@@ -12,6 +12,7 @@ import (
 	mgr "tounilab.com/vessel/manager/v1"
 )
 
+// A link is followed wherever it leads: whoever can create one there can write the config.
 func TestConfigFollowsOnlyTheRequestedPath(t *testing.T) {
 	root := t.TempDir()
 	wd := filepath.Join(root, "service")
@@ -22,13 +23,18 @@ func TestConfigFollowsOnlyTheRequestedPath(t *testing.T) {
 	} {
 		require.NoError(t, os.WriteFile(path, []byte("entries: [{name: "+name+", type: readwrite, sqlite: {file_path: db}}]"), 0o600))
 	}
-	require.NoError(t, os.Symlink("../outside.yaml", "escape.yaml"))
+	require.NoError(t, os.Symlink("../outside.yaml", "shared.yaml"))
+	require.NoError(t, os.Symlink(filepath.Join(wd, "db.yaml"), "absolute.yaml"))
 	require.NoError(t, os.Symlink("real/child", "link"))
-	_, err := mgr.LoadConfigForTest("escape.yaml", nil)
-	if err == nil {
-		t.Error("relative link loaded a config outside the working directory")
+	for _, path := range []string{"../outside.yaml", "real/../../outside.yaml"} {
+		if _, err := mgr.LoadConfigForTest(path, nil); err == nil {
+			t.Errorf("%s loaded a config outside the working directory", path)
+		}
 	}
-	for path, want := range map[string]string{"link/../db.yaml": "chosen", wd + "/link/../db.yaml": "chosen", "..data.yaml": "dots"} {
+	for path, want := range map[string]string{
+		"link/../db.yaml": "chosen", wd + "/link/../db.yaml": "chosen", "..data.yaml": "dots",
+		"shared.yaml": "outside", "absolute.yaml": "wrong", "../service/db.yaml": "wrong",
+	} {
 		cfg, err := mgr.LoadConfigForTest(path, nil)
 		if err != nil {
 			t.Errorf("%s: %v", path, err)
