@@ -455,13 +455,13 @@ func loadConfig(path string, envOpts []EnvOption) (*config.ManagerConfig, []stri
 	return cfg, resolver.substituted, nil
 }
 
-// loadError is the error a load ends with. Once a value came from the environment it
-// leaves only as a redacted message: a decoder's error can hold what it read.
+// Decoder errors can retain the whole source, including literal passwords,
+// even when no environment substitutions were requested.
 func loadError(err error, resolver *envResolver) error {
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("loadConfig: failed to load configuration: %w", redact.Error(err, resolver.substituted))
+	return fmt.Errorf("loadConfig: failed to load configuration: %w", redact.Cut(err, resolver.substituted))
 }
 
 // Start initializes the database entries and starts their worker routines.

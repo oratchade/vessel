@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Config decode errors no longer retain the source file in their error chain
+  when no environment values were substituted (#78).
+
 - Manager config paths respect filesystem link resolution and confine relative
   paths to the working directory, including through symbolic links (#78).
 
