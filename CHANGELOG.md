@@ -33,6 +33,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Manager config paths respect filesystem link resolution and confine relative
+  paths to the working directory, including through symbolic links (#78).
+
 - **The manager reads a config file from an absolute path** (#78), such as one mounted
   at `/etc/app/database.yaml`, which used to be an error. A relative path still cannot
   leave the working directory with `..`, and a file with another extension than `.yaml`,

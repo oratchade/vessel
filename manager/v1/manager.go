@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	db "tounilab.com/vessel/db/v1"
@@ -391,34 +390,29 @@ func getRoundRobinCounters(
 	return writeWorkerIdxCounter, readWorkerIdxCounter, readEntryIdxCounter, writeEntryIdxCounter, nil
 }
 
-// validateConfigPath resolves the config path. An absolute path is the program's own
-// choice, and text added to a relative one cannot make it absolute. A relative path cannot
-// leave the working directory with "..", nor can a name joined into one. A link inside it is
-// followed: whoever can write there already chooses the config.
-func validateConfigPath(path string) (string, error) {
+// Resolve links and parent components together. Cleaning before opening can
+// select a different file when a symbolic link precedes "..".
+func readConfig(path string) ([]byte, error) {
 	if filepath.IsAbs(path) {
-		return filepath.Clean(path), nil
+		data, err := os.ReadFile(path) //nolint:gosec // The caller explicitly chose this absolute path.
+		if err != nil {
+			return nil, fmt.Errorf("read absolute config: %w", err)
+		}
+		return data, nil
 	}
-
-	// Resolve the path to absolute and ensure it's within the working directory
-	wd, err := os.Getwd()
+	if !filepath.IsLocal(path) {
+		return nil, fmt.Errorf("invalid config path: path escapes working directory; give an absolute one")
+	}
+	root, err := os.OpenRoot(".")
 	if err != nil {
-		return "", fmt.Errorf("loadConfig: failed to get working directory: %w", err)
+		return nil, fmt.Errorf("open working directory: %w", err)
 	}
-
-	// Resolve the config path relative to current directory
-	absPath, err := filepath.Abs(filepath.Join(wd, path))
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("loadConfig: failed to resolve config path: %w", err)
+		return nil, fmt.Errorf("read relative config: %w", err)
 	}
-
-	// Verify the resolved path is within the working directory (no directory traversal)
-	rel, err := filepath.Rel(wd, absPath)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("loadConfig: invalid config path: path escapes working directory; give an absolute one")
-	}
-
-	return absPath, nil
+	return data, nil
 }
 
 // decoderFor returns what reads a config file with this extension, or nil for another kind.
@@ -440,20 +434,13 @@ func decoderFor(ext string) func([]byte, *envResolver, any) error {
 // Security: a relative path must not leave the working directory with ".." (directory
 // traversal), and a file with another extension is never opened.
 func loadConfig(path string, envOpts []EnvOption) (*config.ManagerConfig, []string, error) {
-	// Validate and resolve the config path
-	absPath, err := validateConfigPath(path)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	ext := filepath.Ext(absPath)
+	ext := filepath.Ext(path)
 	decode := decoderFor(ext)
 	if decode == nil {
 		return nil, nil, fmt.Errorf("loadConfig: unsupported file extension: %s", ext)
 	}
 
-	//nolint:gosec // G304: Path is validated above to prevent directory traversal
-	data, err := os.ReadFile(absPath)
+	data, err := readConfig(path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("loadConfig: failed to read config file: %w", err)
 	}
