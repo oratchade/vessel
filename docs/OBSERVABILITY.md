@@ -121,6 +121,7 @@ dialects.
 | `postgres.Query`             | `Query`                                       |
 | `postgres.QueryRaw`          | `QueryRaw`                                    |
 | `postgres.Exec`              | raw `Exec`                                    |
+| `postgres.CopyTo`            | `CopyTo` (PostgreSQL only)                    |
 | `postgres.Insert`            | `Insert`, bulk insert, and fluent insert exec |
 | `postgres.Upsert`            | `Upsert` and fluent upsert                    |
 | `postgres.Update`            | `Update` and fluent update exec               |

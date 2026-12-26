@@ -602,6 +602,99 @@ always true, even when another transaction asked for the same name. Don't rely o
 either to keep two processes from doing the same work there. Write a row first
 instead: only one transaction can write at a time.
 
+## What the Database Holds
+
+```go
+exists, err := database.TableExists(ctx, "companies")
+columns, err := database.Columns(ctx, "assets") // Name, Type, Nullable, in order
+exists, err = database.DatabaseExists(ctx, "tenant_42")
+```
+
+Give a name as the database stores it: PostgreSQL folds an unquoted `CREATE TABLE
+Companies` to `companies`. Tables and views of the connection's own schema count,
+temporary ones do not, and a missing table has no columns rather than an error.
+MySQL and MSSQL list only what the user may use. PostgreSQL lists every table, so a
+missing `GRANT` does not show here: query `information_schema.columns` to find one.
+`Type` is the database's own name for
+the type, so compare it per dialect.
+
+On SQLite a database is a file beside the connection's own, with its extension. If that has
+none, a name ending in `-journal`, `-wal` or `-shm` is refused: SQLite gives those
+names to files of its own. A new file is readable by its owner only.
+Use a private folder and close SQLite connections before dropping a database.
+Reserve its journal, WAL and shared index names for SQLite. Drop checks nonempty
+side files for SQLite headers before deleting anything. Empty files and cleared
+headers can be legitimate journals. Keep other processes from renaming files
+during the operation.
+
+## Creating and Dropping Databases
+
+```go
+err := database.CreateDatabase(ctx, "tenant_42", &options.CreateDatabase{IfNotExists: true})
+
+err = database.DropDatabase(ctx, "tenant_42", &options.DropDatabase{IfExists: true, Force: true})
+```
+
+These run on the server of the connection, or of the manager's read-write entry, and
+do not connect to the new database: open it with a config of its own, then apply its
+schema with `migrate/v1`. A name is 1 to 63 letters, digits, `_` and `-`; anything
+else is refused before any SQL is sent. They are on `DB` and not on `Tx`, because
+PostgreSQL refuses both in a transaction.
+
+Dropping deletes everything in the database. The connection's own is always refused.
+Without `Force`, PostgreSQL and MSSQL refuse a database that others are connected to,
+after waiting some seconds for them. With it, MSSQL can still take about 5 seconds
+while an application keeps reconnecting. Vessel serializes forced drops of the
+same name with a session application lock in `master`. It closes the dedicated
+session after the attempt to release the lock and its deadlock priority.
+
+## SQL for One Database
+
+Some statements exist on one database only: an extension's functions, a maintenance
+command. `QueryRawFor` and `ExecFor` take one statement per database and refuse to
+run where there is none, instead of failing on a syntax error:
+
+```go
+_, err := database.ExecFor(ctx, db.RawBy{
+    cdt.DialectPostgres: "SELECT drop_chunks($1::regclass, older_than => $2::timestamptz)",
+}, "events", cutoff)
+if errors.Is(err, dberror.ErrUnsupportedDialect) {
+    // This database has no chunks. Nothing was sent.
+}
+```
+
+The arguments are the same for every statement, so number the placeholders in each
+as its database does (`$1`, `?`, `@p1`). `database.Dialect()` returns the key in use.
+
+## Streaming an Export
+
+`CopyTo` runs a PostgreSQL `COPY ... TO STDOUT` and streams its output, whatever its
+size, in the database's own format: `COPY ... FROM` loads it back unchanged. In a
+transaction it sees that transaction's rows, locks and settings:
+
+```go
+err := database.WithTransaction(ctx, func(tx db.Tx) error {
+    if _, err := tx.Exec(ctx, "SET LOCAL TIME ZONE 'UTC'"); err != nil {
+        return err
+    }
+    rows, err := tx.CopyTo(ctx, file,
+        "COPY (SELECT * FROM events_2025) TO STDOUT WITH (FORMAT csv, HEADER true)")
+    if err != nil {
+        return err
+    }
+    log.Printf("archived %d rows", rows)
+    return nil
+})
+```
+
+The statement is raw SQL and takes no parameters: quote identifiers yourself and
+keep values from outside out of it. If the writer fails, the copy stops, its error
+is returned and the output is incomplete. Roll back the transaction. If cancellation
+fails or the server keeps sending beyond five seconds or 64 MiB after the error,
+the connection is discarded and rollback may also report an error. The writer
+must implement its own timeout if its Write method can block.
+MySQL, SQLite and MSSQL return `dberror.ErrUnsupported`.
+
 ## Production Practices
 
 - Put timeouts or deadlines on contexts passed to fluent terminal methods.

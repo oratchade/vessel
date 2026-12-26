@@ -83,6 +83,7 @@ func TestCapabilitiesForDialects(t *testing.T) {
 				JoinedUpdate:          true,
 				JoinedDelete:          true,
 				JoinedDeleteWithUsing: true,
+				CopyTo:                true,
 			},
 		},
 		{

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -62,15 +63,10 @@ func startIntegrationManager(t *testing.T, testDB TestDB, configure ...func(*con
 	data, err := json.Marshal(config.ManagerConfig{Entries: []config.ConfigEntry{entry}})
 	require.NoError(t, err)
 
-	// NewDBManager only accepts config paths relative to the working directory.
-	file, err := os.CreateTemp(".", "manager-tx-*.json")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.Remove(file.Name()) })
-	_, err = file.Write(data)
-	require.NoError(t, err)
-	require.NoError(t, file.Close())
+	path := filepath.Join(t.TempDir(), "manager-tx.json")
+	require.NoError(t, os.WriteFile(path, data, 0o600))
 
-	dm, err := manager.NewDBManager(ctx, file.Name(), nil)
+	dm, err := manager.NewDBManager(ctx, path, nil)
 	require.NoError(t, err)
 	dm.Start()
 	t.Cleanup(dm.Stop)

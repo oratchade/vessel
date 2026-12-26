@@ -10,7 +10,10 @@ insert coalescing.
 ## Configuration Shape
 
 `NewDBManager(ctx, configPath, logger, envOpts...)` loads YAML, JSON, or TOML.
-The config uses snake_case field names.
+The config uses snake_case field names. The path can be absolute, such as
+`/etc/app/database.yaml`, or relative to the working directory, which it cannot leave
+with `..`. A symbolic link is followed wherever it leads. Never take the path from a
+user's input: the config decides where your application connects.
 
 ```yaml
 read_queue_size: 1000
@@ -304,9 +307,11 @@ log.Printf("rows affected=%d", result.RowsAffected)
 Supported synchronous methods:
 
 - `Get`, `GetRaw`, `GetByID`, `GetByIDRaw`
-- `Query`, `QueryRaw`
+- `Query`, `QueryRaw`, `QueryRawFor`
 - `Insert`, `Inserts`, `Upsert`, `Upserts`, `Update`, `Delete`
-- `Exec`, `ExecReturning`
+- `Exec`, `ExecFor`, `ExecReturning`
+- `TableExists`, `Columns`, `DatabaseExists`
+- `CreateDatabase`, `DropDatabase`
 - `Ping`, `HealthStatus`
 
 `GetRaw`, `GetByIDRaw`, `QueryRaw`, and `ExecReturning` return

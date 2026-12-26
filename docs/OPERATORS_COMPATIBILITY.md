@@ -312,8 +312,9 @@ see [FLUENTDB.md](./FLUENTDB.md#composition).
 Raw SQL APIs are caller-owned and should only receive trusted or allowlisted
 SQL:
 
-- `DB.QueryRaw`
-- `DB.Exec`
+- `DB.QueryRaw`, `DB.QueryRawFor`
+- `DB.Exec`, `DB.ExecFor`
+- `DB.CopyTo`
 - `ColumnRaw`
 - `ColumnRawAs`
 - `HavingRaw`

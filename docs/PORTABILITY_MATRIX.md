@@ -44,6 +44,10 @@ caller-owned inputs and should be trusted or allowlisted.
 | `Incoming` (upsert) | Yes | `excluded` | `excluded` | Unsupported, clear error |
 | Row locks (`ForUpdate`, `ForShare`) | Yes | Yes | No-op: one writer at a time | `XLOCK` / `REPEATABLEREAD` table hints |
 | Named locks (`LockNamed`) | `GET_LOCK` | Advisory lock | No-op: `TryLockNamed` is always true | `sp_getapplock` |
+| Tables and columns (`TableExists`, `Columns`) | Current database, what the user may use | Current schema whatever the user's rights, materialized views too | Main database, names in any case | Current schema, what the user may use |
+| Databases (`DatabaseExists`) | What the user may use | Yes | Files beside its own | Yes |
+| `CreateDatabase`, `DropDatabase` | Yes; a drop waits for open transactions | Yes; `Force` is `WITH (FORCE)` | Creates and removes a file; not in memory | Yes; `Force` is `SINGLE_USER WITH ROLLBACK IMMEDIATE` |
+| Streamed export (`CopyTo`) | Unsupported, clear error | `COPY ... TO STDOUT` | Unsupported, clear error | Unsupported, clear error |
 | Typed scanning | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` | `ScanAll` / `ScanOne` |
 | Transaction options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options | `Begin`/`WithTransaction` options |
 | Savepoints | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVEPOINT` helpers | `SAVE TRANSACTION`; release unsupported |
@@ -54,8 +58,10 @@ caller-owned inputs and should be trusted or allowlisted.
   `ILike` for dynamic values.
 - Prefer `Column` and `ColumnAs` for identifiers, and `ColumnExpr` with
   `condition.Compare`/`Param` over raw SQL for computed values.
-- Use `ColumnRaw`, `ColumnRawAs`, `HavingRaw`, `RawExpr`, `QueryRaw`, and
-  `Exec` only for trusted SQL fragments.
+- Use `ColumnRaw`, `ColumnRawAs`, `HavingRaw`, `RawExpr`, `QueryRaw`, `Exec`,
+  and `CopyTo` only for trusted SQL fragments.
+- Run a statement written for some databases only with `QueryRawFor` or `ExecFor`,
+  which refuse it on the others, instead of `QueryRaw` or `Exec`.
 - Use app-generated IDs plus `InsertAndFetch` for portable create-and-fetch
   flows.
 - Pass `TransactionOptions` to `Begin` or `WithTransaction` when isolation
@@ -65,6 +71,8 @@ caller-owned inputs and should be trusted or allowlisted.
 
 - PostgreSQL arrays and `ANY`.
 - PostgreSQL/Timescale `DISTINCT ON`.
+- PostgreSQL `COPY` (`CopyTo`). There is no CSV written by vessel instead: it would
+  not load back with `COPY ... FROM` as the database's own output does.
 - Database-specific casts such as `ip_address::text`.
 - Row-returning mutation execution (`ExecReturning`): PostgreSQL `RETURNING`
   and MSSQL `OUTPUT` only.

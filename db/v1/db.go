@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"time"
@@ -511,6 +512,72 @@ type namedLocker interface {
 	TryLockNamed(ctx context.Context, key string) (bool, error)
 }
 
+// dialectRunner runs statements that are written for some databases only.
+type dialectRunner interface {
+	// Dialect names the database's SQL: condition.DialectPostgres, DialectMySQL,
+	// DialectSQLite or DialectMSSQL.
+	Dialect() string
+
+	// QueryRawFor is QueryRaw with the statement by holds for this database, and
+	// ExecFor is Exec with it. Without one they return an error wrapping
+	// dberror.ErrUnsupportedDialect and send nothing.
+	QueryRawFor(ctx context.Context, by RawBy, args ...any) (*RowsAdapter, error)
+	ExecFor(ctx context.Context, by RawBy, args ...any) (*ExecResult, error)
+}
+
+// schemaReader says what the database holds.
+type schemaReader interface {
+	// TableExists reports whether the connection's own schema or database has a
+	// table or view of that name. The name is a value, not SQL: give it as it is
+	// stored, without quotes or a schema. MySQL and MSSQL list only what the user may
+	// use, PostgreSQL every table, and a temporary table counts nowhere.
+	TableExists(ctx context.Context, table string) (bool, error)
+
+	// Columns returns the columns of the table or view TableExists looks for, in
+	// their order, and none when it does not exist.
+	Columns(ctx context.Context, table string) ([]Column, error)
+}
+
+// databaseAdmin manages the databases beside the connection's own.
+type databaseAdmin interface {
+	// DatabaseExists reports whether the server has a database of that name. A name
+	// is 1 to 63 letters, digits, '_' and '-', and any other is an error. PostgreSQL
+	// and MSSQL list every database, MySQL those the user may use.
+	//
+	// On SQLite a database is a file beside the connection's own, with the same
+	// extension: from data/app.db, "archive" is data/archive.db. A database in
+	// memory has no such folder, and returns dberror.ErrUnsupported.
+	DatabaseExists(ctx context.Context, name string) (bool, error)
+
+	// CreateDatabase creates an empty database, with the server's defaults; opts can
+	// be nil. A database that is there already is an error unless opts.IfNotExists.
+	CreateDatabase(ctx context.Context, name string, opts *options.CreateDatabase) error
+
+	// DropDatabase deletes a database and everything in it; opts can be nil. A missing
+	// one is an error unless opts.IfExists, and one in use is an error on PostgreSQL
+	// and MSSQL unless opts.Force. The connection's own is always refused.
+	DropDatabase(ctx context.Context, name string, opts *options.DropDatabase) error
+}
+
+// copier streams a result in the database's own text format.
+type copier interface {
+	// CopyTo runs a PostgreSQL COPY ... TO STDOUT statement, streams its output
+	// into w and returns the number of rows. In a transaction it sees what the
+	// transaction wrote, locked and set.
+	//
+	// sql is raw SQL, as in QueryRaw, and COPY takes no parameters: quote
+	// identifiers yourself and never put a value from outside into it. It must be a
+	// COPY ... TO STDOUT: any other statement runs and writes nothing, and a
+	// COPY ... FROM STDIN waits until ctx ends.
+	//
+	// An error from w stops the copy and is returned wrapped; w then holds part of
+	// the output, and a transaction can still be rolled back. If the server cannot be
+	// told to stop, the connection is closed instead, which rolls back too, and
+	// Rollback reports it closed. The other databases have no such statement: the
+	// error wraps dberror.ErrUnsupported, and nothing is sent.
+	CopyTo(ctx context.Context, w io.Writer, sql string) (int64, error)
+}
+
 // healthCheck provides connection health diagnostics and monitoring.
 type healthCheck interface {
 	// Ping checks the database connection.
@@ -547,6 +614,10 @@ type DB interface {
 	writer
 	upserter
 	introspector
+	copier
+	dialectRunner
+	schemaReader
+	databaseAdmin
 	transactional
 	healthCheck
 	closer
@@ -558,6 +629,9 @@ type Tx interface {
 	writer
 	upserter
 	introspector
+	copier
+	dialectRunner
+	schemaReader
 	savepointer
 	namedLocker
 

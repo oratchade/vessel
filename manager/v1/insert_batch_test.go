@@ -19,6 +19,8 @@ import (
 )
 
 type batchDB struct {
+	db.DB // nil: a method no test expects panics
+
 	mu sync.Mutex
 
 	insertCalls  int

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	db "tounilab.com/vessel/db/v1"
@@ -183,12 +182,17 @@ func (dm *DBManager) enqueueRead(
 // awaitRawRows runs a row-returning read and closes rows that arrive after the caller
 // stopped waiting, so their connection returns to the pool.
 func (dm *DBManager) awaitRawRows(ctx context.Context, operation string, q *Query) (*db.RowsAdapter, error) {
+	// Bound both queueing and waiting. The rows may outlive this call, so
+	// keep the original context for the worker and abandon on timeout.
+	wait, cancel := withDefaultTimeout(ctx)
+	defer cancel()
+	q.ctx = ctx
 	q.handoff = &responseHandoff{}
-	responseCh, err := dm.enqueueRead(ctx, operation, q)
+	responseCh, err := dm.enqueueRead(wait, operation, q)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := waitForResponse(ctx, responseCh)
+	resp, err := waitForResponse(wait, responseCh)
 	if err != nil {
 		q.handoff.abandon(responseCh)
 		return nil, err
@@ -223,6 +227,10 @@ type DBManager struct {
 
 // NewDBManager creates a new DBManager instance by loading
 // the configuration from the specified path and setting up the database entries.
+//
+// configPath is a .yaml, .yml, .json or .toml file: an absolute path, or one relative to
+// the working directory, which it cannot leave with "..". Links are followed. Never take it
+// from a user's input.
 //
 // Environment variable expansion in config files is opt-in.
 // Use WithEnvVars, WithEnvPrefix, or WithEnvFile to enable it.
@@ -382,47 +390,53 @@ func getRoundRobinCounters(
 	return writeWorkerIdxCounter, readWorkerIdxCounter, readEntryIdxCounter, writeEntryIdxCounter, nil
 }
 
-// validateConfigPath validates and resolves the config path to prevent directory traversal.
-func validateConfigPath(path string) (string, error) {
-	// Reject absolute paths — only relative paths within the working directory are allowed.
-	// filepath.Join silently discards the base when path is absolute, defeating the traversal check below.
-	if filepath.IsAbs(path) {
-		return "", fmt.Errorf("loadConfig: config path must be relative, got absolute path: %s", path)
+// readConfig reads the config at path. A relative path cannot leave the working directory
+// with "..", nor can a name joined into one. A link is followed wherever it leads: whoever
+// can create one there can write the config. The path is opened as given, since cleaning it
+// first names another file when a link precedes "..".
+func readConfig(path string) ([]byte, error) {
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return nil, fmt.Errorf("failed to get working directory: %w", err)
+		}
+		if rel, err := filepath.Rel(wd, filepath.Join(wd, path)); err != nil || !filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("invalid config path: path escapes working directory; give an absolute one")
+		}
 	}
-
-	// Resolve the path to absolute and ensure it's within the working directory
-	wd, err := os.Getwd()
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the caller names the file, checked above when relative.
 	if err != nil {
-		return "", fmt.Errorf("loadConfig: failed to get working directory: %w", err)
+		return nil, fmt.Errorf("read config: %w", err)
 	}
+	return data, nil
+}
 
-	// Resolve the config path relative to current directory
-	absPath, err := filepath.Abs(filepath.Join(wd, path))
-	if err != nil {
-		return "", fmt.Errorf("loadConfig: failed to resolve config path: %w", err)
+// decoderFor returns what reads a config file with this extension, or nil for another kind.
+func decoderFor(ext string) func([]byte, *envResolver, any) error {
+	switch ext {
+	case ".json":
+		return decodeJSON
+	case ".yaml", ".yml":
+		return decodeYAML
+	case ".toml":
+		return decodeTOML
+	default:
+		return nil
 	}
-
-	// Verify the resolved path is within the working directory (no directory traversal)
-	rel, err := filepath.Rel(wd, absPath)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("loadConfig: invalid config path: path escapes working directory")
-	}
-
-	return absPath, nil
 }
 
 // loadConfig loads the configuration from the specified path, and returns the values
 // it took from the environment, for the caller to redact from its own errors.
-// Security: Path must not escape the current working directory (prevents directory traversal).
+// Security: a relative path must not leave the working directory with ".." (directory
+// traversal), and a file with another extension is never opened.
 func loadConfig(path string, envOpts []EnvOption) (*config.ManagerConfig, []string, error) {
-	// Validate and resolve the config path
-	absPath, err := validateConfigPath(path)
-	if err != nil {
-		return nil, nil, err
+	ext := filepath.Ext(path)
+	decode := decoderFor(ext)
+	if decode == nil {
+		return nil, nil, fmt.Errorf("loadConfig: unsupported file extension: %s", ext)
 	}
 
-	//nolint:gosec // G304: Path is validated above to prevent directory traversal
-	data, err := os.ReadFile(absPath)
+	data, err := readConfig(path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("loadConfig: failed to read config file: %w", err)
 	}
@@ -431,35 +445,19 @@ func loadConfig(path string, envOpts []EnvOption) (*config.ManagerConfig, []stri
 	// parsed data rather than the file's text, so a value is only ever a value (#85).
 	resolver := newEnvResolver(envOpts)
 	cfg := &config.ManagerConfig{}
-	ext := filepath.Ext(absPath)
-
-	switch ext {
-	case ".json":
-		err = decodeJSON(data, resolver, cfg)
-
-	case ".yaml", ".yml":
-		err = decodeYAML(data, resolver, cfg)
-
-	case ".toml":
-		err = decodeTOML(data, resolver, cfg)
-
-	default:
-		return nil, nil, fmt.Errorf("loadConfig: unsupported file extension: %s", ext)
-	}
-
-	if err := loadError(err, resolver); err != nil {
+	if err := loadError(decode(data, resolver, cfg), resolver); err != nil {
 		return nil, nil, err
 	}
 	return cfg, resolver.substituted, nil
 }
 
-// loadError is the error a load ends with. Once a value came from the environment it
-// leaves only as a redacted message: a decoder's error can hold what it read.
+// Decoder errors can retain the whole source, including literal passwords,
+// even when no environment substitutions were requested.
 func loadError(err error, resolver *envResolver) error {
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("loadConfig: failed to load configuration: %w", redact.Error(err, resolver.substituted))
+	return fmt.Errorf("loadConfig: failed to load configuration: %w", redact.Cut(err, resolver.substituted))
 }
 
 // Start initializes the database entries and starts their worker routines.

@@ -5,6 +5,99 @@ All notable changes to Vessel are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`CreateDatabase` and `DropDatabase`** (#69) on `DB` and the manager. The name is
+  1 to 63 letters, digits, `_` and `-`, checked before anything is sent, and quoted.
+  `Force` drops a PostgreSQL or MSSQL database that others are connected to. The
+  connection's own database is always refused, and on SQLite so is a file that is no
+  SQLite database. **Breaking** for a type of your own that implements `DB`: it needs
+  the two methods.
+- **What a database holds** (#68). `TableExists` and `Columns` on `DB`, `Tx` and the
+  manager give the same answers on all four databases, apart from the types' own
+  names. `DatabaseExists` on `DB` and the manager looks for another database on the
+  server, or for a file beside its own on SQLite. **Breaking** for a type of your own
+  that implements `DB` or `Tx`: it needs the methods.
+- **Raw SQL by dialect** (#71). `QueryRawFor` and `ExecFor` on `DB`, `Tx` and the
+  manager take a `v1.RawBy` with one statement per database, and return the new
+  `dberror.ErrUnsupportedDialect`, without sending anything, when there is none for
+  this one. `Dialect()` names the database's SQL. **Breaking** for a type of your own
+  that implements `DB` or `Tx`: it needs the three methods.
+- **`CopyTo`** (#75) on `DB` and `Tx` streams a PostgreSQL `COPY ... TO STDOUT` into
+  an `io.Writer`, in the transaction that locked or wrote the rows when called on a
+  `Tx`. The other databases have no such statement and return an error wrapping the
+  new `dberror.ErrUnsupported`. **Breaking** for a type of your own that implements
+  `DB` or `Tx`: it needs the method.
+
+### Fixed
+
+- PostgreSQL `CopyTo` stops handing buffered rows to the writer on cancellation
+  and reports a canceled copy even if the server already sent the result (#75).
+
+- Config decode errors no longer retain the source file in their error chain
+  when no environment values were substituted (#78).
+
+- A config path with a symbolic link before `..` opens the file the filesystem means,
+  and a name that starts with two dots, such as `..data.yaml`, is no longer refused (#78).
+
+- **The manager reads a config file from an absolute path** (#78), such as one mounted
+  at `/etc/app/database.yaml`, which used to be an error. A relative path still cannot
+  leave the working directory with `..`, and a file with another extension than `.yaml`,
+  `.yml`, `.json` or `.toml` is now refused before it is opened.
+
+- MSSQL forced drops serialize the access change, drop and recovery across
+  callers using a dedicated session and a per-name application lock (#69).
+
+- A refused MSSQL forced drop reopens the database from a new session when its own is
+  lost, instead of leaving it in `SINGLE_USER` (#69).
+
+- Failed concurrent MSSQL force drops no longer restore a temporary
+  `SINGLE_USER` state after another caller has reopened the database (#69).
+
+- The manager’s default timeout includes waiting for read queue capacity on
+  `QueryRawFor` and other synchronous raw reads. Returned rows keep their
+  caller’s context (#71).
+
+- The manager checks the dialect of every eligible `RawBy` entry, including
+  databases behind wrappers of the same Go type (#71).
+
+- Driver error mapping ignores embedded quotes in object names and input values,
+  and SQLite check constraint names no longer masquerade as timeouts (#69).
+
+- PostgreSQL `Columns` follows nested domains to find inherited `NOT NULL`
+  constraints (#68).
+
+- A panicking `CopyTo` writer now lets pgx finish cancellation before the panic
+  propagates, so the transaction can roll back (#75).
+
+- PostgreSQL `CopyTo` limits the drain after a write error to five seconds even
+  if the server acknowledges cancellation and continues running (#75).
+
+- SQLite `DatabaseExists`, `CreateDatabase` and `DropDatabase` no longer end the locks
+  this process holds on the database they look at, which let another process write
+  during a transaction (#68, #69).
+
+- SQLite `DropDatabase` checks journal, WAL and shared index files before
+  removing them so a matching suffix cannot erase another database (#69).
+
+- SQLite `DatabaseExists` and `CreateDatabase` with `IfNotExists` reject links,
+  directories and unrelated nonempty files (#68, #69).
+
+- PostgreSQL validates the database name before the interrupted-drop check
+  with `IfNotExists` (#69).
+
+- PostgreSQL `Columns` and `TableExists` compare the complete lookup name even
+  when it exceeds the identifier limit (#68).
+
+- SQLite database operations use the connection's actual folder even when a table
+  is named `pragma_database_list` (#69).
+
+- A MySQL, PostgreSQL or MSSQL error whose code Vessel does not map no longer takes
+  its kind from digits or words in a name the message quotes: dropping a missing
+  MySQL database called `tenant_1062` was reported as `dberror.ErrDuplicateKey`.
+
 ## [0.6.0] - 2026-12-23
 
 ### Upgrading from 0.5.2

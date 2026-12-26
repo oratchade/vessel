@@ -3,6 +3,7 @@ package dberror
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	mssql "github.com/denisenkom/go-mssqldb"
@@ -53,6 +54,15 @@ var (
 	// timeout. It is detected on PostgreSQL (SQLSTATE 55P03), MySQL (error 3572)
 	// and MSSQL (error 1222).
 	ErrLockNotAvailable = errors.New("lock not available")
+
+	// ErrUnsupported is returned when the database cannot do what was asked.
+	// Nothing was sent to it. An expression or a clause that a dialect cannot
+	// render is condition.ErrUnsupportedFeature instead.
+	ErrUnsupported = errors.New("not supported by this database")
+
+	// ErrUnsupportedDialect is returned by QueryRawFor and ExecFor when they were
+	// given no statement for the database. It is an ErrUnsupported.
+	ErrUnsupportedDialect = fmt.Errorf("no statement for this dialect: %w", ErrUnsupported)
 )
 
 // ErrorMapper is the interface for mapping database-specific errors to sentinel errors.
@@ -64,6 +74,17 @@ type ErrorMapper interface {
 // This provides clear context about which database reported the error.
 func wrapError(prefix string, sentinel, original error) error {
 	return fmt.Errorf("%s %w: %w", prefix, sentinel, original)
+}
+
+var digits = regexp.MustCompile("[0-9]+")
+
+// Some servers repeat names and values without escaping embedded quotes.
+// Only the message prefix before the first quoted field is reliable.
+func serverText(message string) string {
+	if i := strings.IndexAny(message, "'\""+"`"); i >= 0 {
+		message = message[:i]
+	}
+	return digits.ReplaceAllString(message, "")
 }
 
 // MySQLErrorMapper maps MySQL error codes to sentinel errors.
@@ -81,20 +102,20 @@ func (m MySQLErrorMapper) MapError(err error) error {
 		switch mysqlErr.Number {
 		case 1062:
 			return wrapError(MySQLPrefix, ErrDuplicateKey, err)
-		case 1452:
+		case 1451, 1452:
 			return wrapError(MySQLPrefix, ErrForeignKeyViolation, err)
 		case 1064:
 			return wrapError(MySQLPrefix, ErrSyntaxError, err)
 		case 3572:
 			return wrapError(MySQLPrefix, ErrLockNotAvailable, err)
 		}
+		return mysqlMapErrorOnString(err, serverText(mysqlErr.Message))
 	}
 
-	return mysqlMapErrorOnString(err)
+	return mysqlMapErrorOnString(err, err.Error())
 }
 
-func mysqlMapErrorOnString(err error) error {
-	errMsg := err.Error()
+func mysqlMapErrorOnString(err error, errMsg string) error {
 	if checkMySQLDuplicateKey(errMsg) {
 		return wrapError(MySQLPrefix, ErrDuplicateKey, err)
 	}
@@ -144,14 +165,13 @@ func (m PostgresErrorMapper) MapError(err error) error {
 		case "55P03":
 			return wrapError(PostgresPrefix, ErrLockNotAvailable, err)
 		}
+		return pgMapErrorOnString(err, serverText(pgErr.Message))
 	}
 
-	return pgMapErrorOnString(err)
+	return pgMapErrorOnString(err, err.Error())
 }
 
-func pgMapErrorOnString(err error) error {
-	errMsg := err.Error()
-
+func pgMapErrorOnString(err error, errMsg string) error {
 	if checkPostgresDuplicateKey(errMsg) {
 		return wrapError(PostgresPrefix, ErrDuplicateKey, err)
 	}
@@ -202,6 +222,9 @@ func (m SQLiteErrorMapper) MapError(err error) error {
 			sqlitelib.SQLITE_CANTOPEN_NOTEMPDIR,
 			sqlitelib.SQLITE_CANTOPEN_SYMLINK:
 			return wrapError(SQLitePrefix, ErrConnectionFailed, err)
+		case sqlitelib.SQLITE_CONSTRAINT_CHECK:
+			// The check name is copied verbatim, without quotes.
+			return err
 		case sqlitelib.SQLITE_ERROR:
 			return wrapError(SQLitePrefix, ErrSyntaxError, err)
 		case sqlitelib.SQLITE_BUSY, sqlitelib.SQLITE_LOCKED:
@@ -319,14 +342,13 @@ func (m MSSQLErrorMapper) MapError(err error) error {
 		case 1222:
 			return wrapError(MSSQLPrefix, ErrLockNotAvailable, err)
 		}
+		return mssqlMapErrorOnString(err, serverText(mssqlErr.Message))
 	}
 
-	return mssqlMapErrorOnString(err)
+	return mssqlMapErrorOnString(err, err.Error())
 }
 
-func mssqlMapErrorOnString(err error) error {
-	errMsg := err.Error()
-
+func mssqlMapErrorOnString(err error, errMsg string) error {
 	if checkMSSQLDuplicateKey(errMsg) {
 		return wrapError(MSSQLPrefix, ErrDuplicateKey, err)
 	}

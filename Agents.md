@@ -149,6 +149,15 @@ entries are new in v0.6.0.
   `FromSelect` take one: do not reach for `RawExpr` to write a subquery.
 - **`v1.Tx` has `LockNamed` and `TryLockNamed`**; row locks are `ForUpdate`,
   `ForShare`, `SkipLocked` and `NoWait` on a SELECT inside a transaction.
+- **What a database cannot do at all is `dberror.ErrUnsupported`** (`CopyTo` outside
+  PostgreSQL); an expression or clause it cannot render stays
+  `condition.ErrUnsupportedFeature`.
+- **SQL that only some databases have goes through `QueryRawFor`/`ExecFor`** with a
+  `v1.RawBy` keyed by `condition.DialectPostgres` and the others (`"mssql"`, not the
+  driver name `"sqlserver"`). `db.Dialect()` returns the same names.
+- **Catalog questions have methods:** `TableExists` and `Columns` on `DB`, `Tx` and
+  the manager, `DatabaseExists` on `DB` and the manager. Do not query
+  `information_schema` by hand. `CreateDatabase` and `DropDatabase` sit beside them.
 - Times are UTC on every database: sessions, stored values and values read back.
 
 ---

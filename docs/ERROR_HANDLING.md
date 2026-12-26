@@ -20,6 +20,8 @@ import dberror "tounilab.com/vessel/db/v1/dberror"
 | `ErrConstraintViolation` | A general constraint failed. |
 | `ErrSyntaxError` | The SQL statement was rejected as invalid. |
 | `ErrQueryTimeout` | The query timed out or the database reported lock/busy timeout. |
+| `ErrUnsupported` | The database cannot do this at all, such as `CopyTo` outside PostgreSQL. Nothing was sent. |
+| `ErrUnsupportedDialect` | `QueryRawFor` or `ExecFor` got no statement for this database. It is an `ErrUnsupported`. |
 
 Use `errors.Is` to check them:
 
